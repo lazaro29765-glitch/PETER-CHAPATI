@@ -74,7 +74,8 @@ fun SignUpScreen(
   onNavigateToLogin: () -> Unit,
   onAuthSuccess: (email: String, fullName: String?, phone: String?) -> Unit,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  googleSignInAction: (suspend () -> GoogleAuthHelper.GoogleAuthResult)? = null
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -110,15 +111,16 @@ fun SignUpScreen(
     }
 
     val trimmedEmail = email.trim()
-    if (trimmedEmail.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+    if (trimmedEmail.isEmpty() || !AuthRepository.isValidEmail(trimmedEmail)) {
       emailError = "Please enter a valid email address"
       isValid = false
     } else {
       emailError = null
     }
 
-    if (password.length < 6) {
-      passwordError = "Password must be at least 6 characters"
+    val strengthError = AuthRepository.validatePasswordStrength(password)
+    if (strengthError != null) {
+      passwordError = strengthError
       isValid = false
     } else {
       passwordError = null
@@ -131,18 +133,31 @@ fun SignUpScreen(
       confirmError = null
     }
 
-    if (!isValid || isLoading) return
+    if (!isValid || isLoading || isGoogleLoading) return
 
-    generalError = "Email/password registration is disabled. Please use Sign up with Google via Firebase Authentication."
+    isLoading = true
+    generalError = null
+    coroutineScope.launch {
+      when (val result = AuthRepository.registerWithEmailAndPassword(context, trimmedName, trimmedEmail, password)) {
+        is FirebaseAuthResult.Success -> {
+          isLoading = false
+          onAuthSuccess(result.email, result.fullName, result.phone)
+        }
+        is FirebaseAuthResult.Error -> {
+          isLoading = false
+          generalError = result.message
+        }
+      }
+    }
   }
 
   fun handleGoogleSignUp() {
-    if (isGoogleLoading) return
+    if (isGoogleLoading || isLoading) return
     isGoogleLoading = true
     generalError = null
 
     coroutineScope.launch {
-      when (val result = GoogleAuthHelper.signInWithGoogle(context)) {
+      when (val result = googleSignInAction?.invoke() ?: GoogleAuthHelper.signInWithGoogle(context)) {
         is GoogleAuthHelper.GoogleAuthResult.Success -> {
           when (val firebaseResult = AuthRepository.signInWithGoogleIdToken(
             context = context,
@@ -404,7 +419,7 @@ fun SignUpScreen(
               if (passwordError != null) passwordError = null
               if (generalError != null) generalError = null
             },
-            placeholder = { Text("At least 6 characters", color = Color(0xFF9CA3AF), fontSize = 13.sp) },
+            placeholder = { Text("Min 8 chars, letters & numbers", color = Color(0xFF9CA3AF), fontSize = 13.sp) },
             isError = passwordError != null,
             singleLine = true,
             visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),

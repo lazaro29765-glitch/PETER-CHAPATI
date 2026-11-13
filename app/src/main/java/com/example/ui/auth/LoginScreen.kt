@@ -75,7 +75,9 @@ fun LoginScreen(
   onNavigateToForgotPassword: (email: String) -> Unit,
   onAuthSuccess: (email: String, name: String?, phone: String?) -> Unit,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier
+  initialNotice: String? = null,
+  modifier: Modifier = Modifier,
+  googleSignInAction: (suspend () -> GoogleAuthHelper.GoogleAuthResult)? = null
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -87,7 +89,7 @@ fun LoginScreen(
 
   var emailError by remember { mutableStateOf<String?>(null) }
   var passwordError by remember { mutableStateOf<String?>(null) }
-  var generalError by remember { mutableStateOf<String?>(null) }
+  var generalError by remember(initialNotice) { mutableStateOf<String?>(initialNotice) }
 
   var isLoading by remember { mutableStateOf(false) }
   var isGoogleLoading by remember { mutableStateOf(false) }
@@ -98,32 +100,45 @@ fun LoginScreen(
     val trimmedEmail = email.trim()
     var isValid = true
 
-    if (trimmedEmail.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+    if (trimmedEmail.isEmpty() || !AuthRepository.isValidEmail(trimmedEmail)) {
       emailError = "Please enter a valid email address"
       isValid = false
     } else {
       emailError = null
     }
 
-    if (password.length < 4) {
+    if (password.isBlank()) {
       passwordError = "Please enter your password"
       isValid = false
     } else {
       passwordError = null
     }
 
-    if (!isValid || isLoading) return
+    if (!isValid || isLoading || isGoogleLoading) return
 
-    generalError = "Email/password sign-in is disabled. Please use Sign in with Google via Firebase Authentication."
+    isLoading = true
+    generalError = null
+    coroutineScope.launch {
+      when (val result = AuthRepository.signInWithEmailAndPassword(context, trimmedEmail, password)) {
+        is FirebaseAuthResult.Success -> {
+          isLoading = false
+          onAuthSuccess(result.email, result.fullName, result.phone)
+        }
+        is FirebaseAuthResult.Error -> {
+          isLoading = false
+          generalError = result.message
+        }
+      }
+    }
   }
 
   fun handleGoogleSignIn() {
-    if (isGoogleLoading) return
+    if (isGoogleLoading || isLoading) return
     isGoogleLoading = true
     generalError = null
 
     coroutineScope.launch {
-      when (val result = GoogleAuthHelper.signInWithGoogle(context)) {
+      when (val result = googleSignInAction?.invoke() ?: GoogleAuthHelper.signInWithGoogle(context)) {
         is GoogleAuthHelper.GoogleAuthResult.Success -> {
           when (val firebaseResult = AuthRepository.signInWithGoogleIdToken(
             context = context,

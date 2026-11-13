@@ -58,6 +58,67 @@ class FirestoreUserRepository(
     }
   }
 
+  /**
+   * Retrieves the existing /users/{uid} profile without overwriting customized fields or roles,
+   * or creates a new profile with default CUSTOMER role if none exists yet.
+   */
+  suspend fun getOrCreateCustomerProfile(
+    user: FirebaseUser,
+    fallbackFullName: String? = null,
+    fallbackPhone: String? = null
+  ): Result<FirestoreUserProfile> {
+    val docRef = db.collection(COLLECTION_USERS).document(user.uid)
+    return try {
+      val existing = docRef.get().awaitResult()
+      if (existing.exists()) {
+        val existingProfile = existing.toObject(FirestoreUserProfile::class.java)
+        if (existingProfile != null && existingProfile.uid.isNotBlank()) {
+          val safeRole = existingProfile.role.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+          return Result.success(existingProfile.copy(id = user.uid, role = safeRole))
+        }
+      }
+
+      val resolvedEmail = (user.email ?: existing.getString("email") ?: "").trim()
+      val emailPrefixName = resolvedEmail.substringBefore("@").takeIf { it.isNotBlank() }
+      val resolvedName = (fallbackFullName?.takeIf { it.isNotBlank() }
+        ?: user.displayName?.takeIf { it.isNotBlank() }
+        ?: existing.getString("fullName")?.takeIf { it.isNotBlank() }
+        ?: emailPrefixName
+        ?: "Valued Customer").trim().take(120)
+      val resolvedPhone = (fallbackPhone?.takeIf { it.isNotBlank() }
+        ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+        ?: existing.getString("phone")
+        ?: "").trim().take(40)
+
+      val payload = buildMap<String, Any> {
+        put("uid", user.uid)
+        put("email", resolvedEmail)
+        put("fullName", resolvedName)
+        put("phone", resolvedPhone)
+        put("role", "CUSTOMER")
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
+      }
+
+      docRef.set(payload).awaitResult()
+      Result.success(
+        FirestoreUserProfile(
+          id = user.uid,
+          uid = user.uid,
+          email = resolvedEmail,
+          fullName = resolvedName,
+          phone = resolvedPhone,
+          role = "CUSTOMER"
+        )
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, docRef.path)
+      Result.failure(e)
+    }
+  }
+
   suspend fun upsertCustomerProfile(
     user: FirebaseUser,
     fallbackFullName: String? = null,
@@ -67,15 +128,17 @@ class FirestoreUserRepository(
     return try {
       val existing = docRef.get().awaitResult()
       val existingRole = existing.getString("role")?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
-      val resolvedName = (fallbackFullName?.takeIf { it.isNotBlank() }
-        ?: user.displayName?.takeIf { it.isNotBlank() }
-        ?: existing.getString("fullName")
-        ?: "Valued Customer").trim()
       val resolvedEmail = (user.email ?: existing.getString("email") ?: "").trim()
+      val emailPrefixName = resolvedEmail.substringBefore("@").takeIf { it.isNotBlank() }
+      val resolvedName = (fallbackFullName?.takeIf { it.isNotBlank() }
+        ?: existing.getString("fullName")?.takeIf { it.isNotBlank() }
+        ?: user.displayName?.takeIf { it.isNotBlank() }
+        ?: emailPrefixName
+        ?: "Valued Customer").trim().take(120)
       val resolvedPhone = (fallbackPhone?.takeIf { it.isNotBlank() }
+        ?: existing.getString("phone")?.takeIf { it.isNotBlank() }
         ?: user.phoneNumber?.takeIf { it.isNotBlank() }
-        ?: existing.getString("phone")
-        ?: "").trim()
+        ?: "").trim().take(40)
 
       val payload = buildMap<String, Any> {
         put("uid", user.uid)
@@ -100,6 +163,8 @@ class FirestoreUserRepository(
           role = if (existing.exists()) existingRole else "CUSTOMER"
         )
       )
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.WRITE, docRef.path)
       Result.failure(e)

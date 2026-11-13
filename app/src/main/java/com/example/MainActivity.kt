@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,24 +27,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.AuthRepository
 import com.example.data.OrderRepository
+import com.example.data.SessionRestoreResult
 import com.example.data.UserSessionManager
-import com.example.model.ActiveOrder
+import com.example.data.firebase.FirebaseClient
 import com.example.model.CartItem
-import com.example.model.CrossSellItem
 import com.example.ui.account.AccountScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
 import com.example.ui.cart.CartScreen
 import com.example.ui.home.HomeScreen
-import com.example.ui.home.MenuItem
 import com.example.ui.home.NavigationTab
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.onboarding.PortalSelectionScreen
@@ -79,21 +79,44 @@ class MainActivity : ComponentActivity() {
 fun MainAppNavHost() {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  val isAlreadyLoggedIn = remember { UserSessionManager.isLoggedIn(context) }
   var appFlowState by remember { mutableStateOf(AppFlowState.SPLASH) }
   var currentTab by remember { mutableStateOf(NavigationTab.HOME) }
   var selectedProductCategory by remember { mutableStateOf<String?>(null) }
   var currentAuthDestination by remember { mutableStateOf<AuthDestination?>(null) }
-  var isLoggedIn by remember { mutableStateOf(isAlreadyLoggedIn) }
+  var authNotice by remember { mutableStateOf<String?>(null) }
+
+  var isLoggedIn by remember { mutableStateOf(AuthRepository.isFirebaseSignedIn()) }
   var customerName by remember {
-    mutableStateOf(UserSessionManager.getCustomerName(context, "Valued Customer"))
+    mutableStateOf(
+      if (AuthRepository.isFirebaseSignedIn()) {
+        UserSessionManager.getCustomerName(context, "Valued Customer")
+      } else {
+        "Valued Customer"
+      }
+    )
   }
   var customerEmail by remember {
-    mutableStateOf(UserSessionManager.getCustomerEmail(context, ""))
+    mutableStateOf(
+      if (AuthRepository.isFirebaseSignedIn()) {
+        UserSessionManager.getCustomerEmail(context, "")
+      } else {
+        ""
+      }
+    )
   }
   var customerPhone by remember {
-    mutableStateOf(UserSessionManager.getCustomerPhone(context, ""))
+    mutableStateOf(
+      if (AuthRepository.isFirebaseSignedIn()) {
+        UserSessionManager.getCustomerPhone(context, "")
+      } else {
+        ""
+      }
+    )
   }
+
+  val cartItems = remember { mutableStateListOf<CartItem>() }
+  val cartItemCount = cartItems.sumOf { it.quantity }
+
   // Live reactive active orders synced immediately across Customer & Admin workflows
   val liveActiveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   var activeOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
@@ -105,6 +128,53 @@ fun MainAppNavHost() {
   LaunchedEffect(Unit) {
     OrderRepository.initIfNeeded(context)
   }
+
+  fun clearInMemoryCustomerState() {
+    isLoggedIn = false
+    customerName = "Valued Customer"
+    customerEmail = ""
+    customerPhone = ""
+    cartItems.clear()
+    activeOrders = emptyList()
+    selectedProductCategory = null
+  }
+
+  fun navigateToTab(tab: NavigationTab) {
+    if (tab != NavigationTab.HOME && !AuthRepository.isFirebaseSignedIn()) {
+      authNotice = "Please sign in to access your ${tab.name.lowercase().replaceFirstChar { it.uppercase() }}."
+      currentAuthDestination = AuthDestination.Login
+    } else {
+      currentTab = tab
+    }
+  }
+
+  // Keep Compose UI state strictly synchronized with FirebaseAuth as source of truth
+  DisposableEffect(Unit) {
+    val auth = try {
+      FirebaseClient.getAuth()
+    } catch (_: Exception) {
+      null
+    }
+    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+      val user = firebaseAuth.currentUser
+      if (user == null) {
+        clearInMemoryCustomerState()
+        OrderRepository.stopFirestoreSync()
+        if (appFlowState == AppFlowState.MAIN && currentTab != NavigationTab.HOME) {
+          currentTab = NavigationTab.HOME
+          currentAuthDestination = AuthDestination.Login
+        }
+      } else {
+        isLoggedIn = true
+        OrderRepository.initIfNeeded(context)
+      }
+    }
+    auth?.addAuthStateListener(listener)
+    onDispose {
+      auth?.removeAuthStateListener(listener)
+    }
+  }
+
   var currentLocationAddress by remember { mutableStateOf("Prinsengracht 512, Dar es Salaam") }
 
   fun refreshLocation() {
@@ -145,11 +215,10 @@ fun MainAppNavHost() {
     }
   }
 
-  val cartItems = remember { mutableStateListOf<CartItem>() }
-  val cartItemCount = cartItems.sumOf { it.quantity }
-
   // Handle hardware / gesture back navigation
-  if (appFlowState == AppFlowState.ADMIN) {
+  if (currentAuthDestination != null) {
+    // Handled inside AuthCoordinator
+  } else if (appFlowState == AppFlowState.ADMIN) {
     BackHandler {
       appFlowState = AppFlowState.MAIN
       currentTab = NavigationTab.HOME
@@ -166,17 +235,67 @@ fun MainAppNavHost() {
     }
   }
 
-  // Flow handling: Splash -> Portal Selection -> Onboarding -> Main / Admin
+  if (currentAuthDestination != null) {
+    AuthCoordinator(
+      initialDestination = currentAuthDestination!!,
+      initialNotice = authNotice,
+      onDismiss = {
+        authNotice = null
+        currentAuthDestination = null
+      },
+      onAuthComplete = { email, name, phone ->
+        isLoggedIn = true
+        customerEmail = email
+        if (!name.isNullOrBlank()) customerName = name
+        if (!phone.isNullOrBlank()) customerPhone = phone
+        authNotice = null
+        currentAuthDestination = null
+        if (UserSessionManager.isWhitelistedAdminEmail(email) || UserSessionManager.isAdmin(context)) {
+          UserSessionManager.setUserRole(context, "ADMIN")
+          appFlowState = AppFlowState.ADMIN
+        } else {
+          UserSessionManager.setUserRole(context, "CUSTOMER")
+          appFlowState = AppFlowState.MAIN
+          currentTab = NavigationTab.HOME
+        }
+      }
+    )
+    return
+  }
+
+  // Flow handling: Splash -> Session Restore -> Portal Selection / Onboarding -> Main / Admin
   when (appFlowState) {
     AppFlowState.SPLASH -> {
       SplashScreen(
         onSplashFinished = {
-          if (UserSessionManager.isLoggedIn(context) && UserSessionManager.isAdmin(context)) {
-            appFlowState = AppFlowState.ADMIN
-          } else if (UserSessionManager.isLoggedIn(context)) {
-            appFlowState = AppFlowState.MAIN
-          } else {
-            appFlowState = AppFlowState.PORTAL_SELECTION
+          coroutineScope.launch {
+            when (val restore = AuthRepository.restoreSession(context)) {
+              is SessionRestoreResult.Authenticated -> {
+                isLoggedIn = true
+                customerEmail = restore.email
+                customerName = restore.fullName
+                customerPhone = restore.phone
+                authNotice = null
+                if (restore.role == "ADMIN" || UserSessionManager.isWhitelistedAdminEmail(restore.email)) {
+                  UserSessionManager.setUserRole(context, "ADMIN")
+                  appFlowState = AppFlowState.ADMIN
+                } else {
+                  appFlowState = AppFlowState.MAIN
+                  currentTab = NavigationTab.HOME
+                }
+              }
+              is SessionRestoreResult.SessionExpired -> {
+                clearInMemoryCustomerState()
+                authNotice = restore.message
+                appFlowState = AppFlowState.PORTAL_SELECTION
+                currentAuthDestination = AuthDestination.Login
+              }
+              is SessionRestoreResult.Unauthenticated -> {
+                clearInMemoryCustomerState()
+                authNotice = null
+                appFlowState = AppFlowState.PORTAL_SELECTION
+              }
+            }
           }
         }
       )
@@ -186,13 +305,19 @@ fun MainAppNavHost() {
       PortalSelectionScreen(
         onSelectCustomer = {
           UserSessionManager.setUserRole(context, "CUSTOMER")
-          appFlowState = AppFlowState.ONBOARDING
+          if (AuthRepository.isFirebaseSignedIn()) {
+            appFlowState = AppFlowState.MAIN
+            currentTab = NavigationTab.HOME
+          } else {
+            appFlowState = AppFlowState.ONBOARDING
+          }
         },
         onSelectAdmin = {
           UserSessionManager.setUserRole(context, "ADMIN")
           appFlowState = AppFlowState.ADMIN
         },
         onOpenLogin = {
+          authNotice = null
           currentAuthDestination = AuthDestination.Login
         }
       )
@@ -201,11 +326,16 @@ fun MainAppNavHost() {
     AppFlowState.ONBOARDING -> {
       OnboardingScreen(
         onFinishOnboardingToSignUp = {
+          authNotice = null
           appFlowState = AppFlowState.MAIN
           currentAuthDestination = AuthDestination.SignUp
         },
         onSkipToHome = {
+          authNotice = null
           appFlowState = AppFlowState.MAIN
+          if (!AuthRepository.isFirebaseSignedIn()) {
+            currentAuthDestination = AuthDestination.Login
+          }
         }
       )
     }
@@ -220,193 +350,172 @@ fun MainAppNavHost() {
         },
         onSignOut = {
           AuthRepository.signOut(context)
-          isLoggedIn = false
-          customerName = "Valued Customer"
-          customerEmail = ""
-          customerPhone = ""
+          clearInMemoryCustomerState()
+          authNotice = null
           appFlowState = AppFlowState.PORTAL_SELECTION
+          currentAuthDestination = AuthDestination.Login
         }
       )
     }
 
     AppFlowState.MAIN -> {
-      // If an authentication screen is active, display AuthCoordinator over the content
-      if (currentAuthDestination != null) {
-        AuthCoordinator(
-          initialDestination = currentAuthDestination!!,
-          onDismiss = { currentAuthDestination = null },
-          onAuthComplete = { email, name, phone ->
-            UserSessionManager.saveSession(
-              context = context,
-              email = email,
-              fullName = name,
-              phone = phone
-            )
-            isLoggedIn = true
-            customerEmail = email
-            if (!name.isNullOrBlank()) customerName = name
-            if (!phone.isNullOrBlank()) customerPhone = phone
-            currentAuthDestination = null
-            if (UserSessionManager.isWhitelistedAdminEmail(email)) {
-              UserSessionManager.setUserRole(context, "ADMIN")
-              appFlowState = AppFlowState.ADMIN
+      val effectiveTab = if (currentTab != NavigationTab.HOME && !isLoggedIn) {
+        NavigationTab.HOME
+      } else {
+        currentTab
+      }
+
+      if (selectedProductCategory != null) {
+        ProductDetailScreen(
+          productId = selectedProductCategory!!,
+          onBack = { selectedProductCategory = null },
+          onAddToCart = { item ->
+            val existingIndex = cartItems.indexOfFirst { it.id == item.id }
+            if (existingIndex >= 0) {
+              val current = cartItems[existingIndex]
+              cartItems[existingIndex] = current.copy(quantity = current.quantity + item.quantity)
             } else {
-              UserSessionManager.setUserRole(context, "CUSTOMER")
-              appFlowState = AppFlowState.MAIN
-              currentTab = NavigationTab.HOME
+              cartItems.add(item)
             }
           }
         )
-      } else if (selectedProductCategory != null) {
-
-    ProductDetailScreen(
-      productId = selectedProductCategory!!,
-      onBack = { selectedProductCategory = null },
-      onAddToCart = { item ->
-        val existingIndex = cartItems.indexOfFirst { it.id == item.id }
-        if (existingIndex >= 0) {
-          val current = cartItems[existingIndex]
-          cartItems[existingIndex] = current.copy(quantity = current.quantity + item.quantity)
-        } else {
-          cartItems.add(item)
-        }
-      }
-    )
-  } else {
-    Crossfade(
-      targetState = currentTab,
-      animationSpec = tween(220),
-      label = "tab_crossfade"
-    ) { tab ->
-      when (tab) {
-        NavigationTab.HOME -> {
-          HomeScreen(
-            selectedNavTab = NavigationTab.HOME,
-            onNavigateTab = { currentTab = it },
-            onAddItemToCart = { menuItem ->
-              val existingIndex = cartItems.indexOfFirst { it.id == menuItem.id }
-              if (existingIndex >= 0) {
-                val current = cartItems[existingIndex]
-                cartItems[existingIndex] = current.copy(quantity = current.quantity + 1)
-              } else {
-                cartItems.add(
-                  CartItem(
-                    id = menuItem.id,
-                    menuItemCode = menuItem.id,
-                    name = menuItem.name,
-                    description = menuItem.subtitle,
-                    unitPrice = menuItem.priceTzs,
-                    quantity = 1,
-                    imageRes = menuItem.imageRes,
-                    selectedOption = null
-                  )
-                )
-              }
-            },
-            onSelectCategory = { categoryId ->
-              selectedProductCategory = categoryId
-            },
-            currentLocationAddress = currentLocationAddress,
-            onRefreshLocation = { refreshLocation() },
-            onUpdateLocation = { newAddress -> currentLocationAddress = newAddress },
-            cartItemCount = cartItemCount,
-            userName = customerName,
-            isLoggedIn = isLoggedIn,
-            activeOrder = activeOrders.firstOrNull(),
-            activeOrders = activeOrders
-          )
-        }
-
-        NavigationTab.CART -> {
-          CartScreen(
-            cartItems = cartItems,
-            onUpdateQuantity = { id, newQty ->
-              val index = cartItems.indexOfFirst { it.id == id }
-              if (index >= 0) {
-                if (newQty <= 0) {
-                  cartItems.removeAt(index)
-                } else {
-                  cartItems[index] = cartItems[index].copy(quantity = newQty)
-                }
-              }
-            },
-            onAddCrossSell = {},
-            onClearCart = {
-              cartItems.clear()
-            },
-            onBrowseMenus = {
-              currentTab = NavigationTab.HOME
-            },
-            onOrderCreated = { _ ->
-              cartItems.clear()
-              activeOrders = OrderRepository.getActiveOrders(context)
-              currentTab = NavigationTab.ORDERS
-            },
-            onNavigateTab = { currentTab = it },
-            onBack = {
-              currentTab = NavigationTab.HOME
-            },
-            currentAddress = currentLocationAddress
-          )
-        }
-
-        NavigationTab.ACCOUNT -> {
-          AccountScreen(
-            onNavigateTab = { currentTab = it },
-            onBack = {
-              currentTab = NavigationTab.HOME
-            },
-            onOpenLogin = {
-              currentAuthDestination = AuthDestination.Login
-            },
-            onOpenSignUp = {
-              currentAuthDestination = AuthDestination.SignUp
-            },
-            isLoggedIn = isLoggedIn,
-            userName = customerName,
-            userEmail = customerEmail,
-            userPhone = customerPhone,
-            cartItemCount = cartItemCount,
-            onProfileUpdated = { updatedName, updatedPhone ->
-              if (updatedName.isNotBlank()) customerName = updatedName
-              if (updatedPhone.isNotBlank()) customerPhone = updatedPhone
-            },
-            onLogout = {
-              AuthRepository.signOut(context)
-              isLoggedIn = false
-              customerName = "Valued Customer"
-              customerEmail = ""
-              customerPhone = ""
-              appFlowState = AppFlowState.PORTAL_SELECTION
+      } else {
+        Crossfade(
+          targetState = effectiveTab,
+          animationSpec = tween(220),
+          label = "tab_crossfade"
+        ) { tab ->
+          when (tab) {
+            NavigationTab.HOME -> {
+              HomeScreen(
+                selectedNavTab = NavigationTab.HOME,
+                onNavigateTab = { navigateToTab(it) },
+                onAddItemToCart = { menuItem ->
+                  val existingIndex = cartItems.indexOfFirst { it.id == menuItem.id }
+                  if (existingIndex >= 0) {
+                    val current = cartItems[existingIndex]
+                    cartItems[existingIndex] = current.copy(quantity = current.quantity + 1)
+                  } else {
+                    cartItems.add(
+                      CartItem(
+                        id = menuItem.id,
+                        menuItemCode = menuItem.id,
+                        name = menuItem.name,
+                        description = menuItem.subtitle,
+                        unitPrice = menuItem.priceTzs,
+                        quantity = 1,
+                        imageRes = menuItem.imageRes,
+                        selectedOption = null
+                      )
+                    )
+                  }
+                },
+                onSelectCategory = { categoryId ->
+                  selectedProductCategory = categoryId
+                },
+                currentLocationAddress = currentLocationAddress,
+                onRefreshLocation = { refreshLocation() },
+                onUpdateLocation = { newAddress -> currentLocationAddress = newAddress },
+                cartItemCount = cartItemCount,
+                userName = customerName,
+                isLoggedIn = isLoggedIn,
+                activeOrder = activeOrders.firstOrNull(),
+                activeOrders = activeOrders
+              )
             }
-          )
-        }
 
-        NavigationTab.ORDERS -> {
-          OrdersScreen(
-            activeOrders = activeOrders,
-            activeOrder = activeOrders.firstOrNull(),
-            onNavigateTab = { currentTab = it },
-            onBack = {
-              currentTab = NavigationTab.HOME
-            },
-            onBrowseMenus = {
-              currentTab = NavigationTab.HOME
-            },
-            onCompleteActiveOrder = { completedOrder ->
-              OrderRepository.completeOrder(context, completedOrder)
-              activeOrders = OrderRepository.getActiveOrders(context)
-            },
-            onReorder = { _ ->
-              currentTab = NavigationTab.HOME
-            },
-            cartItemCount = cartItemCount
-          )
+            NavigationTab.CART -> {
+              CartScreen(
+                cartItems = cartItems,
+                onUpdateQuantity = { id, newQty ->
+                  val index = cartItems.indexOfFirst { it.id == id }
+                  if (index >= 0) {
+                    if (newQty <= 0) {
+                      cartItems.removeAt(index)
+                    } else {
+                      cartItems[index] = cartItems[index].copy(quantity = newQty)
+                    }
+                  }
+                },
+                onAddCrossSell = {},
+                onClearCart = {
+                  cartItems.clear()
+                },
+                onBrowseMenus = {
+                  currentTab = NavigationTab.HOME
+                },
+                onOrderCreated = { _ ->
+                  cartItems.clear()
+                  activeOrders = OrderRepository.getActiveOrders(context)
+                  currentTab = NavigationTab.ORDERS
+                },
+                onNavigateTab = { navigateToTab(it) },
+                onBack = {
+                  currentTab = NavigationTab.HOME
+                },
+                currentAddress = currentLocationAddress
+              )
+            }
+
+            NavigationTab.ACCOUNT -> {
+              AccountScreen(
+                onNavigateTab = { navigateToTab(it) },
+                onBack = {
+                  currentTab = NavigationTab.HOME
+                },
+                onOpenLogin = {
+                  authNotice = null
+                  currentAuthDestination = AuthDestination.Login
+                },
+                onOpenSignUp = {
+                  authNotice = null
+                  currentAuthDestination = AuthDestination.SignUp
+                },
+                isLoggedIn = isLoggedIn,
+                userName = customerName,
+                userEmail = customerEmail,
+                userPhone = customerPhone,
+                cartItemCount = cartItemCount,
+                onProfileUpdated = { updatedName, updatedPhone ->
+                  if (updatedName.isNotBlank()) customerName = updatedName
+                  if (updatedPhone.isNotBlank()) customerPhone = updatedPhone
+                },
+                onLogout = {
+                  AuthRepository.signOut(context)
+                  clearInMemoryCustomerState()
+                  currentTab = NavigationTab.HOME
+                  authNotice = null
+                  appFlowState = AppFlowState.PORTAL_SELECTION
+                  currentAuthDestination = AuthDestination.Login
+                }
+              )
+            }
+
+            NavigationTab.ORDERS -> {
+              OrdersScreen(
+                activeOrders = activeOrders,
+                activeOrder = activeOrders.firstOrNull(),
+                onNavigateTab = { navigateToTab(it) },
+                onBack = {
+                  currentTab = NavigationTab.HOME
+                },
+                onBrowseMenus = {
+                  currentTab = NavigationTab.HOME
+                },
+                onCompleteActiveOrder = { completedOrder ->
+                  OrderRepository.completeOrder(context, completedOrder)
+                  activeOrders = OrderRepository.getActiveOrders(context)
+                },
+                onReorder = { _ ->
+                  currentTab = NavigationTab.HOME
+                },
+                cartItemCount = cartItemCount
+              )
+            }
+          }
         }
       }
     }
   }
-}
-}
 }
 

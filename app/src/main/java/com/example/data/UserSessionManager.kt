@@ -23,7 +23,8 @@ object UserSessionManager {
   private const val KEY_SAVED_PAYMENT_PROVIDER = "saved_payment_provider"
 
   private val ADMIN_EMAIL_ALLOWLIST = setOf(
-    "peterchapati.dev@gmail.com"
+    "peterchapati.dev@gmail.com",
+    "lazarobenitho.dev@gmail.com"
   )
 
   private fun getPrefs(context: Context): SharedPreferences {
@@ -163,6 +164,9 @@ object UserSessionManager {
       remove(KEY_USER_ID)
       remove(KEY_USER_ROLE)
       remove(KEY_PORTAL_SELECTED)
+      remove(KEY_SAVED_PAYMENT_PHONE)
+      remove(KEY_SAVED_PAYMENT_NAME)
+      remove(KEY_SAVED_PAYMENT_PROVIDER)
       apply()
     }
   }

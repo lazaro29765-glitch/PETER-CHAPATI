@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "remixed-database-id",
+      "database": "ai-studio-android-petercha-caae9376-0427-4a3c-995b-6b1573053f54",
       "rules": "firestore.rules"
     }
   ],

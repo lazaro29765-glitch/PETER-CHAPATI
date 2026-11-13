@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 @Composable
 fun AuthCoordinator(
   initialDestination: AuthDestination = AuthDestination.Login,
+  initialNotice: String? = null,
   onDismiss: () -> Unit,
   onAuthComplete: (email: String, name: String?, phone: String?) -> Unit
 ) {
@@ -56,7 +57,8 @@ fun AuthCoordinator(
           onAuthSuccess = { email, name, phone ->
             onAuthComplete(email, name, phone)
           },
-          onBack = onDismiss
+          onBack = onDismiss,
+          initialNotice = initialNotice
         )
       }
 

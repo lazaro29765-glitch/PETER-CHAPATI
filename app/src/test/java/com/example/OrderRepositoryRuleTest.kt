@@ -3,6 +3,7 @@ package com.example
 import com.example.base.FirestoreEmulatorTestBase
 import com.example.data.firebase.FirestoreOrderRepository
 import com.example.data.firebase.FirestoreUserRepository
+import com.example.data.firebase.awaitResult
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -211,10 +212,11 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
     val userRepo = FirestoreUserRepository(firestore)
     val orderRepo = FirestoreOrderRepository(firestore, auth)
 
+    val suffix = System.nanoTime() % 1000000
     withTimeout(DEFAULT_TIMEOUT_MS) {
       userRepo.upsertCustomerProfile(aliceUser, fallbackFullName = "Alice Directory", fallbackPhone = "0712000111").getOrThrow()
-      orderRepo.createOrder(buildSampleOrder("ORD-DIR-1")).getOrThrow()
-      orderRepo.createOrder(buildSampleOrder("ORD-DIR-2")).getOrThrow()
+      orderRepo.createOrder(buildSampleOrder("ORD-DIR-1-$suffix")).getOrThrow()
+      orderRepo.createOrder(buildSampleOrder("ORD-DIR-2-$suffix")).getOrThrow()
     }
 
     signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
@@ -233,6 +235,44 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
     }
     val aliceOrderCount = allOrders.count { it.userId == aliceUid }
     assertTrue("Expected at least 2 orders for Alice, found $aliceOrderCount", aliceOrderCount >= 2)
+  }
+
+  @Test
+  fun secondAdmin_verifiedAndUnverified_enforcesEmailVerificationAndAdminAccess() = runBlocking {
+    val secondAdminEmail = "lazarobenitho.dev@gmail.com"
+    val userRepo = FirestoreUserRepository(firestore)
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+
+    // Ensure emailVerified=false on Auth Emulator, then confirm firestore.rules rejects unverified admin
+    val uid = signInTestUser(secondAdminEmail)
+    val user = checkNotNull(auth.currentUser)
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      val url = java.net.URL("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-no-project/accounts:update")
+      val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+        requestMethod = "POST"
+        setRequestProperty("Content-Type", "application/json")
+        setRequestProperty("Authorization", "Bearer owner")
+        doOutput = true
+        connectTimeout = 3000
+        readTimeout = 3000
+      }
+      conn.outputStream.use { it.write("""{"localId":"$uid","emailVerified":false}""".toByteArray(Charsets.UTF_8)) }
+      check(conn.responseCode in 200..299)
+      conn.disconnect()
+      user.reload().awaitResult()
+      user.getIdToken(true).awaitResult()
+    }
+    val unverifiedCheck = withTimeout(DEFAULT_TIMEOUT_MS) { userRepo.getAllUsers() }
+    assertTrue("Unverified admin email must be denied listing /users", unverifiedCheck.isFailure)
+    val code = unverifiedCheck.exceptionOrNull()?.unwrapFirestoreException()?.code
+    assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, code)
+
+    // Verified allowlisted second admin email succeeds on admin reads
+    signInVerifiedAdminTestUser(secondAdminEmail)
+    val verifiedUsers = withTimeout(DEFAULT_TIMEOUT_MS) { userRepo.getAllUsers() }
+    assertTrue("Verified second admin should list users: ${verifiedUsers.exceptionOrNull()}", verifiedUsers.isSuccess)
+    val observedOrders = withTimeout(FLOW_TIMEOUT_MS) { orderRepo.observeAllOrders().first() }
+    assertNotNull(observedOrders)
   }
 
   private companion object {

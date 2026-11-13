@@ -1,11 +1,30 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreUserRepository
 import com.example.data.firebase.awaitResult
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed class FirebaseAuthResult {
   data class Success(
@@ -13,18 +32,55 @@ sealed class FirebaseAuthResult {
     val email: String,
     val fullName: String?,
     val phone: String?,
-    val role: String = "CUSTOMER"
+    val role: String = "CUSTOMER",
+    val profileSynced: Boolean = true
   ) : FirebaseAuthResult()
 
   data class Error(val message: String) : FirebaseAuthResult()
 }
 
+sealed class SessionRestoreResult {
+  data class Authenticated(
+    val userId: String,
+    val email: String,
+    val fullName: String,
+    val phone: String,
+    val role: String
+  ) : SessionRestoreResult()
+
+  data object Unauthenticated : SessionRestoreResult()
+
+  data class SessionExpired(val message: String) : SessionRestoreResult()
+}
+
 /**
- * Authentication Repository for PETER CHAPATI.
- * Initializes Firebase Authentication exclusively and prepares Google Sign-In credential exchange.
- * Zero simulated authentication, zero Supabase dependencies, and zero anonymous/email-password bypasses.
+ * Exclusive Firebase Authentication Repository for PETER CHAPATI.
+ * Supports Email/Password registration & login, Google Sign-In via Credential Manager,
+ * password reset, session restoration (FirebaseAuth as source of truth), and complete sign-out.
  */
 object AuthRepository {
+  private const val TAG = "AuthRepository"
+  private val signOutScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+
+  fun isValidEmail(email: String): Boolean {
+    return EMAIL_REGEX.matches(email.trim())
+  }
+
+  /**
+   * Validates password strength: minimum 8 characters, at least one letter and one digit.
+   * Returns null if valid, or a clear validation error message otherwise.
+   */
+  fun validatePasswordStrength(password: String): String? {
+    if (password.length < 8) {
+      return "Password must be at least 8 characters long."
+    }
+    if (!password.any { it.isLetter() } || !password.any { it.isDigit() }) {
+      return "Password must include both letters and numbers."
+    }
+    return null
+  }
 
   fun getCurrentUser(): FirebaseUser? {
     return try {
@@ -36,9 +92,170 @@ object AuthRepository {
 
   fun isFirebaseSignedIn(): Boolean = getCurrentUser() != null
 
+  suspend fun registerWithEmailAndPassword(
+    context: Context,
+    fullName: String,
+    email: String,
+    password: String
+  ): FirebaseAuthResult {
+    val result = registerWithEmailAndPassword(
+      auth = FirebaseClient.getAuth(),
+      userRepository = FirestoreUserRepository(context),
+      fullName = fullName,
+      email = email,
+      password = password
+    )
+    if (result is FirebaseAuthResult.Success) {
+      UserSessionManager.saveSession(
+        context = context,
+        email = result.email,
+        fullName = result.fullName,
+        phone = result.phone,
+        userId = result.userId,
+        role = result.role
+      )
+    }
+    return result
+  }
+
+  suspend fun registerWithEmailAndPassword(
+    auth: FirebaseAuth,
+    userRepository: FirestoreUserRepository,
+    fullName: String,
+    email: String,
+    password: String
+  ): FirebaseAuthResult {
+    val cleanName = fullName.trim()
+    val cleanEmail = email.trim()
+
+    if (cleanName.isBlank()) {
+      return FirebaseAuthResult.Error("Please enter your full name.")
+    }
+    if (!isValidEmail(cleanEmail)) {
+      return FirebaseAuthResult.Error("Please enter a valid email address.")
+    }
+    validatePasswordStrength(password)?.let { return FirebaseAuthResult.Error(it) }
+
+    return try {
+      val authResult = auth.createUserWithEmailAndPassword(cleanEmail, password).awaitResult()
+      val firebaseUser = authResult.user
+        ?: return FirebaseAuthResult.Error("Registration completed without a valid user session.")
+
+      // Best-effort Firebase displayName update; Firestore remains profile source of truth.
+      try {
+        val profileUpdates = UserProfileChangeRequest.Builder()
+          .setDisplayName(cleanName)
+          .build()
+        firebaseUser.updateProfile(profileUpdates).awaitResult()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "Display name update failed after registration: ${e.message}")
+      }
+
+      val profileResult = userRepository.getOrCreateCustomerProfile(
+        user = firebaseUser,
+        fallbackFullName = cleanName
+      )
+      val profile = profileResult.getOrNull()
+      if (profileResult.isFailure) {
+        Log.e(TAG, "Firestore profile creation failed during registration", profileResult.exceptionOrNull())
+      }
+
+      val resolvedEmail = (firebaseUser.email ?: profile?.email ?: cleanEmail).trim()
+      val resolvedName = profile?.fullName?.takeIf { it.isNotBlank() } ?: cleanName
+      val resolvedPhone = profile?.phone ?: firebaseUser.phoneNumber
+      val resolvedRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+
+      FirebaseAuthResult.Success(
+        userId = firebaseUser.uid,
+        email = resolvedEmail,
+        fullName = resolvedName,
+        phone = resolvedPhone,
+        role = resolvedRole,
+        profileSynced = profileResult.isSuccess
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      FirebaseAuthResult.Error(mapAuthException(e))
+    }
+  }
+
+  suspend fun signInWithEmailAndPassword(
+    context: Context,
+    email: String,
+    password: String
+  ): FirebaseAuthResult {
+    val result = signInWithEmailAndPassword(
+      auth = FirebaseClient.getAuth(),
+      userRepository = FirestoreUserRepository(context),
+      email = email,
+      password = password
+    )
+    if (result is FirebaseAuthResult.Success) {
+      UserSessionManager.saveSession(
+        context = context,
+        email = result.email,
+        fullName = result.fullName,
+        phone = result.phone,
+        userId = result.userId,
+        role = result.role
+      )
+    }
+    return result
+  }
+
+  suspend fun signInWithEmailAndPassword(
+    auth: FirebaseAuth,
+    userRepository: FirestoreUserRepository,
+    email: String,
+    password: String
+  ): FirebaseAuthResult {
+    val cleanEmail = email.trim()
+    if (!isValidEmail(cleanEmail)) {
+      return FirebaseAuthResult.Error("Please enter a valid email address.")
+    }
+    if (password.isBlank()) {
+      return FirebaseAuthResult.Error("Please enter your password.")
+    }
+
+    return try {
+      val authResult = auth.signInWithEmailAndPassword(cleanEmail, password).awaitResult()
+      val firebaseUser = authResult.user
+        ?: return FirebaseAuthResult.Error("Sign-in succeeded without an active user session.")
+
+      val profileResult = userRepository.getOrCreateCustomerProfile(user = firebaseUser)
+      val profile = profileResult.getOrNull()
+      if (profileResult.isFailure) {
+        Log.e(TAG, "Firestore profile retrieval failed during email sign-in", profileResult.exceptionOrNull())
+      }
+
+      val resolvedEmail = (firebaseUser.email ?: profile?.email ?: cleanEmail).trim()
+      val resolvedName = profile?.fullName?.takeIf { it.isNotBlank() }
+        ?: firebaseUser.displayName
+        ?: resolvedEmail.substringBefore("@").ifBlank { "Valued Customer" }
+      val resolvedPhone = profile?.phone ?: firebaseUser.phoneNumber
+      val resolvedRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+
+      FirebaseAuthResult.Success(
+        userId = firebaseUser.uid,
+        email = resolvedEmail,
+        fullName = resolvedName,
+        phone = resolvedPhone,
+        role = resolvedRole,
+        profileSynced = profileResult.isSuccess
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      FirebaseAuthResult.Error(mapAuthException(e))
+    }
+  }
+
   /**
    * Exchanges a real Google ID Token with Firebase Authentication (`GoogleAuthProvider.getCredential`)
-   * and synchronizes the authenticated profile in Cloud Firestore (`/users/{uid}`).
+   * and retrieves or creates the authenticated profile in Cloud Firestore (`/users/{uid}`).
    */
   suspend fun signInWithGoogleIdToken(
     context: Context,
@@ -46,66 +263,256 @@ object AuthRepository {
     fallbackEmail: String,
     fallbackName: String?
   ): FirebaseAuthResult {
+    val result = signInWithGoogleIdToken(
+      auth = FirebaseClient.getAuth(),
+      userRepository = FirestoreUserRepository(context),
+      idToken = idToken,
+      fallbackEmail = fallbackEmail,
+      fallbackName = fallbackName
+    )
+    if (result is FirebaseAuthResult.Success) {
+      UserSessionManager.saveSession(
+        context = context,
+        email = result.email,
+        fullName = result.fullName,
+        phone = result.phone,
+        userId = result.userId,
+        role = result.role
+      )
+    }
+    return result
+  }
+
+  suspend fun signInWithGoogleIdToken(
+    auth: FirebaseAuth,
+    userRepository: FirestoreUserRepository,
+    idToken: String,
+    fallbackEmail: String,
+    fallbackName: String?
+  ): FirebaseAuthResult {
+    if (idToken.isBlank()) {
+      return FirebaseAuthResult.Error("Google sign-in returned an empty ID token.")
+    }
     return try {
-      val auth = FirebaseClient.getAuth()
       val credential = GoogleAuthProvider.getCredential(idToken, null)
       val authResult = auth.signInWithCredential(credential).awaitResult()
       val firebaseUser = authResult.user
         ?: return FirebaseAuthResult.Error("Firebase authentication returned no user.")
 
-      val userRepo = FirestoreUserRepository(context)
-      val profile = userRepo.upsertCustomerProfile(
+      val profileResult = userRepository.getOrCreateCustomerProfile(
         user = firebaseUser,
         fallbackFullName = fallbackName
-      ).getOrNull()
+      )
+      val profile = profileResult.getOrNull()
+      if (profileResult.isFailure) {
+        Log.e(TAG, "Firestore profile sync failed during Google sign-in", profileResult.exceptionOrNull())
+      }
 
       val finalEmail = (firebaseUser.email ?: profile?.email ?: fallbackEmail).trim()
-      val finalName = profile?.fullName ?: firebaseUser.displayName ?: fallbackName
+      val finalName = profile?.fullName?.takeIf { it.isNotBlank() }
+        ?: firebaseUser.displayName
+        ?: fallbackName
       val finalPhone = profile?.phone ?: firebaseUser.phoneNumber
-      val finalRole = profile?.role ?: "CUSTOMER"
-
-      UserSessionManager.saveSession(
-        context = context,
-        email = finalEmail,
-        fullName = finalName,
-        phone = finalPhone,
-        userId = firebaseUser.uid,
-        role = finalRole
-      )
+      val finalRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
 
       FirebaseAuthResult.Success(
         userId = firebaseUser.uid,
         email = finalEmail,
         fullName = finalName,
         phone = finalPhone,
-        role = finalRole
+        role = finalRole,
+        profileSynced = profileResult.isSuccess
       )
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
-      FirebaseAuthResult.Error(e.localizedMessage ?: "Firebase Google sign-in failed.")
+      FirebaseAuthResult.Error(mapAuthException(e))
     }
   }
 
   /**
    * Sends a Firebase Authentication password recovery email.
    */
-  suspend fun requestPasswordReset(email: String): Result<String> {
+  suspend fun requestPasswordReset(
+    email: String,
+    auth: FirebaseAuth = FirebaseClient.getAuth()
+  ): Result<String> {
     val cleanEmail = email.trim()
-    if (cleanEmail.isBlank()) {
+    if (!isValidEmail(cleanEmail)) {
       return Result.failure(IllegalArgumentException("Please enter a valid email address."))
     }
     return try {
-      FirebaseClient.getAuth().sendPasswordResetEmail(cleanEmail).awaitResult()
+      auth.sendPasswordResetEmail(cleanEmail).awaitResult()
       Result.success("Password recovery instructions sent to $cleanEmail.")
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
-      Result.failure(e)
+      Result.failure(IllegalStateException(mapAuthException(e), e))
+    }
+  }
+
+  /**
+   * Restores the active session using Firebase Authentication as the exclusive source of truth.
+   * Validates the cached session with Firebase Auth when online and clears stale/revoked sessions.
+   */
+  suspend fun restoreSession(
+    context: Context,
+    auth: FirebaseAuth = FirebaseClient.getAuth(),
+    userRepository: FirestoreUserRepository = FirestoreUserRepository(context)
+  ): SessionRestoreResult {
+    val currentUser = try {
+      auth.currentUser
+    } catch (_: Exception) {
+      null
+    }
+
+    if (currentUser == null) {
+      UserSessionManager.clearSession(context)
+      OrderRepository.stopFirestoreSync()
+      return SessionRestoreResult.Unauthenticated
+    }
+
+    try {
+      currentUser.reload().awaitResult()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: FirebaseNetworkException) {
+      Log.w(TAG, "Offline during session reload; retaining cached Firebase session: ${e.message}")
+    } catch (e: Exception) {
+      val code = (e as? FirebaseAuthException)?.errorCode
+      if (e is FirebaseAuthInvalidUserException ||
+        e is FirebaseAuthInvalidCredentialsException ||
+        code == "ERROR_USER_DISABLED" ||
+        code == "ERROR_USER_NOT_FOUND" ||
+        code == "ERROR_USER_TOKEN_EXPIRED" ||
+        code == "ERROR_INVALID_USER_TOKEN"
+      ) {
+        Log.w(TAG, "Stored Firebase session is expired or invalid ($code); signing out.")
+        signOutSuspend(context, auth)
+        return SessionRestoreResult.SessionExpired(
+          "Your session has expired or is no longer active. Please sign in again."
+        )
+      }
+      Log.w(TAG, "Session reload warning: ${e.message}")
+    }
+
+    val refreshedUser = auth.currentUser
+    if (refreshedUser == null) {
+      UserSessionManager.clearSession(context)
+      OrderRepository.stopFirestoreSync()
+      return SessionRestoreResult.SessionExpired("Your session expired. Please sign in again.")
+    }
+
+    val profile = userRepository.getOrCreateCustomerProfile(refreshedUser).getOrNull()
+    val email = (refreshedUser.email ?: profile?.email ?: "").trim()
+    val fullName = profile?.fullName?.takeIf { it.isNotBlank() }
+      ?: refreshedUser.displayName?.takeIf { it.isNotBlank() }
+      ?: UserSessionManager.getCustomerName(context, "Valued Customer")
+    val phone = profile?.phone?.takeIf { it.isNotBlank() }
+      ?: refreshedUser.phoneNumber
+      ?: UserSessionManager.getCustomerPhone(context, "")
+    val role = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" }
+      ?: if (UserSessionManager.isWhitelistedAdminEmail(email)) "ADMIN" else "CUSTOMER"
+
+    UserSessionManager.saveSession(
+      context = context,
+      email = email,
+      fullName = fullName,
+      phone = phone,
+      userId = refreshedUser.uid,
+      role = role
+    )
+
+    return SessionRestoreResult.Authenticated(
+      userId = refreshedUser.uid,
+      email = email,
+      fullName = fullName,
+      phone = phone,
+      role = role
+    )
+  }
+
+  suspend fun signOutSuspend(
+    context: Context,
+    auth: FirebaseAuth = FirebaseClient.getAuth()
+  ) {
+    withContext(NonCancellable) {
+      try {
+        OrderRepository.stopFirestoreSync()
+      } catch (_: Exception) {
+      }
+      try {
+        auth.signOut()
+      } catch (_: Exception) {
+      }
+      UserSessionManager.clearSession(context)
+      try {
+        kotlinx.coroutines.withTimeoutOrNull(1500L) {
+          CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        }
+      } catch (e: Exception) {
+        Log.w(TAG, "CredentialManager clearCredentialState skipped/failed: ${e.message}")
+      }
     }
   }
 
   fun signOut(context: Context) {
+    val appContext = context.applicationContext
+    try {
+      OrderRepository.stopFirestoreSync()
+    } catch (_: Exception) {
+    }
     try {
       FirebaseClient.getAuth().signOut()
     } catch (_: Exception) {
     }
-    UserSessionManager.clearSession(context)
+    UserSessionManager.clearSession(appContext)
+    signOutScope.launch {
+      try {
+        kotlinx.coroutines.withTimeoutOrNull(1500L) {
+          CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+        }
+      } catch (e: Exception) {
+        Log.w(TAG, "Async credential state cleanup skipped: ${e.message}")
+      }
+    }
+  }
+
+  fun mapAuthException(error: Throwable): String {
+    return when (error) {
+      is FirebaseAuthUserCollisionException ->
+        "An account with this email already exists. Please sign in instead."
+      is FirebaseAuthWeakPasswordException ->
+        error.reason?.takeIf { it.isNotBlank() }
+          ?: "Password is too weak. Use at least 8 characters with letters and numbers."
+      is FirebaseAuthInvalidUserException -> when (error.errorCode) {
+        "ERROR_USER_DISABLED" -> "This account has been disabled. Please contact support."
+        else -> "No account found with this email address."
+      }
+      is FirebaseAuthInvalidCredentialsException -> when (error.errorCode) {
+        "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
+        else -> "Incorrect email or password. Please try again."
+      }
+      is FirebaseNetworkException ->
+        "Network connection unavailable. Please check your internet and try again."
+      is FirebaseTooManyRequestsException ->
+        "Too many authentication attempts. Please wait a moment and try again."
+      is FirebaseAuthException -> when (error.errorCode) {
+        "ERROR_OPERATION_NOT_ALLOWED", "OPERATION_NOT_ALLOWED" ->
+          "Email/Password authentication is not yet enabled in Firebase Console for this project."
+        "ERROR_USER_DISABLED" ->
+          "This account has been disabled. Please contact support."
+        "ERROR_EMAIL_ALREADY_IN_USE" ->
+          "An account with this email already exists. Please sign in instead."
+        "ERROR_INVALID_EMAIL" ->
+          "Please enter a valid email address."
+        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
+          "Incorrect email or password. Please try again."
+        "ERROR_TOO_MANY_REQUESTS" ->
+          "Too many authentication attempts. Please wait a moment and try again."
+        else -> error.localizedMessage ?: "Authentication failed (${error.errorCode})."
+      }
+      else -> error.localizedMessage ?: "Authentication failed. Please try again."
+    }
   }
 }

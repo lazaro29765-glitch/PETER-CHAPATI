@@ -209,9 +209,9 @@ class ExampleRobolectricTest {
     assertEquals("ADMIN", UserSessionManager.getUserRole(context))
     assertTrue(UserSessionManager.isAdmin(context))
 
-    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Former Dev")
-    assertEquals("CUSTOMER", UserSessionManager.getUserRole(context))
-    assertFalse(UserSessionManager.isAdmin(context))
+    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Admin Lazaro")
+    assertEquals("ADMIN", UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isAdmin(context))
 
     UserSessionManager.saveSession(context, "customer123@example.com", "Juma Regular")
     assertEquals("CUSTOMER", UserSessionManager.getUserRole(context))

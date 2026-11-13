@@ -71,7 +71,7 @@ fun ForgotPasswordScreen(
   fun handleSubmit() {
     focusManager.clearFocus()
     val trimmed = email.trim()
-    if (trimmed.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+    if (trimmed.isEmpty() || !AuthRepository.isValidEmail(trimmed)) {
       emailError = "Please enter a valid email address"
       return
     }
@@ -87,7 +87,9 @@ fun ForgotPasswordScreen(
         statusMessage = "A secure password reset link has been sent to $trimmed. Please check your inbox."
       } else {
         isSuccess = false
-        statusMessage = result.exceptionOrNull()?.localizedMessage ?: "Failed to send reset email. Please try again."
+        statusMessage = result.exceptionOrNull()?.message
+          ?: result.exceptionOrNull()?.localizedMessage
+          ?: "Failed to send reset email. Please try again."
       }
     }
   }

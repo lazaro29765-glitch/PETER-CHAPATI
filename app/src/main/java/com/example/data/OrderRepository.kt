@@ -130,6 +130,7 @@ object OrderRepository {
     firestoreListener?.remove()
     firestoreListener = null
     listeningUid = null
+    listeningAsAdmin = false
     _activeOrdersFlow.value = emptyList()
     _pastOrdersFlow.value = emptyList()
     _ordersUiState.value = UiState.Empty

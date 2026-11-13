@@ -225,26 +225,31 @@ test("Verified Admin can list registered users, read/update all orders, and writ
     await db.collection("orders").doc("ORD-BOB-1").set(validOrderData(BOB_UID, "ORD-BOB-1"));
   });
 
-  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
-    email: "peterchapati.dev@gmail.com",
-    email_verified: true,
-  }).firestore();
+  for (const [uid, adminEmail] of [
+    ["admin_uid_1", "peterchapati.dev@gmail.com"],
+    ["admin_uid_2", "lazarobenitho.dev@gmail.com"],
+  ]) {
+    const adminDb = testEnv.authenticatedContext(uid, {
+      email: adminEmail,
+      email_verified: true,
+    }).firestore();
 
-  await assertSucceeds(adminDb.collection("users").get());
-  await assertSucceeds(adminDb.collection("orders").get());
-  await assertSucceeds(
-    adminDb.collection("orders").doc("ORD-BOB-1").update({
-      status: "ACCEPTED",
-      paymentStatus: "VERIFIED",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  await assertSucceeds(
-    adminDb.collection("business_settings").doc("delivery_pricing").set({
-      isConfigured: true,
-      baseDeliveryFee: 1000,
-    })
-  );
+    await assertSucceeds(adminDb.collection("users").get());
+    await assertSucceeds(adminDb.collection("orders").get());
+    await assertSucceeds(
+      adminDb.collection("orders").doc("ORD-BOB-1").update({
+        status: "ACCEPTED",
+        paymentStatus: "VERIFIED",
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+    await assertSucceeds(
+      adminDb.collection("business_settings").doc("delivery_pricing").set({
+        isConfigured: true,
+        baseDeliveryFee: 1000,
+      })
+    );
+  }
 });
 
 test("Email spoofing guard: unverified admin email cannot list users, read all orders, or write settings", async () => {
@@ -254,15 +259,20 @@ test("Email spoofing guard: unverified admin email cannot list users, read all o
     await db.collection("orders").doc("ORD-ALICE-1").set(validOrderData(ALICE_UID, "ORD-ALICE-1"));
   });
 
-  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid_999", {
-    email: "peterchapati.dev@gmail.com",
-    email_verified: false,
-  }).firestore();
+  for (const [uid, adminEmail] of [
+    ["spoof_uid_999", "peterchapati.dev@gmail.com"],
+    ["spoof_uid_888", "lazarobenitho.dev@gmail.com"],
+  ]) {
+    const spoofAdminDb = testEnv.authenticatedContext(uid, {
+      email: adminEmail,
+      email_verified: false,
+    }).firestore();
 
-  await assertFails(spoofAdminDb.collection("users").get());
-  await assertFails(spoofAdminDb.collection("orders").get());
-  await assertFails(spoofAdminDb.collection("orders").doc("ORD-ALICE-1").get());
-  await assertFails(
-    spoofAdminDb.collection("business_settings").doc("delivery_pricing").set({ baseDeliveryFee: 0 })
-  );
+    await assertFails(spoofAdminDb.collection("users").get());
+    await assertFails(spoofAdminDb.collection("orders").get());
+    await assertFails(spoofAdminDb.collection("orders").doc("ORD-ALICE-1").get());
+    await assertFails(
+      spoofAdminDb.collection("business_settings").doc("delivery_pricing").set({ baseDeliveryFee: 0 })
+    );
+  }
 });
