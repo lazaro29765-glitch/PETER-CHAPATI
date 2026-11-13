@@ -1,0 +1,997 @@
+package com.example.ui.orders
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.OrderRepository
+import com.example.model.ActiveOrder
+import com.example.model.PastOrder
+import com.example.ui.components.AppFloatingBottomBar
+import com.example.ui.home.NavigationTab
+import com.example.ui.theme.BackgroundCream
+import com.example.ui.theme.BorderMuted
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.SecondaryContainer
+import com.example.ui.theme.SurfacePure
+import com.example.ui.theme.TextOnSurface
+import com.example.ui.theme.TextSubdued
+import java.text.NumberFormat
+import java.util.Date
+import java.util.Locale
+
+enum class OrdersTabMode {
+  ACTIVE,
+  RECENT
+}
+
+@Composable
+fun OrdersScreen(
+  activeOrders: List<ActiveOrder> = emptyList(),
+  activeOrder: ActiveOrder? = null,
+  onNavigateTab: (NavigationTab) -> Unit,
+  onBack: () -> Unit,
+  onBrowseMenus: () -> Unit = {},
+  onReorder: (String) -> Unit = {},
+  onCompleteActiveOrder: (ActiveOrder) -> Unit = {},
+  cartItemCount: Int = 0,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  var selectedMode by remember { mutableStateOf(OrdersTabMode.ACTIVE) }
+  var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
+  var reminderToast by remember { mutableStateOf<String?>(null) }
+
+  val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
+  val livePastOrders by OrderRepository.pastOrdersFlow.collectAsState()
+  var localActiveOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
+
+  LaunchedEffect(Unit) {
+    OrderRepository.initIfNeeded(context)
+    OrderRepository.checkAndExpireReadyOrders(context)
+    localActiveOrders = OrderRepository.syncFromStorage(context)
+  }
+
+  // Periodic timer checking every 10 seconds for 5-minute ready expiration
+  LaunchedEffect(Unit) {
+    while (true) {
+      kotlinx.coroutines.delay(10_000L)
+      OrderRepository.checkAndExpireReadyOrders(context)
+      localActiveOrders = OrderRepository.getActiveOrders(context)
+    }
+  }
+
+  LaunchedEffect(liveOrders) {
+    OrderRepository.checkAndExpireReadyOrders(context)
+    if (liveOrders.isNotEmpty() || OrderRepository.getActiveOrders(context).isEmpty()) {
+      localActiveOrders = liveOrders
+    }
+  }
+
+  val currentActiveOrders = remember(localActiveOrders, liveOrders, activeOrders, activeOrder) {
+    if (liveOrders.isNotEmpty()) liveOrders
+    else if (localActiveOrders.isNotEmpty()) localActiveOrders
+    else if (activeOrders.isNotEmpty()) activeOrders
+    else if (activeOrder != null) listOf(activeOrder)
+    else OrderRepository.getActiveOrders(context)
+  }
+
+  val pastOrders = remember(livePastOrders, currentActiveOrders, localActiveOrders, liveOrders) {
+    if (livePastOrders.isNotEmpty()) livePastOrders else OrderRepository.getPastOrders(context)
+  }
+
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .background(BackgroundCream)
+      .testTag("orders_screen_root")
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .statusBarsPadding()
+        .verticalScroll(rememberScrollState())
+        .padding(bottom = 110.dp)
+    ) {
+      // 1. Top Header Bar
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        Surface(
+          shape = CircleShape,
+          color = SurfacePure,
+          border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+          modifier = Modifier.size(44.dp)
+        ) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier.fillMaxSize().testTag("orders_back_button")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = "Go back",
+              tint = TextOnSurface,
+              modifier = Modifier.size(20.dp)
+            )
+          }
+        }
+
+        Text(
+          text = "Orders",
+          fontSize = 20.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface,
+          letterSpacing = (-0.5).sp
+        )
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
+
+      // 2. Segmented Mode Filter Control
+      Box(
+        modifier = Modifier
+          .padding(horizontal = 20.dp)
+          .fillMaxWidth()
+          .height(44.dp)
+          .clip(RoundedCornerShape(9999.dp))
+          .background(SecondaryContainer)
+          .padding(4.dp)
+          .testTag("orders_mode_segmented_bar")
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          // Active Tab
+          val isActive = selectedMode == OrdersTabMode.ACTIVE
+          val activeCount = currentActiveOrders.size
+          Surface(
+            onClick = { selectedMode = OrdersTabMode.ACTIVE },
+            shape = RoundedCornerShape(9999.dp),
+            color = if (isActive) SurfacePure else Color.Transparent,
+            shadowElevation = if (isActive) 2.dp else 0.dp,
+            modifier = Modifier.weight(1f).fillMaxSize().testTag("tab_active_orders")
+          ) {
+            Row(
+              modifier = Modifier.fillMaxSize(),
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "Active",
+                fontSize = 13.sp,
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                color = if (isActive) TextOnSurface else TextSubdued
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(9999.dp))
+                  .background(if (isActive && activeCount > 0) BrandBlue else Color.Black.copy(alpha = 0.08f))
+                  .padding(horizontal = 7.dp, vertical = 2.dp)
+              ) {
+                Text(
+                  text = "$activeCount",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (isActive && activeCount > 0) SurfacePure else TextSubdued
+                )
+              }
+            }
+          }
+
+          // Recent History Tab
+          val isRecent = selectedMode == OrdersTabMode.RECENT
+          Surface(
+            onClick = { selectedMode = OrdersTabMode.RECENT },
+            shape = RoundedCornerShape(9999.dp),
+            color = if (isRecent) SurfacePure else Color.Transparent,
+            shadowElevation = if (isRecent) 2.dp else 0.dp,
+            modifier = Modifier.weight(1f).fillMaxSize().testTag("tab_recent_orders")
+          ) {
+            Row(
+              modifier = Modifier.fillMaxSize(),
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "Recent History",
+                fontSize = 13.sp,
+                fontWeight = if (isRecent) FontWeight.Bold else FontWeight.Medium,
+                color = if (isRecent) TextOnSurface else TextSubdued
+              )
+              Spacer(modifier = Modifier.width(5.dp))
+              Text(
+                text = "(${pastOrders.size})",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextSubdued
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(20.dp))
+
+      // 3. Dynamic Section Content
+      Crossfade(
+        targetState = selectedMode,
+        animationSpec = tween(220),
+        label = "orders_mode_crossfade"
+      ) { mode ->
+        when (mode) {
+          OrdersTabMode.ACTIVE -> {
+            if (currentActiveOrders.isEmpty()) {
+              EmptyActiveOrdersView(onBrowseMenus = onBrowseMenus)
+            } else {
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+              ) {
+                currentActiveOrders.forEach { order ->
+                  ActiveOrderCardView(
+                    activeOrder = order,
+                    onRemindUs = {
+                      reminderToast = "Tracking alert active for ${order.orderNumber}!"
+                    }
+                  )
+                }
+              }
+            }
+          }
+          OrdersTabMode.RECENT -> {
+            RecentOrdersView(
+              pastOrders = pastOrders,
+              onReorder = onReorder,
+              onViewReceipt = { selectedReceiptOrder = it }
+            )
+          }
+        }
+      }
+    }
+
+    // Receipt Dialog for Past Orders (With genuine payment details!)
+    if (selectedReceiptOrder != null) {
+      val order = selectedReceiptOrder!!
+      AlertDialog(
+        onDismissRequest = { selectedReceiptOrder = null },
+        title = {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(order.orderNumber, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = Color(0xFFEFF6FF),
+              border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBFDBFE))
+            ) {
+              Text(
+                text = order.status,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1D4ED8),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+              )
+            }
+          }
+        },
+        text = {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Date: ${order.timeText}", fontSize = 12.sp, color = TextSubdued)
+            Text(order.fulfillmentSummary, fontSize = 12.sp, color = TextSubdued)
+            if (order.itemsSummary.isNotBlank()) {
+              Text("Items: ${order.itemsSummary}", fontSize = 12.sp, color = TextOnSurface)
+            }
+            HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Total Amount", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+              Text(order.priceTzs, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
+            }
+            Text("Payment: ${order.paymentInfo}", fontSize = 11.5.sp, color = TextSubdued, modifier = Modifier.padding(top = 4.dp))
+          }
+        },
+        confirmButton = {
+          Button(
+            onClick = { selectedReceiptOrder = null },
+            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+          ) {
+            Text("Close")
+          }
+        }
+      )
+    }
+
+    // Floating Bottom Navigation Bar
+    AppFloatingBottomBar(
+      selectedTab = NavigationTab.ORDERS,
+      onSelectTab = onNavigateTab,
+      cartItemCount = cartItemCount,
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .navigationBarsPadding()
+        .padding(horizontal = 20.dp, vertical = 12.dp)
+    )
+  }
+}
+
+@Composable
+fun EmptyActiveOrdersView(
+  onBrowseMenus: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(horizontal = 24.dp, vertical = 36.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center
+  ) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(76.dp)
+        .clip(CircleShape)
+        .background(Color(0xFFEFF6FF))
+    ) {
+      Icon(
+        imageVector = Icons.Default.DeliveryDining,
+        contentDescription = "No active orders",
+        tint = BrandBlue,
+        modifier = Modifier.size(40.dp)
+      )
+    }
+
+    Spacer(modifier = Modifier.height(18.dp))
+
+    Text(
+      text = "No active orders",
+      fontSize = 20.sp,
+      fontWeight = FontWeight.Bold,
+      color = TextOnSurface,
+      letterSpacing = (-0.4).sp
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Text(
+      text = "Your active order will appear here once you place and confirm your order in the cart.",
+      fontSize = 14.sp,
+      color = TextSubdued,
+      textAlign = TextAlign.Center,
+      lineHeight = 20.sp,
+      modifier = Modifier.padding(horizontal = 16.dp)
+    )
+
+    Spacer(modifier = Modifier.height(24.dp))
+
+    Button(
+      onClick = onBrowseMenus,
+      shape = RoundedCornerShape(9999.dp),
+      colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+      contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+      modifier = Modifier.testTag("orders_browse_menus_button")
+    ) {
+      Text(text = "Browse our menus", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+  }
+}
+
+@Composable
+fun ActiveOrderCardView(
+  activeOrder: ActiveOrder,
+  onRemindUs: () -> Unit = {},
+  onCompleteOrder: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(horizontal = 20.dp)
+      .testTag("active_orders_view")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 2.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = activeOrder.orderNumber,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextOnSurface
+      )
+      Text(
+        text = activeOrder.refNumber,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        color = TextSubdued
+      )
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = SurfacePure,
+      shadowElevation = 4.dp,
+      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+      modifier = Modifier.fillMaxWidth().testTag("hero_active_order_card")
+    ) {
+      Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+          modifier = Modifier
+            .size(120.dp)
+            .align(Alignment.TopEnd)
+            .blur(32.dp)
+            .background(BrandBlue.copy(alpha = 0.12f), CircleShape)
+        )
+
+        Column(modifier = Modifier.padding(20.dp)) {
+          // Meta Header
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column {
+              Text(
+                text = activeOrder.orderedTime,
+                fontSize = 12.sp,
+                color = TextSubdued
+              )
+              if (activeOrder.isDineIn) {
+                Surface(
+                  shape = RoundedCornerShape(9999.dp),
+                  color = BrandBlue.copy(alpha = 0.1f),
+                  modifier = Modifier.padding(top = 4.dp)
+                ) {
+                  Text(
+                    text = "Dine-In · ${activeOrder.partySize ?: 2} guests · ${activeOrder.reservationDate ?: "Today"} at ${activeOrder.reservationTime ?: "Scheduled"}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandBlue,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                  )
+                }
+              } else {
+                Surface(
+                  shape = RoundedCornerShape(9999.dp),
+                  color = Color(0xFFEFF6FF),
+                  modifier = Modifier.padding(top = 4.dp)
+                ) {
+                  Text(
+                    text = "Delivery to: Current Location",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandBlue,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                  )
+                }
+              }
+            }
+
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFEFF6FF))
+            ) {
+              Icon(
+                imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
+                contentDescription = null,
+                tint = BrandBlue,
+                modifier = Modifier.size(24.dp)
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Payment Status Badge (Separated from Order Acceptance Status!)
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = when (activeOrder.paymentStatus) {
+              "VERIFIED" -> Color(0xFFECFDF5)
+              "REJECTED" -> Color(0xFFFEF2F2)
+              else -> Color(0xFFFFFBEB)
+            },
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Icon(
+                imageVector = when (activeOrder.paymentStatus) {
+                  "VERIFIED" -> Icons.Default.CheckCircle
+                  "REJECTED" -> Icons.Default.Close
+                  else -> Icons.Default.AccessTime
+                },
+                contentDescription = null,
+                tint = when (activeOrder.paymentStatus) {
+                  "VERIFIED" -> Color(0xFF047857)
+                  "REJECTED" -> ErrorRed
+                  else -> Color(0xFFD97706)
+                },
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                text = when (activeOrder.paymentStatus) {
+                  "VERIFIED" -> "Payment Verified by Restaurant Owner"
+                  "REJECTED" -> "Payment Rejected: ${activeOrder.rejectionReason ?: "Please check payment details"}"
+                  else -> "Payment Pending Verification (${activeOrder.paymentProvider ?: "Mobile Money"})"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = when (activeOrder.paymentStatus) {
+                  "VERIFIED" -> Color(0xFF047857)
+                  "REJECTED" -> ErrorRed
+                  else -> Color(0xFF92400E)
+                }
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(16.dp))
+
+          // Real Order State Timeline Tracker
+          TimelineTracker(
+            status = activeOrder.status,
+            paymentStatus = activeOrder.paymentStatus,
+            isDineIn = activeOrder.isDineIn
+          )
+
+          Spacer(modifier = Modifier.height(18.dp))
+
+          // Meal Items Accordion Preview
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = BackgroundCream.copy(alpha = 0.9f),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Text(
+                  text = "ITEMS (${activeOrder.items.size})",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 1.sp,
+                  color = TextSubdued
+                )
+                Text("Price", fontSize = 11.sp, color = TextSubdued)
+              }
+
+              HorizontalDivider(color = BorderMuted.copy(alpha = 0.6f))
+              Spacer(modifier = Modifier.height(6.dp))
+
+              activeOrder.items.forEachIndexed { idx, item ->
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Column {
+                    Text(text = "${item.name} x${item.quantity}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (!item.selectedOption.isNullOrBlank()) {
+                      Text(text = "Option: ${item.selectedOption}", fontSize = 11.sp, color = BrandBlue)
+                    }
+                  }
+                  Text(text = "TZS ${formatNumber(item.totalPrice)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Total Spent Row
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("Total Amount", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextSubdued)
+            Text("TZS ${formatNumber(activeOrder.totalSpent)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
+          }
+
+          Spacer(modifier = Modifier.height(16.dp))
+
+          // Total displayed cleanly; orders automatically transition via status or admin completion
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TimelineTracker(
+  status: String,
+  paymentStatus: String = "PENDING_VERIFICATION",
+  isDineIn: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  // 3-step customer timeline as requested:
+  // Step 1: Placed (Always active once order is submitted)
+  // Step 2: Accepted (Active once Admin approves order / moves past pending)
+  // Step 3: Ready (Active when Admin advances order to READY or COMPLETED)
+  val isStep1Active = true
+  val isStep2Active = paymentStatus == "VERIFIED" || status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
+  val isStep3Active = status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
+
+  val progressFraction = when {
+    isStep3Active -> 1.0f
+    isStep2Active -> 0.5f
+    else -> 0.08f // Only Step 1 "Placed"
+  }
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      // Background Gray Track
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(4.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(Color(0xFFE5E7EB))
+      )
+
+      // Active Progress Blue Track
+      Row(modifier = Modifier.fillMaxWidth()) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(progressFraction)
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(BrandBlue)
+        )
+      }
+
+      // 3 Step Circles
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Step 1: Placed
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(BrandBlue)
+        ) {
+          Icon(Icons.Default.Check, contentDescription = "Order Placed", tint = SurfacePure, modifier = Modifier.size(15.dp))
+        }
+
+        // Step 2: Accepted (Admin Approved)
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (isStep2Active) BrandBlue else Color(0xFFE5E7EB))
+        ) {
+          if (isStep2Active) {
+            Icon(Icons.Default.Check, contentDescription = "Order Accepted", tint = SurfacePure, modifier = Modifier.size(15.dp))
+          } else {
+            Box(
+              modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(TextSubdued)
+            )
+          }
+        }
+
+        // Step 3: Ready
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(if (isStep3Active) BrandBlue else Color(0xFFE5E7EB))
+        ) {
+          if (isStep3Active) {
+            Icon(
+              imageVector = if (isDineIn) Icons.Default.CheckCircle else Icons.Default.DeliveryDining,
+              contentDescription = "Order Ready",
+              tint = SurfacePure,
+              modifier = Modifier.size(15.dp)
+            )
+          } else {
+            Box(
+              modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(TextSubdued)
+            )
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // 3 Step Labels
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Text(
+        text = "Placed",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = BrandBlue,
+        modifier = Modifier.width(64.dp),
+        textAlign = TextAlign.Center
+      )
+      Text(
+        text = "Accepted",
+        fontSize = 12.sp,
+        fontWeight = if (isStep2Active) FontWeight.Bold else FontWeight.Medium,
+        color = if (isStep2Active) BrandBlue else TextSubdued,
+        modifier = Modifier.width(72.dp),
+        textAlign = TextAlign.Center
+      )
+      Text(
+        text = if (isDineIn) "Ready" else "Ready",
+        fontSize = 12.sp,
+        fontWeight = if (isStep3Active) FontWeight.Bold else FontWeight.Medium,
+        color = if (isStep3Active) BrandBlue else TextSubdued,
+        modifier = Modifier.width(64.dp),
+        textAlign = TextAlign.Center
+      )
+    }
+  }
+}
+
+@Composable
+fun RecentOrdersView(
+  pastOrders: List<PastOrder>,
+  onReorder: (String) -> Unit,
+  onViewReceipt: (PastOrder) -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
+  // Group past orders by date: Today, Yesterday, or actual date (e.g. "12 Oct 2026")
+  val groupedOrders = remember(pastOrders) {
+    val calNow = java.util.Calendar.getInstance()
+    val nowYear = calNow.get(java.util.Calendar.YEAR)
+    val nowDay = calNow.get(java.util.Calendar.DAY_OF_YEAR)
+
+    val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", Locale.US)
+
+    pastOrders.groupBy { order ->
+      val calOrder = java.util.Calendar.getInstance().apply {
+        timeInMillis = order.dateCompletedMillis
+      }
+      val orderYear = calOrder.get(java.util.Calendar.YEAR)
+      val orderDay = calOrder.get(java.util.Calendar.DAY_OF_YEAR)
+
+      if (nowYear == orderYear && nowDay == orderDay) {
+        "Today"
+      } else if (nowYear == orderYear && nowDay - orderDay == 1) {
+        "Yesterday"
+      } else {
+        dateFormat.format(Date(order.dateCompletedMillis))
+      }
+    }
+  }
+
+  Column(
+    modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("recent_orders_view")
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(text = "Recent", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextOnSurface)
+      Text(text = "${pastOrders.size} orders", fontSize = 11.sp, color = TextSubdued)
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    if (pastOrders.isEmpty()) {
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePure,
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+      ) {
+        Column(
+          modifier = Modifier.padding(24.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Text("No recent orders yet", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+          Text(
+            text = "Your completed orders and receipts will appear here.",
+            fontSize = 12.sp,
+            color = TextSubdued,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp)
+          )
+        }
+      }
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        groupedOrders.forEach { (dateHeader, ordersInGroup) ->
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Thin line date header
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Text(
+                text = dateHeader,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextSubdued,
+                letterSpacing = 0.3.sp
+              )
+              HorizontalDivider(
+                color = BorderMuted.copy(alpha = 0.7f),
+                thickness = 0.8.dp,
+                modifier = Modifier.weight(1f)
+              )
+            }
+
+            // Orders list in this date bucket
+            ordersInGroup.forEach { order ->
+              Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = SurfacePure,
+                shadowElevation = 1.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth().clickable { onViewReceipt(order) }
+              ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                  // Order Number on left, Price on far right
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(
+                        text = order.orderNumber,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextOnSurface
+                      )
+                      Text(
+                        text = "${order.fulfillmentSummary} · ${order.timeText}",
+                        fontSize = 11.5.sp,
+                        color = TextSubdued
+                      )
+                    }
+
+                    Text(
+                      text = order.priceTzs,
+                      fontSize = 15.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = BrandBlue
+                    )
+                  }
+
+                  Spacer(modifier = Modifier.height(10.dp))
+                  HorizontalDivider(color = Color.Black.copy(alpha = 0.04f))
+                  Spacer(modifier = Modifier.height(8.dp))
+
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                      Icon(Icons.Default.Receipt, contentDescription = null, tint = TextSubdued, modifier = Modifier.size(15.dp))
+                      Text("Receipt", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSubdued)
+                    }
+
+                    Surface(
+                      onClick = { onReorder(order.id) },
+                      shape = RoundedCornerShape(9999.dp),
+                      color = BrandBlue,
+                      modifier = Modifier.testTag("reorder_button_${order.id}")
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                      ) {
+                        Icon(Icons.Default.Replay, contentDescription = null, tint = SurfacePure, modifier = Modifier.size(13.dp))
+                        Text("Reorder", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = SurfacePure)
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+private fun formatNumber(number: Int): String {
+  return NumberFormat.getNumberInstance(Locale.US).format(number)
+}

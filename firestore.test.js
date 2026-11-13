@@ -1,0 +1,268 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_uid_101";
+const BOB_UID = "bob_uid_202";
+
+const [emulatorHost, emulatorPortStr] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
+).split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function validOrderData(userId, orderNumber = "ORD-PC-1001") {
+  const now = new Date(Date.now() - 2000);
+  return {
+    orderId: orderNumber,
+    orderNumber,
+    refNumber: orderNumber,
+    orderedTime: "10:30 AM",
+    status: "PAYMENT_SUBMITTED",
+    userId,
+    items: [
+      {
+        id: "chapati",
+        menuItemCode: "chapati",
+        name: "Chapati",
+        description: "Fresh handmade flaky chapati",
+        unitPrice: 600,
+        quantity: 2,
+      },
+    ],
+    itemsSubtotal: 1200,
+    deliveryFee: 0,
+    serviceFee: 0,
+    totalSpent: 1200,
+    fulfillmentType: "DELIVERY",
+    deliveryAddress: "Masaki, Dar es Salaam",
+    paymentProvider: "Lipa Namba Mixx by Yas",
+    senderName: "Alice Mushi",
+    senderPhone: "0712345678",
+    paymentStatus: "PENDING_VERIFICATION",
+    estimatedPrepMinutes: 20,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function validUserProfileData(uid, role = "CUSTOMER") {
+  const now = new Date(Date.now() - 2000);
+  return {
+    uid,
+    email: `${uid}@example.com`,
+    fullName: "Alice Mushi",
+    phone: "0712345678",
+    role,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated user cannot read or write orders or users", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("orders").get());
+  await assertFails(
+    unauthDb.collection("orders").doc("ORD-PC-1001").set(validOrderData(ALICE_UID))
+  );
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID))
+  );
+});
+
+test("Authenticated user can create, read, and update their own valid order", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const orderRef = aliceDb.collection("orders").doc("ORD-PC-1001");
+
+  await assertSucceeds(orderRef.set(validOrderData(ALICE_UID, "ORD-PC-1001")));
+  await assertSucceeds(orderRef.get());
+  await assertSucceeds(
+    aliceDb.collection("orders").where("userId", "==", ALICE_UID).get()
+  );
+  await assertSucceeds(
+    orderRef.update({
+      status: "READY",
+      readyTimestamp: 1730000000000,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Authenticated user cannot query orders without userId owner filter", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(aliceDb.collection("orders").get());
+});
+
+test("Cross-user isolation: Alice cannot read, update, or delete Bob's order", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context
+      .firestore()
+      .collection("orders")
+      .doc("ORD-PC-BOB1")
+      .set(validOrderData(BOB_UID, "ORD-PC-BOB1"));
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobRef = aliceDb.collection("orders").doc("ORD-PC-BOB1");
+
+  await assertFails(bobRef.get());
+  await assertFails(
+    bobRef.update({
+      status: "COMPLETED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(bobRef.delete());
+});
+
+test("Invalid order payloads are rejected (spoofed userId, negative total, invalid status, future createdAt)", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertFails(
+    aliceDb.collection("orders").doc("ORD-SPOOF").set(validOrderData(BOB_UID, "ORD-SPOOF"))
+  );
+
+  const negativeOrder = validOrderData(ALICE_UID, "ORD-NEG");
+  negativeOrder.totalSpent = -100;
+  await assertFails(aliceDb.collection("orders").doc("ORD-NEG").set(negativeOrder));
+
+  const badStatusOrder = validOrderData(ALICE_UID, "ORD-STAT");
+  badStatusOrder.status = "HACKED_STATUS";
+  await assertFails(aliceDb.collection("orders").doc("ORD-STAT").set(badStatusOrder));
+
+  const futureOrder = validOrderData(ALICE_UID, "ORD-FUT");
+  futureOrder.createdAt = new Date(Date.now() + 3600 * 1000);
+  await assertFails(aliceDb.collection("orders").doc("ORD-FUT").set(futureOrder));
+});
+
+test("User profile security: owner can create CUSTOMER profile, cannot self-assign ADMIN, cannot read other user", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"))
+  );
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
+
+  // Cannot list /users
+  await assertFails(aliceDb.collection("users").get());
+  // Cross-user profile read denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  // Self-escalation to ADMIN denied
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "ADMIN"))
+  );
+  // Existing user cannot mutate role to ADMIN
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      role: "ADMIN",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Public menu_items and business_settings are readable but protected from client writes", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("menu_items").doc("chapati").set({
+      code: "chapati",
+      title: "Chapati",
+      subtitle: "Fresh handmade flaky chapati",
+      basePrice: 600,
+      displayOrder: 1,
+      isAvailable: true,
+    });
+    await context.firestore().collection("business_settings").doc("delivery_pricing").set({
+      isConfigured: true,
+      baseDeliveryFee: 0,
+    });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(unauthDb.collection("menu_items").get());
+  await assertSucceeds(unauthDb.collection("business_settings").get());
+  await assertFails(aliceDb.collection("menu_items").doc("chapati").set({ title: "Free", basePrice: 0 }));
+  await assertFails(aliceDb.collection("business_settings").doc("delivery_pricing").set({ baseDeliveryFee: 99999 }));
+});
+
+test("Verified Admin can list registered users, read/update all orders, and write business_settings", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
+    await db.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "CUSTOMER"));
+    await db.collection("orders").doc("ORD-ALICE-1").set(validOrderData(ALICE_UID, "ORD-ALICE-1"));
+    await db.collection("orders").doc("ORD-BOB-1").set(validOrderData(BOB_UID, "ORD-BOB-1"));
+  });
+
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(adminDb.collection("users").get());
+  await assertSucceeds(adminDb.collection("orders").get());
+  await assertSucceeds(
+    adminDb.collection("orders").doc("ORD-BOB-1").update({
+      status: "ACCEPTED",
+      paymentStatus: "VERIFIED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("business_settings").doc("delivery_pricing").set({
+      isConfigured: true,
+      baseDeliveryFee: 1000,
+    })
+  );
+});
+
+test("Email spoofing guard: unverified admin email cannot list users, read all orders, or write settings", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
+    await db.collection("orders").doc("ORD-ALICE-1").set(validOrderData(ALICE_UID, "ORD-ALICE-1"));
+  });
+
+  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid_999", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: false,
+  }).firestore();
+
+  await assertFails(spoofAdminDb.collection("users").get());
+  await assertFails(spoofAdminDb.collection("orders").get());
+  await assertFails(spoofAdminDb.collection("orders").doc("ORD-ALICE-1").get());
+  await assertFails(
+    spoofAdminDb.collection("business_settings").doc("delivery_pricing").set({ baseDeliveryFee: 0 })
+  );
+});

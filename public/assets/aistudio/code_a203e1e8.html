@@ -1,0 +1,298 @@
+<!DOCTYPE html><html lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<meta content="mobile_tab" name="shell-type">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface-pure": "#FFFFFF",
+            "on-tertiary-fixed": "#002111",
+            "on-primary-fixed": "#002111",
+            "inverse-surface": "#2d312d",
+            "primary": "#073e26",
+            "background-cream": "#FAF8F1",
+            "status-success-fg": "#0F5132",
+            "background": "#f7faf4",
+            "surface-bright": "#f7faf4",
+            "secondary-container": "#e9e2d4",
+            "on-secondary-container": "#686459",
+            "status-warning-bg": "#FFF3CD",
+            "error": "#ba1a1a",
+            "status-danger-fg": "#842029",
+            "tertiary-container": "#2d553f",
+            "on-secondary": "#ffffff",
+            "status-danger-bg": "#F8D7DA",
+            "on-primary-container": "#95caa8",
+            "outline": "#717972",
+            "on-background": "#191d19",
+            "border-muted": "#E2DBD0",
+            "secondary-fixed-dim": "#ccc6b9",
+            "tertiary-fixed-dim": "#a5d1b4",
+            "payment-tigopesa": "#00377B",
+            "secondary": "#625e53",
+            "on-secondary-fixed-variant": "#4a473c",
+            "text-subdued": "#6B726B",
+            "surface-container-high": "#e6e9e3",
+            "on-surface": "#191d19",
+            "surface-container-low": "#f2f5ee",
+            "tertiary-fixed": "#c0edcf",
+            "payment-mpesa": "#009E49",
+            "payment-halopesa": "#F26522",
+            "on-error-container": "#93000a",
+            "primary-fixed-dim": "#9dd2b1",
+            "inverse-primary": "#9dd2b1",
+            "on-error": "#ffffff",
+            "surface-dim": "#d8dbd5",
+            "primary-container": "#186641",
+            "payment-airtel": "#FF0000",
+            "outline-variant": "#c0c9c1",
+            "primary-fixed": "#b9efcc",
+            "surface-container": "#ecefe8",
+            "error-container": "#ffdad6",
+            "surface": "#f7faf4",
+            "tertiary": "#153e29",
+            "secondary-fixed": "#e9e2d4",
+            "status-warning-fg": "#856404",
+            "on-tertiary": "#ffffff",
+            "surface-tint": "#37684d",
+            "on-tertiary-container": "#9dc8ac",
+            "inverse-on-surface": "#eff2eb",
+            "surface-container-highest": "#e0e3dd",
+            "on-secondary-fixed": "#1e1b13",
+            "status-success-bg": "#D1E7DD",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary-fixed-variant": "#274e39",
+            "surface-variant": "#e0e3dd",
+            "on-primary": "#ffffff",
+            "on-surface-variant": "#414943",
+            "on-primary-fixed-variant": "#1d5036"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "2xl": "1rem",
+            "3xl": "1.5rem",
+            "full": "9999px"
+          },
+          spacing: {
+            "space-xl": "1.5rem",
+            "space-md": "0.75rem",
+            "space-sm": "0.5rem",
+            "space-2xl": "2rem",
+            "margin-lg": "1.25rem",
+            "space-xs": "0.25rem",
+            "margin": "1rem",
+            "gutter": "1rem",
+            "gutter-sm": "0.75rem",
+            "space-lg": "1rem"
+          },
+          fontFamily: {
+            "label-md": ["Inter", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "title-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "title-md": ["Plus Jakarta Sans", "sans-serif"],
+            "body-md": ["Plus Jakarta Sans", "sans-serif"],
+            "display-md": ["Plus Jakarta Sans", "sans-serif"],
+            "label-lg": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "body-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "body-sm": ["Plus Jakarta Sans", "sans-serif"],
+            "display-lg": ["Plus Jakarta Sans", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+<style>
+    @layer base {
+      html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #FAF8F1;
+      }
+      body {
+        overscroll-behavior-y: none;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        color: #191d19;
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+    }
+  </style>
+</head>
+<body class="bg-background-cream min-h-screen flex flex-col antialiased selection:bg-primary selection:text-on-primary">
+<!-- TOP HEADER & CONTROLS (Reference Matched) -->
+<header class="fixed top-0 inset-x-0 z-50 bg-background-cream/95 backdrop-blur-md pt-safe">
+<!-- Status bar simulation -->
+<div class="w-full max-w-[393px] mx-auto px-6 pt-2 pb-1 flex items-center justify-between text-on-surface">
+<span class="font-label-md text-[13px] font-semibold text-on-surface">9:41</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[15px]">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[15px]">wifi</span>
+<span class="material-symbols-outlined text-[17px]">battery_full</span>
+</div>
+</div>
+<!-- Segmented Delivery/Pickup & Bell Icon -->
+<div class="w-full max-w-[393px] mx-auto px-5 pt-1.5 pb-2 flex items-center justify-between"><div class="flex items-center gap-3"><img alt="Lazaro profile" class="w-10 h-10 rounded-full object-cover shadow-xs border border-white/40" src="https://lh3.googleusercontent.com/aida/AEtjO1VlIo_mlZwEcIVr_5z6-YClqVJ_l2807fiIDq6CtGxJsgfj-NJgdYvjgcZK-51OhktbwwQ5MOJ9hdtL8xPnJkj93cYkVLLwNX55CeQdC0fsfPUvn_bGr4rFXvPdaRPn4_vggVG0ZIiiq5yuGrSBMqp_vlTmGDqYwqJ_Xqq-p6XHV3Ko0za-bb32pnXDzYtjHxeNIot8nDPjMHx9fLIoNXp9mVtVblz9IwAzGsM5ShhPl7FydZTweCRM6w"><div class="flex flex-col"><span class="text-[11px] text-text-subdued font-medium leading-tight">Welcome</span><span class="font-headline-md text-[16px] font-bold text-on-surface leading-tight">Hello, Lazaro</span></div></div><div class="flex items-center gap-2"><button aria-label="Notifications" class="w-10 h-10 rounded-full bg-surface-pure shadow-sm flex items-center justify-center text-on-surface active:scale-95 transition-transform" type="button"><span class="material-symbols-outlined text-[20px]">notifications</span></button></div></div>
+<!-- Deliver to selector -->
+<div class="w-full max-w-[393px] mx-auto px-5 pb-2 flex flex-col gap-2.5"><div class="flex items-center justify-between"><div class="flex flex-col"><div class="text-[12px] font-medium text-text-subdued leading-none">Deliver to</div><div class="flex items-center gap-1 mt-0.5 cursor-pointer select-none group"><span class="font-headline-md text-[16px] font-bold text-on-surface tracking-tight group-hover:text-primary transition-colors">Prinsengracht 512, Dar es Salaam</span><span class="material-symbols-outlined text-[18px] text-on-surface">expand_more</span></div></div><span class="material-symbols-outlined text-[22px] text-on-surface cursor-pointer active:scale-95 transition-transform">search</span></div><div class="bg-secondary-container/60 p-1 rounded-full flex items-center h-10 w-full"><button class="flex-1 h-full rounded-full bg-surface-pure shadow-sm flex items-center justify-center font-label-md text-xs font-semibold text-on-surface transition-all" id="delivery-tab" type="button">Delivery</button><button class="flex-1 h-full rounded-full flex items-center justify-center font-label-md text-xs font-medium text-text-subdued hover:text-on-surface transition-all" id="pickup-tab" type="button">Pickup</button></div></div>
+</header>
+<!-- MAIN SCROLLABLE CONTENT -->
+<main class="flex-1 flex flex-col w-full max-w-[393px] mx-auto px-5 pb-32" style="padding-top: 198px;">
+<div class="flex flex-col gap-y-5">
+<!-- 2. SEARCH BAR -->
+<section class="w-full">
+
+</section>
+<!-- 3. HORIZONTAL CATEGORY / CUISINE ICONS (Exact round chips) -->
+<section class="w-full -mx-5 px-5 overflow-x-auto no-scrollbar pt-1">
+<div class="flex items-center gap-4 min-w-max pb-1"><div class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"><div class="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#EEEBE2] shadow-xs border border-black/5"><img alt="Chapati" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/AEtjO1WvZWlSn3BSMg5do-QyGqixnErnVec7xDE2hB8GxxIvh6dKBX6S-I5ipztuaFkH0sKLs0yr4OquuDwYDvwn5STKKngeF2QbV3YpmORfQDOEU3VkhkA1iBUIL8BtfyKiWRa_tSnlWp3mYZrqfUbjoGXWCFKiIwwiBHxNDQl7FQ5a1oJx-psekV497v13RzhDY25AK9Pmk8vbxzDkYa4BLgguviSPhAl0wZw_cq66liMI5aG1SW6xVB_VvA"></div><span class="font-label-md text-[12px] font-semibold text-on-surface">Chapati</span></div><div class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"><div class="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#EEEBE2] shadow-xs border border-black/5"><img alt="Beans" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/AEtjO1VWCC-r7_d9ORDzdqK6vB5h6qgEPVLgFh8D3xDgZF_3xZjg4GBrAfkvOgeBD4xuysuKqS8bo3c2QYxAPuZNB06hMQMdtMJWt5EAO0zuaCtaummA1zJP0dHzfH0oxGbOO7syNh9bLtpZfJWNtPEegkYsPyfQusqNYMEJgP2ElR0k5QjzL5a59RDdtA97vmoTvlZRmmam9NirxHy0cc1xq_uLjXb0k7S0AIljmbq7JZw10XYpBqb4pzI6gXA"></div><span class="font-label-md text-[12px] font-medium text-on-surface">Beans</span></div><div class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"><div class="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#EEEBE2] shadow-xs border border-black/5"><img alt="Juice" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/AEtjO1Ugx0_xGwmw76bL3NfiJNJELL6Gvj_j1HWADs0UhDcXri5DORDp_dQioGgzdI8lqKNnAkmPoWizrW464vKeD_-qLnOICdhhu3cNmkxls-OFV-FqFzXQabJGMZEcz3NB0_z5NzaisS6zQNpbZTAK2x_7d8pRG06yAtiKy2DL3ExrPhuHOx7w6rtLb45ffZfrsby_rx5IjkyZK_vMojuUacxYw-eQMO6Ks-0grOqut_CEWDJ3LHLwPYHe0XM"></div><span class="font-label-md text-[12px] font-medium text-on-surface">Juice</span></div><div class="flex flex-col items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"><div class="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#EEEBE2] shadow-xs border border-black/5"><img alt="Milk" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/AEtjO1VHPvnmtaDww89x2kxVS7CxPBSCoKJHiXNMX6wO5mmfOCns57EfODWe6idLPHFPOGwARqvV2BQqKYF4AMQi2fZn6qlogVFCyFvoaNjr7XLHH6mw6t8nxyKUt1jeB54sQTMxyx6PzMgz4dpTU1xajichzIjEajSVjEmphYBZnrBpuba2IYnjobN8kLRsfm4p635-QJDwi40fyAXis8Iv-6OKPRSixpFpVnvpbsXZaPYMiaERPv09xjhZ9Gc"></div><span class="font-label-md text-[12px] font-medium text-on-surface">Milk</span></div></div>
+</section>
+<!-- 4. FEATURED PROMO BANNER (Exact card style adapted to Peter Chapati vibrant brand) -->
+<section class="w-full">
+<div class="relative overflow-hidden rounded-[26px] bg-[#1a66ff] shadow-sm text-surface-pure min-h-[156px] flex items-center px-5 py-4">
+<!-- Text Left Side -->
+<div class="flex flex-col z-10 max-w-[62%] pr-1">
+<h2 class="font-headline-lg text-[22px] font-bold leading-tight tracking-tight text-surface-pure">Tired of long wait line ?</h2>
+<p class="font-body-sm text-[12px] text-white/90 mt-1.5 leading-snug">Order early at any time to have your meal prepared without delay.</p>
+<button class="mt-3.5 inline-flex items-center justify-center bg-surface-pure text-[#1a66ff] font-label-md text-[13px] font-semibold px-4 py-2 rounded-full w-fit shadow-xs active:scale-95 transition-transform">
+              Order now
+            </button>
+</div>
+<!-- Circular Delicious Food Platter on the Right clipping into edge -->
+<div class="absolute -right-5 top-1/2 -translate-y-1/2 w-40 h-40 rounded-full overflow-hidden border-4 border-white/20 shadow-md">
+<img alt="Peter Chapati hot flaky food meal bowl" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwWeVk007lkn92ShKeLljwFy_APyPNBt85K2tGYDgDQKeMZ0-icr5HEJh1-NKDR75KYyfsmtdJpZ8Rfv7zIrXFys1L4nfRhUqN7twpn2y3T4hf5uVQ39aanuH8ezTUyIPQi0H9OzAVZjSYcl7rPrVl1_iAcYPvshSaa5fRUiySrzTXjTyu7QuB9fL6hzA3szcKuNlJV4gMFQotRQAxRItjkfmzYaeswPplZTgboMFToRxmw2l-G08v">
+</div>
+</div>
+</section>
+<!-- 5. SECTION: "Fastest near you" (with "See all >") -->
+
+<!-- Section 6: Popular Dishes Quick Add -->
+<section class="flex flex-col gap-y-3 pt-1">
+<div class="flex items-center justify-between">
+<h2 class="font-title-lg text-[18px] font-bold text-on-surface tracking-tight">Signature Kitchen Menu</h2>
+
+</div>
+<div class="grid grid-cols-2 gap-3">
+<!-- Mini Food Card: Chapati -->
+<div class="bg-surface-pure rounded-2xl p-2.5 shadow-sm flex flex-col justify-between">
+<div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden mb-2 bg-[#EEEBE2]">
+<img alt="Hot chapati" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwWeVk007lkn92ShKeLljwFy_APyPNBt85K2tGYDgDQKeMZ0-icr5HEJh1-NKDR75KYyfsmtdJpZ8Rfv7zIrXFys1L4nfRhUqN7twpn2y3T4hf5uVQ39aanuH8ezTUyIPQi0H9OzAVZjSYcl7rPrVl1_iAcYPvshSaa5fRUiySrzTXjTyu7QuB9fL6hzA3szcKuNlJV4gMFQotRQAxRItjkfmzYaeswPplZTgboMFToRxmw2l-G08v">
+</div>
+<div>
+<div class="font-title-md text-[14px] font-bold text-on-surface">Chapati</div>
+<div class="font-body-sm text-[11px] text-text-subdued line-clamp-1">Have our tastiest chapati</div>
+</div>
+<div class="flex items-center justify-between mt-2 pt-1 border-t border-border-muted/40">
+<span class="font-label-md font-bold text-on-surface"><span class="text-[10px] font-semibold text-text-subdued mr-0.5">TZS</span><span class="text-[14px]">600</span></span>
+<button aria-label="Add chapati" class="w-7 h-7 rounded-full bg-[#1a66ff] text-white flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+<!-- Mini Food Card: Beans -->
+<div class="bg-surface-pure rounded-2xl p-2.5 shadow-sm flex flex-col justify-between">
+<div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden mb-2 bg-[#EEEBE2]">
+<img alt="Spiced beans" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdn0v_ggSbqF4-CdR_q0_YT7CNpIo5qh_laFPTQe2GU1-ezqsGS1ggf8MNJOwXk4J7oTDzdiyT5AgHpniJMPwF5qWV1ukPUWclSE2mBlkb1HnxVFw4MjJWKPb1j0VmWnSM-pxfptzt4_FJMPfHxKTVhuIo5kOM1_tx8xdybBpShBpO7hwPxGxEeYvnfNqGH3hkeTJ6uaqFuFRxGNiIKAYjPh1wKPigoQHdn3WeUAsTxG4z7WZ7b868">
+</div>
+<div>
+<div class="font-title-md text-[14px] font-bold text-on-surface">Beans (Maharage)</div>
+<div class="font-body-sm text-[11px] text-text-subdued line-clamp-1">Delicious spiced beans</div>
+</div>
+<div class="flex items-center justify-between mt-2 pt-1 border-t border-border-muted/40">
+<span class="font-label-md font-bold text-on-surface"><span class="text-[10px] font-semibold text-text-subdued mr-0.5">TZS</span><span class="text-[14px]">500</span></span>
+<button aria-label="Add beans" class="w-7 h-7 rounded-full bg-[#1a66ff] text-white flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- 6. BOTTOM FLOATING/DOCKED TAB BAR (Exact Reference Component) -->
+<nav class="fixed bottom-0 inset-x-0 z-50 pointer-events-none pb-safe">
+<div class="w-full max-w-[393px] mx-auto px-5 pb-3 pointer-events-auto">
+<div class="h-16 bg-surface-pure/95 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] px-3 flex items-center justify-around border border-black/5 rounded-full"><!-- Tab 1: Home -->
+<a class="flex flex-col items-center justify-center gap-1 px-3 py-1 text-on-surface hover:text-primary transition-all active:scale-95 cursor-pointer" href="#">
+  <svg class="w-6 h-6 stroke-current fill-none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1V9.5z"></path>
+  </svg>
+  <span class="font-label-md text-[12px] font-medium text-on-surface leading-none">Home</span>
+</a>
+
+<!-- Tab 2: Orders -->
+<a class="flex flex-col items-center justify-center gap-1 px-3 py-1 text-on-surface hover:text-primary transition-all active:scale-95 cursor-pointer" href="#">
+  <svg class="w-6 h-6 stroke-current fill-none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+    <rect x="5" y="4" width="14" height="17" rx="2"></rect>
+    <path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"></path>
+    <path d="M9 10h6"></path>
+    <path d="M9 14h6"></path>
+  </svg>
+  <span class="font-label-md text-[12px] font-medium text-on-surface leading-none">Orders</span>
+</a>
+
+<!-- Tab 3: Cart (Active Highlighted Blue Pill) -->
+<a class="flex flex-col items-center justify-center gap-0.5 px-6 py-2 rounded-full bg-[#1a66ff] text-white shadow-sm transition-all active:scale-95 cursor-pointer" href="#">
+  <svg class="w-6 h-6 stroke-current fill-none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+    <circle cx="9" cy="20" r="1.5" fill="currentColor"></circle>
+    <circle cx="18" cy="20" r="1.5" fill="currentColor"></circle>
+    <path d="M3 4h3l2.5 11h10l3-8H6.5"></path>
+  </svg>
+  <span class="font-label-md text-[12px] font-bold text-white leading-none">Cart</span>
+</a>
+
+<!-- Tab 4: Account -->
+<a class="flex flex-col items-center justify-center gap-1 px-3 py-1 text-on-surface hover:text-primary transition-all active:scale-95 cursor-pointer" href="#">
+  <svg class="w-6 h-6 stroke-current fill-none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+    <circle cx="12" cy="7" r="4"></circle>
+    <path d="M5.5 21a6.5 6.5 0 0 1 13 0"></path>
+  </svg>
+  <span class="font-label-md text-[12px] font-medium text-on-surface leading-none">Account</span>
+</a></div>
+</div>
+</nav>
+<!-- Interactive script for segmented delivery switch -->
+<script>
+    (function() {
+      const deliveryTab = document.getElementById('delivery-tab');
+      const pickupTab = document.getElementById('pickup-tab');
+
+      if (deliveryTab && pickupTab) {
+        deliveryTab.addEventListener('click', () => {
+          deliveryTab.className = "flex-1 h-full rounded-full bg-surface-pure shadow-sm flex items-center justify-center font-label-md text-xs font-semibold text-on-surface transition-all";
+          pickupTab.className = "flex-1 h-full rounded-full flex items-center justify-center font-label-md text-xs font-medium text-text-subdued hover:text-on-surface transition-all";
+        });
+
+        pickupTab.addEventListener('click', () => {
+          pickupTab.className = "flex-1 h-full rounded-full bg-surface-pure shadow-sm flex items-center justify-center font-label-md text-xs font-semibold text-on-surface transition-all";
+          deliveryTab.className = "flex-1 h-full rounded-full flex items-center justify-center font-label-md text-xs font-medium text-text-subdued hover:text-on-surface transition-all";
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

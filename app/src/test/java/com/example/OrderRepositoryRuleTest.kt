@@ -1,0 +1,242 @@
+package com.example
+
+import com.example.base.FirestoreEmulatorTestBase
+import com.example.data.firebase.FirestoreOrderRepository
+import com.example.data.firebase.FirestoreUserRepository
+import com.example.model.ActiveOrder
+import com.example.model.CartItem
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
+
+  private fun buildSampleOrder(orderNumber: String): ActiveOrder {
+    return ActiveOrder(
+      orderId = orderNumber,
+      orderNumber = orderNumber,
+      refNumber = orderNumber,
+      orderedTime = "10:45 AM",
+      status = "PAYMENT_SUBMITTED",
+      items = listOf(
+        CartItem(
+          id = "chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Fresh handmade flaky chapati",
+          unitPrice = 600,
+          quantity = 3,
+          imageRes = R.drawable.food_chapati
+        )
+      ),
+      itemsSubtotal = 1800,
+      deliveryFee = 0,
+      serviceFee = 0,
+      totalSpent = 1800,
+      fulfillmentType = "DELIVERY",
+      deliveryAddress = "Masaki, Dar es Salaam",
+      paymentProvider = "Lipa Namba Mixx by Yas",
+      senderName = "Alice Mushi",
+      senderPhone = "+255712345678",
+      paymentStatus = "PENDING_VERIFICATION"
+    )
+  }
+
+  @Test
+  fun createAndObserveOrder_authenticatedOwner_persistsAndStreamsFromFirestore() = runBlocking {
+    val aliceUid = signInTestUser("alice.orders@example.com")
+    val repo = FirestoreOrderRepository(firestore, auth)
+    val orderNum = "ORD-RULE-${System.currentTimeMillis() % 100000}"
+
+    val createResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      repo.createOrder(buildSampleOrder(orderNum))
+    }
+    assertTrue("Expected order create to succeed: ${createResult.exceptionOrNull()}", createResult.isSuccess)
+
+    val observed = withTimeout(FLOW_TIMEOUT_MS) {
+      repo.observeUserOrders(aliceUid).first { list -> list.any { it.orderNumber == orderNum } }
+    }
+    val fetched = observed.first { it.orderNumber == orderNum }
+    assertEquals(1800, fetched.totalSpent)
+    assertEquals("PAYMENT_SUBMITTED", fetched.status)
+    assertEquals("Chapati", fetched.items.first().name)
+  }
+
+  @Test
+  fun upsertUserProfile_authenticatedOwner_createsCustomerProfileInFirestore() = runBlocking {
+    val uid = signInTestUser("alice.profile@example.com")
+    val firebaseUser = checkNotNull(auth.currentUser)
+    val userRepo = FirestoreUserRepository(firestore)
+
+    val upsertResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.upsertCustomerProfile(firebaseUser, fallbackFullName = "Alice Mushi", fallbackPhone = "0712345678")
+    }
+    assertTrue("Expected user profile upsert to succeed: ${upsertResult.exceptionOrNull()}", upsertResult.isSuccess)
+    assertEquals("CUSTOMER", upsertResult.getOrThrow().role)
+
+    val fetched = withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.getUserProfile(uid).getOrThrow()
+    }
+    assertNotNull(fetched)
+    assertEquals("Alice Mushi", fetched?.fullName)
+    assertEquals("CUSTOMER", fetched?.role)
+  }
+
+  @Test
+  fun observeOrders_unauthenticated_failsWithPermissionDenied() = runBlocking {
+    auth.signOut()
+    val repo = FirestoreOrderRepository(firestore, auth)
+
+    try {
+      withTimeout(FLOW_TIMEOUT_MS) {
+        repo.observeUserOrders("unauthenticated_uid").first()
+      }
+      fail("Expected PERMISSION_DENIED when observing orders unauthenticated")
+    } catch (e: Throwable) {
+      val firestoreException = e.unwrapFirestoreException()
+      assertNotNull("Expected FirebaseFirestoreException cause, got: $e", firestoreException)
+      assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
+    }
+  }
+
+  @Test
+  fun crossUserOrderUpdate_otherAuthenticatedUser_failsWithPermissionDenied() = runBlocking {
+    signInTestUser("alice.cross@example.com")
+    val aliceRepo = FirestoreOrderRepository(firestore, auth)
+    val orderNum = "ORD-CROSS-${System.currentTimeMillis() % 100000}"
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      aliceRepo.createOrder(buildSampleOrder(orderNum)).getOrThrow()
+    }
+
+    signInTestUser("bob.cross@example.com")
+    val bobRepo = FirestoreOrderRepository(firestore, auth)
+    val bobUpdateResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      bobRepo.updateOrderStatus(orderNum, newStatus = "COMPLETED")
+    }
+    assertTrue("Expected cross-user update to fail", bobUpdateResult.isFailure)
+    val firestoreException = bobUpdateResult.exceptionOrNull()?.unwrapFirestoreException()
+    assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
+  }
+
+  @Test
+  fun submitPaymentAndCompleteOrder_authenticatedOwner_succeedsUnderRules() = runBlocking {
+    signInTestUser("alice.lifecycle@example.com")
+    val repo = FirestoreOrderRepository(firestore, auth)
+    val orderNum = "ORD-LIFE-${System.currentTimeMillis() % 100000}"
+
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      repo.createOrder(buildSampleOrder(orderNum).copy(status = "PENDING_PAYMENT", paymentStatus = "PENDING"))
+        .getOrThrow()
+    }
+
+    val payResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      repo.submitOrderPayment(
+        orderNumber = orderNum,
+        provider = "Lipa Namba Mixx by Yas",
+        senderPhone = "+255712345678",
+        senderName = "Alice Mushi"
+      )
+    }
+    assertTrue("Expected submitOrderPayment to succeed: ${payResult.exceptionOrNull()}", payResult.isSuccess)
+
+    val completeResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      repo.updateOrderStatus(
+        orderNumber = orderNum,
+        newStatus = "COMPLETED",
+        newPaymentStatus = "VERIFIED",
+        readyTimestamp = System.currentTimeMillis()
+      )
+    }
+    assertTrue("Expected updateOrderStatus(COMPLETED) to succeed: ${completeResult.exceptionOrNull()}", completeResult.isSuccess)
+  }
+
+  @Test
+  fun upsertUserProfile_existingProfile_updatesWithoutViolatingRoleImmutability() = runBlocking {
+    val uid = signInTestUser("alice.update@example.com")
+    val firebaseUser = checkNotNull(auth.currentUser)
+    val userRepo = FirestoreUserRepository(firestore)
+
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.upsertCustomerProfile(firebaseUser, fallbackFullName = "Alice Initial", fallbackPhone = "0711111111")
+        .getOrThrow()
+    }
+
+    val secondUpsert = withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.upsertCustomerProfile(firebaseUser, fallbackFullName = "Alice Updated", fallbackPhone = "0722222222")
+    }
+    assertTrue("Expected profile update to succeed: ${secondUpsert.exceptionOrNull()}", secondUpsert.isSuccess)
+
+    val fetched = withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.getUserProfile(uid).getOrThrow()
+    }
+    assertEquals("Alice Updated", fetched?.fullName)
+    assertEquals("0722222222", fetched?.phone)
+    assertEquals("CUSTOMER", fetched?.role)
+  }
+
+  @Test
+  fun publicMenuAndBusinessSettings_unauthenticatedQueries_succeed() = runBlocking {
+    auth.signOut()
+    val menuRepo = com.example.data.firebase.FirestoreMenuRepository(firestore)
+    val settingsRepo = com.example.data.firebase.BusinessSettingsRepository(firestore)
+
+    val menuResult = withTimeout(DEFAULT_TIMEOUT_MS) { menuRepo.getMenuItems() }
+    assertTrue("Expected public menu query to succeed: ${menuResult.exceptionOrNull()}", menuResult.isSuccess)
+
+    val settingsResult = withTimeout(DEFAULT_TIMEOUT_MS) { settingsRepo.getBusinessSettings() }
+    assertTrue("Expected public business_settings query to succeed: ${settingsResult.exceptionOrNull()}", settingsResult.isSuccess)
+  }
+
+  @Test
+  fun getAllUsers_regularCustomer_failsWithPermissionDenied() = runBlocking {
+    signInTestUser("regular.customer@example.com")
+    val userRepo = FirestoreUserRepository(firestore)
+
+    val result = withTimeout(DEFAULT_TIMEOUT_MS) { userRepo.getAllUsers() }
+    assertTrue("Expected regular customer listing /users to fail", result.isFailure)
+    val firestoreException = result.exceptionOrNull()?.unwrapFirestoreException()
+    assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
+  }
+
+  @Test
+  fun observeAllUsersAndOrders_verifiedAdmin_listsCustomersAndCountsOrders() = runBlocking {
+    val aliceUid = signInTestUser("alice.directory@example.com")
+    val aliceUser = checkNotNull(auth.currentUser)
+    val userRepo = FirestoreUserRepository(firestore)
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      userRepo.upsertCustomerProfile(aliceUser, fallbackFullName = "Alice Directory", fallbackPhone = "0712000111").getOrThrow()
+      orderRepo.createOrder(buildSampleOrder("ORD-DIR-1")).getOrThrow()
+      orderRepo.createOrder(buildSampleOrder("ORD-DIR-2")).getOrThrow()
+    }
+
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+
+    val allUsers = withTimeout(FLOW_TIMEOUT_MS) {
+      userRepo.observeAllUsers().first { list -> list.any { it.uid == aliceUid } }
+    }
+    val aliceProfile = allUsers.first { it.uid == aliceUid }
+    assertEquals("Alice Directory", aliceProfile.fullName)
+    assertEquals("0712000111", aliceProfile.phone)
+
+    val allOrders = withTimeout(FLOW_TIMEOUT_MS) {
+      orderRepo.observeAllOrders().first { list ->
+        list.count { it.userId == aliceUid } >= 2
+      }
+    }
+    val aliceOrderCount = allOrders.count { it.userId == aliceUid }
+    assertTrue("Expected at least 2 orders for Alice, found $aliceOrderCount", aliceOrderCount >= 2)
+  }
+
+  private companion object {
+    const val DEFAULT_TIMEOUT_MS = 10000L
+    const val FLOW_TIMEOUT_MS = 10000L
+  }
+}

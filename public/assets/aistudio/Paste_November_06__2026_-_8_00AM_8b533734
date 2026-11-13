@@ -1,0 +1,1024 @@
+# PETER CHAPATI — COMPLETE DATABASE SCHEMA AUDIT, CORRECTION & PRODUCTION READINESS
+
+## 1. Objective
+
+Perform a comprehensive technical audit and correction of all three existing Supabase PostgreSQL migrations for the PETER CHAPATI application.
+
+The three files are:
+
+1. `20261102_001_initial_schema.sql`
+2. `20261102_002_rls_policies.sql`
+3. `20261102_003_rpc_functions.sql`
+
+These migrations form one database system. You must inspect, correct and validate them together.
+
+This is a production-readiness exercise, not an application redesign.
+
+**Do not execute any production migrations. Do not make unverified claims that the database is secure or production-ready.**
+
+Inspect the actual project repository, existing SQL files, Android integration, Supabase configuration and available migration history before making changes.
+
+Do not rely exclusively on the descriptions in this prompt. Verify the actual implementation.
+
+---
+
+# 2. NON-NEGOTIABLE BUSINESS RULES
+
+The following requirements have already been approved. Do not change them or ask for confirmation again.
+
+## A. Business model
+
+PETER CHAPATI is a single food business.
+
+It is not a multi-vendor marketplace.
+
+The system consists of:
+
+- Customer Android application.
+- Administrator application/workflow.
+- Shared Supabase backend.
+- PostgreSQL database.
+- Supabase Authentication.
+- Supabase Storage for menu images.
+
+## B. Approved menu and prices
+
+All prices are Tanzanian Shillings (TZS).
+
+| Product | Approved price |
+|---|---:|
+| Chapati | 600 |
+| Beans | 500 |
+| Hot Milk | 1,000 |
+| Fresh Juice | 1,000 |
+| Maini Roast | 1,500 |
+
+Menu options:
+
+- Beans: Served or Packaged.
+- Fresh Juice: Mango, Passion or Avocado.
+
+Options have no additional charge unless the owner explicitly configures one.
+
+There are no bundles or meal combinations.
+
+Preserve the existing customer menu design, original product images, image paths, product IDs, category assignments, display order and existing menu arrangement.
+
+Remove unapproved marketing descriptions and unsupported product claims.
+
+The administrator should only need to edit:
+
+- Product name.
+- Product price.
+
+Administrator product editing must not overwrite image paths, image content, product IDs, categories, menu options or display order.
+
+Seed migrations must not overwrite existing administrator changes when reapplied or deployed to an existing database.
+
+## C. Fulfilment
+
+Only two fulfilment methods are supported:
+
+1. DINE_IN — customer reserves a date, time and number of people.
+2. DELIVERY — customer provides delivery address and directions.
+
+There is no pickup workflow.
+
+Delivery is handled by the business owner. No driver application is required.
+
+Delivery checkout must remain disabled until an actual delivery fee has been configured.
+
+Do not invent delivery charges, free-delivery thresholds or service fees.
+
+Service fee must remain disabled unless explicitly configured by the owner.
+
+## D. Manual mobile-money payment
+
+The payment workflow must remain simple.
+
+The customer:
+
+1. Selects an available mobile-money provider.
+2. Sees the restaurant's configured receiving account number and registered account name.
+3. Independently sends the money.
+4. Enters only two details:
+   - Phone number from which the money was sent.
+   - Registered name appearing on that sender mobile-money account.
+
+Do not require transaction IDs or transaction references from customers.
+
+Do not introduce:
+
+- Payment gateways.
+- Mobile-money APIs.
+- Automatic payment verification.
+- Payment webhooks.
+- Card payments.
+- Unnecessary payment automation.
+
+The administrator checks the actual external mobile-money account or Till history and manually verifies or rejects the payment.
+
+Payment amount must come from the trusted database order total, never from a customer-supplied amount.
+
+Keep genuine payment attempts as separate records. Do not create placeholder payment records before a customer submits genuine payment details.
+
+Rejected attempts must remain available for audit purposes. Customers may submit another attempt after rejection.
+
+A payment submission must not be treated as proof that money was received.
+
+## E. Approved 30-minute unpaid-order deadline
+
+The owner has approved a strict 30-minute payment-submission deadline.
+
+The deadline begins when the order is created.
+
+If the customer has not submitted payment details within 30 minutes:
+
+- The order becomes CANCELLED.
+- Its associated dine-in reservation becomes CANCELLED.
+- Reservation capacity is released.
+- The cancellation is recorded in the order history.
+
+The deadline applies to submitting payment details, not administrator verification.
+
+Once payment details have been submitted and the order enters `PAYMENT_SUBMITTED`, the order must no longer be eligible for unpaid-order expiration.
+
+Administrator verification may take longer than 30 minutes.
+
+Expiration and payment submission must be protected against concurrency races. A payment submission occurring at the deadline must not be incorrectly cancelled by a competing cleanup transaction.
+
+The cleanup function must be scheduled using a real scheduling mechanism. Creating the SQL function alone does not schedule execution.
+
+## F. Reservations
+
+Configured reservation slots and custom reservation times are supported.
+
+Custom reservation times require administrator review.
+
+Reservation capacity must never be exceeded, including when multiple customers or administrators act simultaneously.
+
+Payment verification and reservation approval are separate decisions.
+
+Verifying payment must not automatically approve a custom reservation.
+
+An order must not become ACCEPTED for dine-in until the required reservation approval and payment conditions have both been satisfied.
+
+Rejected reservations must not leave an order in an inconsistent accepted state.
+
+## G. Authentication and administrator
+
+Use Supabase Authentication.
+
+Supported customer authentication:
+
+- Google sign-in.
+- Email/password sign-in.
+- Email/password registration.
+
+Email confirmation is disabled by the owner's decision.
+
+A new registration should sign the customer in and take them directly into the application.
+
+There must be only ONE administrator account.
+
+Only the authorized owner email already specified in the existing project provisioning logic may be provisioned as administrator.
+
+Never put a Supabase service-role key in the Android application.
+
+---
+
+# 3. MIGRATION 001 — INITIAL DATABASE SCHEMA
+
+Audit and correct `20261102_001_initial_schema.sql`.
+
+Inspect every table, enum, relationship, constraint, index, sequence, default value and seed operation.
+
+## A. Profiles
+
+Review:
+
+- Email validation and uniqueness.
+- Full-name validation.
+- Phone storage.
+- Customer and administrator roles.
+- Blacklist status.
+- Creation and update timestamps.
+
+Registration must not insert an empty email or empty full name.
+
+Use safe fallback handling where appropriate.
+
+Customers must not be able to modify their role, blacklist status, account ID or other protected fields.
+
+Preserve historical order and payment records when customer accounts are deactivated or anonymized.
+
+Do not design account deletion in a way that destroys required financial audit history.
+
+## B. Business settings
+
+Keep configuration records for:
+
+- Delivery pricing.
+- Payment instructions.
+- Service fee.
+- Operating hours.
+- Reservation capacity.
+
+Initial settings must remain unconfigured where owner input is required.
+
+Do not introduce fabricated account numbers, account names, delivery fees, service fees, operating hours or reservation capacities.
+
+Do not enable unapproved free-delivery thresholds.
+
+## C. Menu items and options
+
+Correct menu constraints and seed logic.
+
+Requirements:
+
+- Preserve the five approved menu products and prices.
+- Preserve existing images and Storage paths.
+- Preserve product IDs and existing arrangement.
+- Preserve Beans and Juice options.
+- Prevent migration seeds from overwriting administrator-edited names and prices on subsequent deployments.
+- Do not create invented marketing descriptions.
+- Require positive prices unless free products are explicitly approved.
+- Ensure menu option prices are non-negative.
+- Ensure options belong to the correct menu item.
+
+Verify whether menu image paths point to actual objects in the configured Supabase Storage bucket.
+
+Do not invent replacement images.
+
+## D. Orders
+
+Review:
+
+- Order number generation.
+- Customer ownership.
+- Fulfilment type.
+- Order status.
+- Item subtotal.
+- Service fee.
+- Delivery fee.
+- Final total.
+- Delivery address and directions.
+- Estimated preparation time.
+- Creation and update timestamps.
+
+The order total must satisfy:
+
+`total_amount = items_subtotal + service_fee + delivery_fee`
+
+Enforce this through trusted database logic and appropriate constraints.
+
+Validate all order components.
+
+The customer must never be allowed to choose trusted menu prices, item totals, fees or the final payable amount.
+
+Order creation must retrieve actual product prices and availability from the database.
+
+Validate that:
+
+- Quantity is positive.
+- Requested menu items exist and are available.
+- Options belong to the selected product.
+- Option prices are correct.
+- Subtotals are calculated accurately.
+- DELIVERY has valid delivery information.
+- DINE_IN has valid reservation information.
+- Delivery checkout is blocked if delivery pricing is not configured.
+- No unapproved fee or free-delivery rule is applied.
+
+Review order-number generation to prevent truncation, collisions or unsafe sequence access.
+
+Add appropriate idempotency protection to order creation so network retries cannot create duplicate orders unintentionally.
+
+## E. Order items
+
+Ensure:
+
+- Each item belongs to a valid order.
+- Historical item names and prices remain stable even if the menu changes later.
+- Quantity and unit price calculations are correct.
+- The selected option is valid for the associated product.
+- Customer access is restricted to items belonging to their own orders.
+
+## F. Payments
+
+Preserve the simplified manual payment design.
+
+Use the existing payment statuses:
+
+- PENDING_VERIFICATION
+- VERIFIED
+- REJECTED
+- REFUNDED
+
+Ensure:
+
+- A payment attempt belongs to the correct order and customer.
+- The payment amount matches the stored order total.
+- Attempt numbers are unique per order.
+- Only one verified payment can exist per order at a time.
+- Sender phone and name are mandatory for a genuine submission.
+- Phone formats are validated and normalized consistently for Tanzania.
+- `0XXXXXXXXX` and `+255XXXXXXXXX` formats are handled correctly.
+- Malformed numbers are rejected.
+- Verification metadata is consistent with VERIFIED status.
+- Rejection metadata is consistent with REJECTED status.
+- Customer-submitted payment details cannot be arbitrarily modified after submission.
+- Customers cannot directly change payment status or amount.
+
+Keep payment attempts immutable as far as practical. Use controlled status transitions for verification, rejection and refund processing.
+
+## G. Reservations and capacity
+
+Review the reservation schema and its relationship to orders.
+
+Ensure:
+
+- One reservation per dine-in order.
+- Party size is valid.
+- Reservation date and time are valid.
+- Custom-time requirements are represented accurately.
+- Configured slots have valid capacities.
+- Inactive slots cannot be booked.
+- Reservations that occupy capacity are counted consistently.
+- Cancelled and rejected reservations release capacity.
+- Seated reservations are accounted for correctly.
+- Concurrent booking and approval cannot exceed capacity.
+
+Implement transaction-level concurrency control.
+
+A capacity check without locking or equivalent serialization is insufficient.
+
+## H. Order status history
+
+Preserve an accurate order audit trail.
+
+Each meaningful order transition should record:
+
+- Previous status.
+- New status.
+- Actor.
+- Timestamp.
+- Appropriate non-sensitive notes.
+
+Do not duplicate sender phone numbers or registered payment names in order history.
+
+Do not create false transitions simply to record refunds.
+
+## I. Refunds
+
+Ensure each refund belongs to a payment and its associated order.
+
+Validate:
+
+- Payment/order ownership relationship.
+- Positive refund amount.
+- Total refunds cannot exceed the actual payment amount.
+- Concurrent refunds cannot exceed the remaining refundable balance.
+- Refund actor and timestamp are recorded.
+- Partial and full refund states are handled correctly.
+
+A refund record must not imply that money has automatically been returned.
+
+The administrator must actually process the external mobile-money refund before recording it as processed.
+
+## J. Device tokens
+
+Review token uniqueness, customer ownership, updates and deletion.
+
+Customers must not access or modify another customer's device tokens.
+
+---
+
+# 4. MIGRATION 002 — RLS, SECURITY AND PERMISSIONS
+
+Audit and correct `20261102_002_rls_policies.sql`.
+
+## A. RLS and SQL privileges
+
+Review every table's:
+
+- RLS enablement.
+- SELECT permissions.
+- INSERT permissions.
+- UPDATE permissions.
+- DELETE permissions.
+- Policies.
+- Role-specific grants.
+
+Remember:
+
+RLS policies do not grant SQL privileges.
+
+Every operation must have both the appropriate SQL grant and the correct RLS protection.
+
+Do not provide broad permissions merely to make the administrator interface work.
+
+## B. Customer data isolation
+
+Customers must only be able to access their own:
+
+- Profiles.
+- Orders.
+- Order items.
+- Payments.
+- Reservations.
+- Order status history.
+- Device tokens.
+
+Customers must never read or modify another customer's private records.
+
+Anonymous users should only receive access to explicitly public data.
+
+Customers must not directly insert, update or delete financial or order records when these operations are intended to use protected RPCs.
+
+## C. Administrator permissions
+
+Administrator operations must be deliberately scoped.
+
+Use protected administrator RPCs for sensitive operations, including:
+
+- Payment verification.
+- Payment rejection.
+- Order status management.
+- Reservation review.
+- Refund recording.
+- Business settings configuration.
+- Reservation slot configuration.
+- Menu name and price changes.
+
+Do not grant unrestricted access to the entire business settings table.
+
+The administrator must not be able to bypass the one-administrator rule through profile updates.
+
+## D. Administrator provisioning
+
+Implement a safe single-administrator provisioning process.
+
+Requirements:
+
+- Validate the authorized owner email.
+- Prevent multiple administrators at the database level.
+- Prevent customers from self-promoting.
+- Prevent ordinary authenticated users from calling provisioning functions.
+- Restrict provisioning to the appropriate privileged role.
+- Avoid silently promoting a different account.
+- Ensure the provisioning process fails clearly if the administrator already exists or a conflicting account is found.
+
+## E. Public business settings
+
+Remove the public settings view if it exposes full configuration JSON.
+
+Use one carefully restricted public RPC if the Android app requires public business configuration.
+
+Expose only necessary customer-facing data:
+
+- Active payment provider names.
+- Receiving account numbers.
+- Registered account names.
+- Configured delivery pricing and its configuration status.
+- Customer-facing operating hours.
+- Necessary reservation availability information.
+
+Do not expose:
+
+- Inactive provider accounts.
+- Internal administrator settings.
+- Unrelated configuration fields.
+- Sensitive operational data.
+- Unapproved fees or thresholds.
+
+Explicitly revoke function execution from PUBLIC and anon where appropriate, then grant only the intended roles.
+
+Review default privileges and existing Supabase grants.
+
+## F. Remove unnecessary sequence privileges
+
+Customers must not receive direct sequence access to the order-number sequence.
+
+Order numbers must be generated through the protected order-creation function.
+
+## G. Profile security
+
+Allow customers to update only approved fields.
+
+Use column-level grants or a narrowly scoped RPC.
+
+Customers must never update:
+
+- Role.
+- Blacklist status.
+- User ID.
+- Protected email identity fields.
+- Creation timestamp.
+- Administrative metadata.
+
+---
+
+# 5. MIGRATION 003 — RPC FUNCTIONS AND BUSINESS WORKFLOWS
+
+Audit and correct `20261102_003_rpc_functions.sql`.
+
+Inspect the actual implementation and function signatures.
+
+Review all SECURITY DEFINER functions, their search paths, authorization checks, input validation, transaction behavior, exception handling and execution privileges.
+
+## A. Customer order creation
+
+The order-creation function must:
+
+1. Verify authenticated customer identity.
+2. Retrieve actual menu prices from the database.
+3. Validate product availability and selected options.
+4. Calculate item totals.
+5. Calculate only approved fees.
+6. Validate fulfilment-specific information.
+7. Create the order and order items atomically.
+8. Create the associated dine-in reservation where applicable.
+9. Record the initial order status.
+10. Prevent duplicate orders caused by retries.
+
+Never trust customer-supplied totals or prices.
+
+## B. Payment submission
+
+The payment submission function must:
+
+- Confirm order ownership.
+- Require an eligible order status.
+- Validate the provider.
+- Validate and normalize the sender phone number.
+- Validate sender registered name.
+- Derive amount from the order total.
+- Create a genuine payment attempt.
+- Move the order to PAYMENT_SUBMITTED.
+- Record a non-sensitive order history event.
+- Prevent duplicate submissions from creating unintended duplicate attempts.
+- Coordinate safely with order expiration and cancellation.
+
+Do not add a transaction reference field to the customer workflow.
+
+## C. Administrator payment verification
+
+The verification function must:
+
+- Confirm administrator authorization.
+- Lock the relevant order/payment records as necessary.
+- Verify the correct pending payment attempt.
+- Prevent duplicate verified payments.
+- Preserve the payment amount and sender details.
+- Record administrator ID and timestamp.
+- Handle configured-slot and custom-time reservations correctly.
+
+Payment verification must not automatically approve a custom reservation.
+
+An order must only become ACCEPTED when all required payment and reservation conditions have been satisfied.
+
+Validate preparation-time input.
+
+## D. Administrator payment rejection
+
+The rejection function must:
+
+- Confirm administrator authorization.
+- Reject only a valid pending attempt.
+- Record administrator ID, timestamp and reason.
+- Preserve the rejected attempt.
+- Permit a new genuine payment attempt where appropriate.
+- Keep order and reservation states consistent.
+- Respect the approved 30-minute deadline and define the retry behavior correctly.
+
+Do not silently extend the approved deadline without an explicit owner-approved rule.
+
+If the implementation requires a policy decision for late payment rejection, identify it as unresolved rather than inventing a business rule.
+
+## E. Administrator order management
+
+Validate every permitted status transition.
+
+Prevent invalid transitions, including:
+
+- COMPLETED back to PREPARING.
+- CANCELLED back to ACCEPTED.
+- Orders advancing without verified payment.
+- DINE_IN orders advancing without the required reservation approval.
+- DELIVERY orders entering dine-in-only states.
+
+Ensure that cancellation, reservation release and order history are coordinated.
+
+Do not claim a refund was made simply because an order was cancelled.
+
+## F. Customer cancellation
+
+Validate:
+
+- Order ownership.
+- Permitted cancellation states.
+- Payment status.
+- Reservation status.
+- Capacity release.
+- Order history.
+
+Do not allow customers to bypass refund or financial controls.
+
+## G. Administrator menu editing
+
+The menu update function must expose only:
+
+- Product ID.
+- Product name.
+- Product price.
+
+Require a positive price unless free products are explicitly approved.
+
+Record an audit of the previous and new name and price, administrator identity and timestamp.
+
+Never modify:
+
+- Image path.
+- Image content.
+- Product ID.
+- Category.
+- Display order.
+- Menu options.
+- Other protected fields.
+
+## H. Refund processing
+
+The refund function must:
+
+- Verify administrator authorization.
+- Confirm the payment belongs to the supplied order.
+- Confirm the payment is eligible for refund.
+- Lock relevant records against concurrent refunds.
+- Prevent total refunds from exceeding the payment amount.
+- Support partial and full refunds.
+- Record the actual refund operation and administrator.
+- Mark payment REFUNDED only when the full payment amount has been refunded.
+
+Do not use a false order-status transition to record a refund.
+
+## I. Reservation review
+
+The reservation review function must:
+
+- Confirm administrator authorization.
+- Validate reservation state.
+- Validate associated order state.
+- Check payment conditions where required for order acceptance.
+- Acquire the same capacity lock used by booking and other approval operations.
+- Recheck available capacity inside the transaction.
+- Prevent overbooking.
+- Keep reservation and order statuses consistent.
+
+Approving a reservation does not automatically mean its order is accepted if payment is still unverified.
+
+Rejecting a reservation must not leave an active accepted dine-in order.
+
+## J. Unpaid-order expiration
+
+Implement the approved 30-minute expiration rule.
+
+Requirements:
+
+- Measure the deadline from order creation.
+- Cancel only orders that remain PENDING_PAYMENT and have not submitted payment details.
+- Cancel their associated reservations.
+- Release capacity.
+- Record order status history.
+- Use safe row locking and transaction-level coordination.
+- Prevent races with payment submission and customer cancellation.
+- Make cleanup idempotent.
+- Validate all function inputs.
+- Ensure PAYMENT_SUBMITTED orders are excluded.
+- Ensure administrator verification time is not subject to the 30-minute expiration.
+
+Provide a real scheduling implementation using an appropriate supported Supabase scheduling mechanism.
+
+Document the actual prerequisites and configuration.
+
+Do not claim that a scheduler is active unless its configuration is verified.
+
+---
+
+# 6. SECURITY DEFINER FUNCTION REQUIREMENTS
+
+Audit every SECURITY DEFINER function in all three migrations.
+
+For every function:
+
+1. Set a safe search_path.
+2. Fully qualify important object references where appropriate.
+3. Validate authorization inside the function.
+4. Validate input parameters.
+5. Prevent privilege escalation.
+6. Revoke default execution from PUBLIC.
+7. Revoke execution from anon unless anonymous access is explicitly intended.
+8. Grant exact function signatures only to intended roles.
+9. Keep provisioning and cleanup functions restricted to appropriate privileged roles.
+10. Ensure functions cannot bypass customer ownership checks.
+
+Review trigger functions separately and verify their intended execution context.
+
+---
+
+# 7. CROSS-MIGRATION CONSISTENCY
+
+Verify that all three migrations agree on:
+
+- Enum names and values.
+- Table names and columns.
+- Function signatures.
+- Provider keys.
+- Status transitions.
+- Foreign keys.
+- Unique constraints.
+- Indexes.
+- Grants.
+- RLS policies.
+- RPC parameters.
+- Administrator authorization.
+- Payment and reservation relationships.
+- Order number generation.
+- Expiration scheduling.
+
+Specifically verify the Airtel Money mapping.
+
+The enum value `AIRTEL_MONEY` must map consistently to the settings key `airtel_money`.
+
+Check every supported provider:
+
+- MPESA → mpesa
+- TIGOPESA → tigopesa
+- AIRTEL_MONEY → airtel_money
+- HALOPESA → halopesa
+
+Do not rely on inconsistent automatic casing conversions.
+
+---
+
+# 8. ANDROID APPLICATION COMPATIBILITY
+
+Inspect the actual Android customer application and the administrator integration where available.
+
+Verify that:
+
+- Android uses the actual corrected database schema.
+- RPC names and parameter names match.
+- Enum values match.
+- Customer order creation sends only permitted data.
+- Payment submission contains only sender phone and registered name.
+- Payment account details come from the restricted public settings function.
+- Delivery checkout remains disabled until configured.
+- Menu images resolve using the existing Storage paths.
+- Customer order status updates correctly.
+- Reservation dates, times and party sizes are handled correctly.
+- No mock data or fake payment verification remains.
+- No service-role key or database secret is embedded in the APK.
+
+Do not change the approved UI or original menu design as part of this database correction unless an actual integration defect requires a clearly documented change.
+
+---
+
+# 9. REQUIRED TESTING
+
+Create and execute appropriate tests wherever the project environment permits.
+
+Do not report a test as passed merely because SQL looks correct.
+
+Use the following test categories.
+
+## A. Migration tests
+
+- Apply all three migrations to a clean staging database.
+- Check SQL syntax.
+- Check dependencies and execution order.
+- Check repeated deployment behavior.
+- Check seed idempotency.
+- Check foreign-key relationships.
+- Check constraints and indexes.
+
+## B. Customer security tests
+
+- Customer A cannot read Customer B's orders.
+- Customer A cannot read Customer B's payment records.
+- Customer A cannot access Customer B's reservations.
+- Customer A cannot modify prices.
+- Customer A cannot alter order totals.
+- Customer A cannot change payment status.
+- Customer A cannot promote themselves to administrator.
+- Anonymous users cannot read private records.
+- Public settings expose only approved customer-facing information.
+
+## C. Administrator security tests
+
+- Authorized owner can perform permitted administrator actions.
+- Unauthorized customer cannot execute administrator RPCs.
+- A second administrator cannot be provisioned.
+- Administrator functions cannot modify protected menu fields.
+- Business settings cannot be accessed through unrestricted table permissions.
+- Refund operations cannot exceed payment amounts.
+
+## D. Payment tests
+
+- Correct provider selection.
+- Correct account instructions.
+- Valid Tanzanian phone number formats.
+- Invalid phone numbers rejected.
+- Empty sender names rejected.
+- Correct amount derived from order total.
+- No payment placeholder created before submission.
+- Rejected attempts preserved.
+- New attempt after rejection.
+- Duplicate verification prevented.
+- Payment submission and expiration concurrency tested.
+
+## E. Reservation tests
+
+- Configured slot booking.
+- Custom-time reservation request.
+- Administrator approval.
+- Administrator rejection.
+- Capacity exhaustion.
+- Simultaneous booking attempts.
+- Simultaneous approval attempts.
+- Cancellation and capacity release.
+- Expired unpaid reservation cleanup.
+- Payment verification before and after reservation approval.
+
+## F. Refund tests
+
+- Partial refund.
+- Full refund.
+- Duplicate refund attempt.
+- Concurrent refund attempts.
+- Refund amount exceeding payment amount.
+- Incorrect payment/order relationship.
+- Payment status after partial and full refunds.
+
+## G. Expiration tests
+
+Test at least:
+
+1. An order younger than 30 minutes.
+2. An unpaid order older than 30 minutes.
+3. A payment submitted before the deadline.
+4. A payment submitted at approximately the deadline.
+5. A payment submitted while cleanup is running.
+6. A cancelled order.
+7. A previously expired order.
+8. An order awaiting administrator verification for more than 30 minutes.
+
+Confirm that a submitted payment is never cancelled by the unpaid-order cleanup function.
+
+---
+
+# 10. REQUIRED DELIVERABLES
+
+Return the following in your response.
+
+## Deliverable 1 — Complete corrected migrations
+
+Provide the complete contents of:
+
+- `20261102_001_initial_schema.sql`
+- `20261102_002_rls_policies.sql`
+- `20261102_003_rpc_functions.sql`
+
+Do not provide incomplete fragments or only examples.
+
+If the repository uses a different migration naming convention or requires additional migrations, explain why and provide the complete files in the correct order.
+
+Do not silently rewrite migration history if any migrations have already been applied to an environment. Inspect migration history first and provide safe forward migrations when required.
+
+## Deliverable 2 — Change report
+
+For each migration, list:
+
+- Problems identified.
+- Corrections made.
+- Tables changed.
+- Constraints added or changed.
+- Indexes added or changed.
+- Functions changed.
+- Policies changed.
+- Grants and revocations changed.
+- Removed or replaced behavior.
+
+## Deliverable 3 — Database architecture
+
+Provide a clear description of all tables and relationships.
+
+Explain how customers, orders, order items, payments, reservations, refunds, settings, profiles and administrator operations relate.
+
+## Deliverable 4 — Security matrix
+
+Provide a table showing which roles can SELECT, INSERT, UPDATE and DELETE each table.
+
+Include:
+
+- anon
+- authenticated customer
+- authenticated administrator
+- service_role
+- postgres
+
+Clearly distinguish direct table permissions from permissions provided through RPC functions.
+
+## Deliverable 5 — RPC matrix
+
+For every RPC, report:
+
+- Function name.
+- Purpose.
+- Allowed caller.
+- Authorization mechanism.
+- Input validation.
+- Database objects accessed.
+- Transaction/concurrency protection.
+- Execution grants.
+
+## Deliverable 6 — Workflow verification
+
+Explain the complete customer workflows:
+
+- Registration and sign-in.
+- Menu browsing.
+- Dine-in order.
+- Delivery order.
+- Manual payment submission.
+- Administrator verification.
+- Payment rejection and retry.
+- Reservation approval or rejection.
+- Order preparation and completion.
+- Cancellation.
+- Refund.
+- 30-minute expiration.
+
+## Deliverable 7 — Test report
+
+Every test must be labelled:
+
+- PASSED — actually executed and passed.
+- FAILED — executed and failed.
+- NOT RUN — not executed.
+- BLOCKED — cannot be executed due to missing configuration or environment.
+
+Provide relevant SQL or test evidence for important security and concurrency tests.
+
+## Deliverable 8 — Deployment instructions
+
+Explain:
+
+- Required Supabase extensions.
+- Required Storage bucket and policies.
+- Required environment configuration.
+- Required authentication configuration.
+- Required scheduler configuration.
+- Safe staging deployment sequence.
+- Production deployment prerequisites.
+- Rollback or recovery considerations.
+
+Do not execute production migrations.
+
+---
+
+# 11. STRICT DEVELOPMENT RULES
+
+- Inspect the actual repository before modifying anything.
+- Preserve existing working application behavior.
+- Do not invent business settings or payment account details.
+- Do not invent product images or overwrite existing images.
+- Do not introduce a transaction-reference requirement.
+- Do not introduce payment gateways or automatic mobile-money verification.
+- Do not introduce pickup.
+- Do not activate unapproved fees.
+- Do not introduce multiple administrator accounts.
+- Do not weaken RLS to make the application work.
+- Do not embed service-role credentials in Android.
+- Do not claim tests passed without execution.
+- Do not claim a scheduler is configured without verification.
+- Do not execute production migrations.
+- Do not mark the system production-ready while critical issues remain unresolved.
+
+If any requirement cannot be implemented safely because the existing schema lacks necessary information, identify the exact issue and provide the safest technical solution without inventing business decisions.
+
+## FINAL OBJECTIVE
+
+Deliver one coherent, secure, auditable and production-ready database architecture for PETER CHAPATI.
+
+All three migrations must work together.
+
+The customer experience must remain simple.
+
+The administrator must retain proper control over the business.
+
+The database must protect financial records, customer data, order totals, payment attempts and reservation capacity.
+
+The system must be reliable under concurrent requests and network failures.
+
+**Prioritize data integrity, security and correctness over speed or cosmetic changes.**

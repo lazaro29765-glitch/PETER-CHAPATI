@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email in [
+          'peterchapati.dev@gmail.com'
+        ];
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_.-]+$');
+    }
+
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'email', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+        d.uid is string && d.uid.size() > 0 && d.uid.size() <= 128 &&
+        d.email is string && d.email.size() <= 200 &&
+        d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 120 &&
+        (!('phone' in d) || (d.phone is string && d.phone.size() <= 40)) &&
+        d.role in ['CUSTOMER', 'ADMIN'] &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'PENDING_PAYMENT',
+        'PAYMENT_SUBMITTED',
+        'PAYMENT_VERIFIED',
+        'ACCEPTED',
+        'PREPARING',
+        'READY',
+        'OUT_FOR_DELIVERY',
+        'COMPLETED',
+        'REJECTED',
+        'CANCELLED'
+      ];
+    }
+
+    function isValidPaymentStatus(status) {
+      return status in ['PENDING', 'PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUNDED'];
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll([
+        'orderId',
+        'orderNumber',
+        'refNumber',
+        'orderedTime',
+        'status',
+        'userId',
+        'items',
+        'itemsSubtotal',
+        'deliveryFee',
+        'serviceFee',
+        'totalSpent',
+        'fulfillmentType',
+        'paymentStatus',
+        'estimatedPrepMinutes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'orderId',
+        'orderNumber',
+        'refNumber',
+        'orderedTime',
+        'status',
+        'userId',
+        'items',
+        'itemsSubtotal',
+        'deliveryFee',
+        'serviceFee',
+        'totalSpent',
+        'fulfillmentType',
+        'deliveryAddress',
+        'deliveryDirections',
+        'reservationDate',
+        'reservationTime',
+        'partySize',
+        'specialInstructions',
+        'paymentProvider',
+        'senderName',
+        'senderPhone',
+        'paymentStatus',
+        'estimatedPrepMinutes',
+        'rejectionReason',
+        'readyTimestamp',
+        'dateCompletedMillis',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.orderId is string && d.orderId.size() > 0 && d.orderId.size() <= 64 &&
+      d.orderNumber is string && d.orderNumber.size() > 0 && d.orderNumber.size() <= 64 &&
+      d.refNumber is string && d.refNumber.size() > 0 && d.refNumber.size() <= 64 &&
+      d.orderedTime is string && d.orderedTime.size() > 0 && d.orderedTime.size() <= 64 &&
+      isValidOrderStatus(d.status) &&
+      d.userId is string && d.userId.size() > 0 && d.userId.size() <= 128 &&
+      d.items is list && d.items.size() <= 50 &&
+      d.itemsSubtotal is int && d.itemsSubtotal >= 0 &&
+      d.deliveryFee is int && d.deliveryFee >= 0 &&
+      d.serviceFee is int && d.serviceFee >= 0 &&
+      d.totalSpent is int && d.totalSpent >= 0 &&
+      d.fulfillmentType in ['DELIVERY', 'DINE_IN'] &&
+      isValidPaymentStatus(d.paymentStatus) &&
+      d.estimatedPrepMinutes is int && d.estimatedPrepMinutes >= 0 && d.estimatedPrepMinutes <= 240 &&
+      (!('deliveryAddress' in d) || (d.deliveryAddress is string && d.deliveryAddress.size() <= 300)) &&
+      (!('deliveryDirections' in d) || (d.deliveryDirections is string && d.deliveryDirections.size() <= 300)) &&
+      (!('reservationDate' in d) || (d.reservationDate is string && d.reservationDate.size() <= 40)) &&
+      (!('reservationTime' in d) || (d.reservationTime is string && d.reservationTime.size() <= 40)) &&
+      (!('partySize' in d) || (d.partySize is int && d.partySize >= 1 && d.partySize <= 100)) &&
+      (!('specialInstructions' in d) || (d.specialInstructions is string && d.specialInstructions.size() <= 500)) &&
+      (!('paymentProvider' in d) || (d.paymentProvider is string && d.paymentProvider.size() <= 80)) &&
+      (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 120)) &&
+      (!('senderPhone' in d) || (d.senderPhone is string && d.senderPhone.size() <= 40)) &&
+      (!('rejectionReason' in d) || (d.rejectionReason is string && d.rejectionReason.size() <= 300)) &&
+      (!('readyTimestamp' in d) || (d.readyTimestamp is int && d.readyTimestamp >= 0)) &&
+      (!('dateCompletedMillis' in d) || (d.dateCompletedMillis is int && d.dateCompletedMillis >= 0)) &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'CUSTOMER' &&
+        incoming().createdAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().userId == request.auth.uid &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().userId == existing().userId &&
+        isValidOrder(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt <= request.time;
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /menu_items/{itemId} {
+      allow get, list: if true;
+      allow write: if isAdmin();
+    }
+
+    match /business_settings/{settingId} {
+      allow get, list: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

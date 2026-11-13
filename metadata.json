@@ -1,0 +1,6 @@
+{
+  "name": "Peter Chapati",
+  "description": "PETER CHAPATI authentic food ordering application with real authentication, live menu, mobile money payments, and dine-in reservations",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

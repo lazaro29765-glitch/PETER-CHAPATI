@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="en" style="width: 390px; height: 884px; overflow: hidden; position: relative;"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+<title>QuickBite - Sign In</title>
+<!-- Tailwind CSS v3 with Plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              red: '#FF0000',
+              redHover: '#E00000',
+              link: '#1E6FEF',
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="base-resets">
+    /* iOS native viewport enhancements */
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    input::placeholder {
+      color: #9CA3AF;
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-0 sm:p-4">
+<!-- BEGIN: MobileContainer -->
+<!-- Constrained mobile frame matching iPhone screen proportions -->
+<main class="w-full max-w-[390px] min-h-[844px] bg-white sm:rounded-[40px] shadow-2xl flex flex-col justify-between overflow-hidden px-6 pt-3 pb-8 relative">
+<div>
+<!-- BEGIN: StatusBar -->
+<!-- iOS status bar with time, cellular, wifi, and battery indicators -->
+<header class="flex justify-between items-center pt-1 pb-3 text-black text-sm font-semibold tracking-tight" data-purpose="status-bar">
+<!-- Time -->
+<span class="text-[15px] font-semibold tracking-tight pl-2">9:41</span>
+<!-- Status Icons -->
+<div class="flex items-center space-x-1.5 pr-2">
+<!-- Cellular Signal Bars -->
+<svg class="w-4 h-3 fill-current" viewBox="0 0 17 11">
+<rect height="3" rx="0.7" width="2.5" x="0" y="8"></rect>
+<rect height="5.5" rx="0.7" width="2.5" x="4" y="5.5"></rect>
+<rect height="8" rx="0.7" width="2.5" x="8" y="3"></rect>
+<rect height="10.5" rx="0.7" width="2.5" x="12" y="0.5"></rect>
+</svg>
+<!-- Wi-Fi Icon -->
+<svg class="w-4 h-3 fill-current" viewBox="0 0 16 12">
+<path d="M8 12a1.8 1.8 0 100-3.6A1.8 1.8 0 008 12zm5.7-6.2C12.2 4.4 10.2 3.5 8 3.5c-2.2 0-4.2.9-5.7 2.3-.3.3-.8.3-1.1 0-.3-.3-.3-.8 0-1.1C3 3 5.4 2 8 2s5 1 6.8 2.7c.3.3.3.8 0 1.1-.3.3-.8.3-1.1 0zm-2.8 2.8C10 7.8 9 7.4 8 7.4s-2 .4-2.9 1.2c-.3.3-.8.3-1.1 0-.3-.3-.3-.8 0-1.1 1.2-1 2.6-1.6 4-1.6s2.8.6 4 1.6c.3.3.3.8 0 1.1-.3.3-.8.3-1.1 0z"></path>
+</svg>
+<!-- Battery Icon -->
+<div class="flex items-center">
+<div class="w-5 h-[11px] border border-black rounded-[3px] p-[1px] flex items-center">
+<div class="w-full h-full bg-black rounded-[1.5px]"></div>
+</div>
+<div class="w-[1.5px] h-[4px] bg-black rounded-r-sm"></div>
+</div>
+</div>
+</header>
+<!-- END: StatusBar -->
+<!-- BEGIN: BrandingHeader -->
+<section class="mt-4" data-purpose="brand-header">
+<!-- Logo and App Name -->
+<div class="flex items-center"><img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzmegQOxYA0IFidsL1xK2HeAwY_DLxg2mrAMW8GUIVK0I97UGU17r9J9gS6jfZAppJppW0dS5-3R4c6rJ0rfSqV5fs70DQ40l-h1zXdAyaKKa797T7OlDBKgWUBDebnnBVIy96CXoSFItsS0r-r-epZ1pyqNkB5-YqqoZIfCuiSJsIrqhCTJXVUJ45wq5oHG4_W6w7cRNlLNgD9Xfy9YYzY8KoMMuo8mvv7W5gUTXDo1bnJPI3ITbR" alt="Monarch" class="w-auto object-contain" style="height: 76px; max-height: 76px; width: auto; object-fit: contain;"></div>
+<!-- Subtitle -->
+<p class="mt-2 text-[14px] leading-snug text-gray-400 font-normal max-w-[280px]">
+          Welcome back Monarch, Input your details to login.
+        </p>
+</section>
+<!-- END: BrandingHeader -->
+<!-- BEGIN: SocialAuthSection -->
+<section class="mt-7" data-purpose="social-login">
+<h2 class="text-base font-semibold text-gray-900 mb-3 text-center"><span class="">Sign In with</span></h2>
+<div class="gap-3.5 flex justify-center">
+<!-- Google Sign In Button -->
+<button class="flex items-center justify-center gap-2.5 h-[50px] bg-white border border-gray-100 rounded-2xl shadow-sm hover:bg-gray-50 transition active:scale-[0.98] w-full" type="button">
+<svg class="w-5 h-5" viewBox="0 0 24 24">
+<path d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z" fill="#4285F4"></path>
+<path d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z" fill="#34A853"></path>
+<path d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25A11.96 11.96 0 0 0 0 12c0 1.92.45 3.74 1.25 5.42l4.03-3.15z" fill="#FBBC05"></path>
+<path d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z" fill="#EA4335"></path>
+</svg>
+<span class="text-sm font-semibold text-gray-800">Google</span>
+</button>
+<!-- Apple Sign In Button -->
+
+</div>
+</section>
+<!-- END: SocialAuthSection -->
+<!-- BEGIN: Divider -->
+<div class="relative my-7 flex items-center justify-center" data-purpose="section-divider">
+<div class="w-full border-t border-gray-300"></div>
+<span class="absolute bg-white px-3 text-xs tracking-wider font-medium text-gray-500 uppercase">OR</span>
+</div>
+<!-- END: Divider -->
+<!-- BEGIN: LoginForm -->
+<form class="space-y-4" data-purpose="sign-in-form" onsubmit="event.preventDefault();">
+<!-- Email Input Field -->
+<div>
+<label class="block text-sm font-medium text-gray-800 mb-1.5" for="email">Email Address</label>
+<input class="w-full px-4 py-3.5 bg-gray-50/75 border-0 rounded-xl text-sm text-gray-900 focus:bg-white focus:ring-2 focus:ring-red-500 focus:outline-none transition placeholder-gray-400" id="email" name="email" placeholder="yourname@gmail.com" type="email">
+</div>
+<!-- Password Input Field -->
+<div>
+<label class="block text-sm font-medium text-gray-800 mb-1.5" for="password">Password</label>
+<input class="w-full px-4 py-3.5 bg-gray-50/75 border-0 rounded-xl text-sm text-gray-900 focus:bg-white focus:ring-2 focus:ring-red-500 focus:outline-none transition tracking-widest placeholder-gray-400" id="password" name="password" placeholder="********" type="password">
+</div>
+<!-- Forgot Password Link -->
+<div class="flex justify-end pt-0.5">
+<a class="text-xs font-semibold text-brand-link hover:underline focus:outline-none" href="#">
+            Forget Password?
+          </a>
+</div>
+<!-- Primary CTA Button -->
+<div class="pt-4">
+<button class="w-full py-4 bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-base font-bold rounded-2xl shadow-sm transition duration-150 ease-in-out" type="submit">
+            Sign In
+          </button>
+</div>
+</form>
+<!-- END: LoginForm -->
+</div>
+<!-- BEGIN: Footer -->
+<footer class="text-center pt-6 pb-2" data-purpose="sign-up-link">
+<p class="text-xs sm:text-sm text-gray-400 font-medium">
+        Don't Have an Account? 
+        <a class="font-bold text-[#2563EB] hover:underline focus:outline-none ml-0.5" href="#">
+          Sign Up
+        </a>
+</p>
+</footer>
+<!-- END: Footer -->
+</main>
+<!-- END: MobileContainer -->
+
+
+
+
+
+
+
+
+
+
+</body></html>

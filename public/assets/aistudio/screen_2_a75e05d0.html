@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Food Delivery Onboarding - Screen 2</title>
+<!-- Load Tailwind CSS v3 with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              maroon: '#8c1f2d',
+              maroonHover: '#771824',
+              teal: '#198075'
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Roboto', 'Helvetica', 'Arial', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+<!-- Custom visual styling -->
+<style data-purpose="mobile-mockup-frame">
+    body {
+      background-color: #ededed;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1.5rem 0.75rem;
+    }
+    /* iOS device container styling */
+    .iphone-frame {
+      width: 100%;
+      max-width: 390px;
+      height: 844px;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.05);
+      border-radius: 48px;
+      overflow: hidden;
+      position: relative;
+      background-color: #ffffff;
+      display: flex;
+      flex-direction: column;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-rose-100">
+<!-- BEGIN: PhoneContainer -->
+<main class="iphone-frame" data-purpose="onboarding-screen">
+<!-- BEGIN: iOSStatusBar -->
+<header class="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-8 pt-3.5 pb-2 text-white text-xs font-semibold select-none pointer-events-none" data-purpose="ios-status-bar">
+<!-- Time display -->
+<span class="tracking-tight text-[15px] font-semibold">9:41</span>
+<!-- System status icons -->
+<div class="flex items-center space-x-1.5 opacity-95">
+<!-- Cellular Signal Icon -->
+<svg class="w-4 h-3.5 fill-current" viewBox="0 0 18 12">
+<rect height="4" rx="0.6" width="2.5" x="0" y="8"></rect>
+<rect height="6.5" rx="0.6" width="2.5" x="4" y="5.5"></rect>
+<rect height="9" rx="0.6" width="2.5" x="8" y="3"></rect>
+<rect height="12" rx="0.6" width="2.5" x="12" y="0"></rect>
+</svg>
+<!-- Wi-Fi Icon -->
+<svg class="w-4 h-3.5 fill-current" viewBox="0 0 24 24">
+<path d="M12 4C7.31 4 3.07 5.9 0 8.98L12 21 24 8.98C20.93 5.9 16.69 4 12 4zm0 3.5c3.78 0 7.22 1.48 9.77 3.93L12 19.23 2.23 11.43C4.78 8.98 8.22 7.5 12 7.5z"></path>
+</svg>
+<!-- Battery Indicator -->
+<div class="flex items-center pl-0.5">
+<div class="border border-white/80 rounded-[4px] px-[2px] py-[1.5px] flex items-center min-w-[22px] h-[11.5px]">
+<span class="text-[9px] font-bold leading-none pl-0.5 pr-0.5">76</span>
+</div>
+<div class="w-[1.5px] h-[4px] bg-white/80 rounded-r-sm -ml-[0.5px]"></div>
+</div>
+</div>
+</header>
+<!-- END: iOSStatusBar -->
+<!-- BEGIN: TopHeroImageArea -->
+<section class="relative w-full h-[52%] overflow-hidden bg-black shrink-0" data-purpose="hero-food-visual">
+<!-- High-resolution food photography: grilled vegetable skewers in cast iron skillet -->
+<img alt="Cold fresh smoothie juice in a clear glass" class="w-full h-full object-cover object-center" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAaROHb2meoEWkR3_yZVKxjam0nk-xehpH3WhfoDbhnxXj-4aASe62Ht5Wv2cXrKZdMsYFFptsaV_5PLpcneg8gtXZclQ9cn8Yf_AZKyx-hENvsiujBlwN2CkInjw-REkiQnqkXB1qj1EU40P1pffEwoU9vABdsDG6g8vD2KFYdWCytIgr8AhrAPvdEtCJsTc3e9CZ-sdNPuD6mxGwvcRmaBjsoUHzSWtd98S424B0">
+<!-- Soft vertical gradient fading into clean crisp white content section below -->
+<div class="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-white" style="background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.1) 35%, rgba(255, 255, 255, 0.4) 75%, #ffffff 97%);"></div>
+</section>
+<!-- END: TopHeroImageArea -->
+<!-- BEGIN: OnboardingContentArea -->
+<section class="relative z-10 flex-1 flex flex-col justify-between px-8 pb-9 pt-1 bg-white" data-purpose="content-and-controls">
+<!-- Headline & Subtitle Container -->
+<div class="flex flex-col items-center text-center mt-2" data-purpose="text-content">
+<!-- Main Heading with curved underline effect -->
+<h1 class="text-[25px] leading-tight font-extrabold text-neutral-900 tracking-tight flex items-baseline justify-center gap-1.5 flex-wrap">
+<span class="">Order in seconds,</span>
+<span class="text-[#2563EB] relative inline-block font-bold">
+            delight
+            <!-- Hand-drawn curved royal blue underline -->
+<svg class="absolute -bottom-1.5 left-0 w-full overflow-visible" fill="none" height="8" viewBox="0 0 54 8" xmlns="http://www.w3.org/2000/svg">
+<path d="M1.5 5.5C14.5 1.5 39.5 1.5 52.5 5.5" stroke="#2563EB" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+</span>
+</h1>
+<!-- Supporting Body Copy -->
+<p class="text-[14px] leading-relaxed text-neutral-500 font-normal mt-4 px-2 max-w-[280px]">
+          Track every step of your meal's journey, from the kitchen to your door.
+        </p>
+</div>
+<!-- Action Footer: Indicator Dots & CTA Button -->
+<div class="flex flex-col items-center w-full space-y-7" data-purpose="navigation-footer">
+<!-- Pagination Dots: 2nd screen active -->
+<div aria-label="Pagination" class="flex items-center justify-center space-x-2" role="tablist">
+<!-- Step 1 Dot (Inactive) -->
+<span aria-label="Slide 1" class="w-1.5 h-1.5 rounded-full bg-neutral-200 transition-colors"></span>
+<!-- Step 2 Dot (Active) -->
+<span aria-current="step" aria-label="Slide 2 (Current)" class="w-2 h-2 rounded-full bg-[#2563EB] transition-transform scale-110"></span>
+<!-- Step 3 Dot (Inactive) -->
+<span aria-label="Slide 3" class="w-1.5 h-1.5 rounded-full bg-neutral-200 transition-colors"></span>
+</div>
+<!-- Continue CTA Button -->
+<button class="w-full py-4 px-6 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-200 text-white font-medium text-[15px] shadow-sm text-center select-none outline-none focus:ring-2 focus:ring-[#2563EB] focus:ring-offset-2" data-purpose="continue-button" type="button">
+          Continue
+        </button>
+</div>
+</section>
+<!-- END: OnboardingContentArea -->
+</main>
+<!-- END: PhoneContainer -->
+
+
+</body></html>

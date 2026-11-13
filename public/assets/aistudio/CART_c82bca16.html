@@ -1,0 +1,211 @@
+<!DOCTYPE html><html lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport">
+<title>Peter Chapati - Your Order</title>
+<!-- Tailwind CSS v3 with forms and container queries -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#24563C',
+              dark: '#1b412d',
+              light: '#f0f6f2'
+            },
+            neutral: {
+              card: '#F7F8FA',
+              border: '#EDEDED'
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', 'Helvetica Neue', 'Arial', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="custom-scrollbars">
+    /* Hide scrollbar for clean app experience */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+
+<!-- BEGIN: PhoneShellContainer -->
+<!-- Container mimicking iPhone viewport -->
+<body><div class="w-full max-w-[393px] bg-[#FAF8F1] h-screen md:h-[844px] md:rounded-[44px] shadow-2xl overflow-hidden flex flex-col relative border border-gray-200/80">
+<!-- BEGIN: iOSStatusBar -->
+<header class="pt-3 px-7 pb-2 flex justify-between items-center bg-transparent z-20 shrink-0 select-none">
+<!-- Time -->
+<span class="text-[15px] font-semibold tracking-tight text-gray-900">9:41</span>
+<!-- Dynamic Island / Sensor Notch Placeholder for desktop visual fidelity -->
+<div class="w-24 h-4 bg-transparent"></div>
+<!-- Battery, Wifi & Cellular icons -->
+<div class="flex items-center space-x-1.5 text-gray-900">
+<!-- Cellular Signal -->
+<svg class="w-4 h-3.5" fill="currentColor" viewBox="0 0 18 12">
+<rect height="4" rx="0.5" width="2.5" x="0" y="8"></rect>
+<rect height="6" rx="0.5" width="2.5" x="4" y="6"></rect>
+<rect height="9" rx="0.5" width="2.5" x="8" y="3"></rect>
+<rect height="12" rx="0.5" width="2.5" x="12" y="0"></rect>
+</svg>
+<!-- Wi-Fi -->
+<svg class="w-4 h-3.5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+<path d="M12 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-5c-2.8 0-5.3 1.1-7.1 2.9l1.4 1.4C7.8 15.8 9.8 15 12 15s4.2.8 5.7 2.3l1.4-1.4C17.3 14.1 14.8 13 12 13zm0-5C7.5 8 3.5 9.8.5 12.8l1.4 1.4C4.3 11.8 7.9 10 12 10s7.7 1.8 10.1 4.2l1.4-1.4C20.5 9.8 16.5 8 12 8z"></path>
+</svg>
+<!-- Battery -->
+<div class="flex items-center ml-1">
+<div class="w-5 h-2.5 border border-current rounded-sm p-0.5 flex items-center">
+<div class="w-3.5 h-1.5 bg-current rounded-[1px]"></div>
+</div>
+<div class="w-0.5 h-1 bg-current rounded-r-xs ml-[0.5px]"></div>
+</div>
+</div>
+</header>
+<!-- END: iOSStatusBar -->
+<!-- BEGIN: TopNavigationBar -->
+<nav class="px-5 py-2 flex items-center bg-transparent z-10 shrink-0">
+<button aria-label="Go back" class="w-10 h-10 rounded-full bg-gray-50 hover:bg-gray-100 active:scale-95 flex items-center justify-center border border-gray-100 transition duration-150">
+<svg class="w-4 h-4 text-gray-700" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewBox="0 0 24 24">
+<polyline points="15 18 9 12 15 6"></polyline>
+</svg>
+</button>
+<h1 class="ml-4 text-[20px] font-bold text-gray-900 tracking-tight">Cart</h1>
+</nav>
+<!-- END: TopNavigationBar -->
+<!-- BEGIN: ScrollableContentArea -->
+<main class="flex-1 overflow-y-auto no-scrollbar pb-48 px-5">
+<!-- Cart Items Section -->
+<section class="py-2 divide-y divide-gray-100" data-purpose="cart-items-list">
+<!-- Cart Item 1: Chapati -->
+<div class="py-4 flex items-center justify-between" data-purpose="cart-item">
+<div class="flex items-center gap-3.5">
+<img alt="Chapati" class="w-14 h-14 rounded-2xl object-cover shrink-0 shadow-sm" src="https://lh3.googleusercontent.com/aida/AEtjO1WvZWlSn3BSMg5do-QyGqixnErnVec7xDE2hB8GxxIvh6dKBX6S-I5ipztuaFkH0sKLs0yr4OquuDwYDvwn5STKKngeF2QbV3YpmORfQDOEU3VkhkA1iBUIL8BtfyKiWRa_tSnlWp3mYZrqfUbjoGXWCFKiIwwiBHxNDQl7FQ5a1oJx-psekV497v13RzhDY25AK9Pmk8vbxzDkYa4BLgguviSPhAl0wZw_cq66liMI5aG1SW6xVB_VvA">
+<div>
+<h3 class="text-[15px] font-bold text-gray-900 leading-tight">Chapati</h3>
+<p class="text-[12px] text-gray-500 mt-0.5">Flaky · Fresh from tawa</p>
+<p class="text-[14px] font-semibold text-gray-900 mt-1">TZS 1,200</p>
+</div>
+</div>
+<!-- Quantity Stepper -->
+<div class="flex items-center bg-gray-50 rounded-full px-1.5 py-1 border border-gray-200">
+<button aria-label="Decrease quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">−</span>
+</button>
+<span class="w-6 text-center text-sm font-semibold text-gray-900">2</span>
+<button aria-label="Increase quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">+</span>
+</button>
+</div>
+</div>
+<!-- Cart Item 2: Maharage -->
+<div class="py-4 flex items-center justify-between" data-purpose="cart-item">
+<div class="flex items-center gap-3.5">
+<img alt="Beans Maharage" class="w-14 h-14 rounded-2xl object-cover shrink-0 shadow-sm" src="https://lh3.googleusercontent.com/aida/AEtjO1VWCC-r7_d9ORDzdqK6vB5h6qgEPVLgFh8D3xDgZF_3xZjg4GBrAfkvOgeBD4xuysuKqS8bo3c2QYxAPuZNB06hMQMdtMJWt5EAO0zuaCtaummA1zJP0dHzfH0oxGbOO7syNh9bLtpZfJWNtPEegkYsPyfQusqNYMEJgP2ElR0k5QjzL5a59RDdtA97vmoTvlZRmmam9NirxHy0cc1xq_uLjXb0k7S0AIljmbq7JZw10XYpBqb4pzI6gXA">
+<div>
+<h3 class="text-[15px] font-bold text-gray-900 leading-tight">Beans (Maharage)</h3>
+<p class="text-[12px] text-gray-500 mt-0.5">Served · Coconut spiced</p>
+<p class="text-[14px] font-semibold text-gray-900 mt-1">TZS 500</p>
+</div>
+</div>
+<!-- Quantity Stepper -->
+<div class="flex items-center bg-gray-50 rounded-full px-1.5 py-1 border border-gray-200">
+<button aria-label="Decrease quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">−</span>
+</button>
+<span class="w-6 text-center text-sm font-semibold text-gray-900">1</span>
+<button aria-label="Increase quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">+</span>
+</button>
+</div>
+</div>
+<!-- Cart Item 3: Fresh Juice -->
+<div class="py-4 flex items-center justify-between" data-purpose="cart-item">
+<div class="flex items-center gap-3.5">
+<img alt="Fresh Juice" class="w-14 h-14 rounded-2xl object-cover shrink-0 shadow-sm" src="https://lh3.googleusercontent.com/aida/AEtjO1Ugx0_xGwmw76bL3NfiJNJELL6Gvj_j1HWADs0UhDcXri5DORDp_dQioGgzdI8lqKNnAkmPoWizrW464vKeD_-qLnOICdhhu3cNmkxls-OFV-FqFzXQabJGMZEcz3NB0_z5NzaisS6zQNpbZTAK2x_7d8pRG06yAtiKy2DL3ExrPhuHOx7w6rtLb45ffZfrsby_rx5IjkyZK_vMojuUacxYw-eQMO6Ks-0grOqut_CEWDJ3LHLwPYHe0XM">
+<div>
+<h3 class="text-[15px] font-bold text-gray-900 leading-tight">Fresh Juice</h3>
+<p class="text-[12px] text-gray-500 mt-0.5">Mango · Extra chilled</p>
+<p class="text-[14px] font-semibold text-gray-900 mt-1">TZS 1,000</p>
+</div>
+</div>
+<!-- Quantity Stepper -->
+<div class="flex items-center bg-gray-50 rounded-full px-1.5 py-1 border border-gray-200">
+<button aria-label="Decrease quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">−</span>
+</button>
+<span class="w-6 text-center text-sm font-semibold text-gray-900">1</span>
+<button aria-label="Increase quantity" class="w-6 h-6 flex items-center justify-center text-gray-600 active:text-gray-900 rounded-full hover:bg-gray-200/60">
+<span class="text-sm font-semibold leading-none">+</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Cost Breakdown Summary -->
+<section class="py-3 border-t border-b border-gray-100 space-y-2 text-[14px]" data-purpose="cost-breakdown">
+<div class="flex justify-between items-center">
+<span class="text-gray-500 font-normal">Subtotal</span>
+<span class="text-gray-900 font-medium">TZS 2,700</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="text-gray-500 font-normal">Delivery</span>
+<span class="text-gray-900 font-medium">Free</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="text-gray-500 font-normal">Service fee</span>
+<span class="text-gray-900 font-medium">TZS 300</span>
+</div>
+</section>
+<!-- Recommendation Section: Add something else -->
+<section class="pt-4 pb-2" data-purpose="recommendations">
+<h4 class="text-[16px] font-bold text-gray-900 mb-3 tracking-tight">Add something else</h4>
+<!-- Cross-sell Item Card -->
+<div class="bg-white p-3.5 rounded-2xl flex items-center justify-between border border-gray-200/80 shadow-xs">
+<div class="flex items-center gap-3">
+<img alt="Cold Whole Milk" class="w-12 h-12 rounded-xl object-cover shrink-0 shadow-sm" src="https://lh3.googleusercontent.com/aida/AEtjO1VHPvnmtaDww89x2kxVS7CxPBSCoKJHiXNMX6wO5mmfOCns57EfODWe6idLPHFPOGwARqvV2BQqKYF4AMQi2fZn6qlogVFCyFvoaNjr7XLHH6mw6t8nxyKUt1jeB54sQTMxyx6PzMgz4dpTU1xajichzIjEajSVjEmphYBZnrBpuba2IYnjobN8kLRsfm4p635-QJDwi40fyAXis8Iv-6OKPRSixpFpVnvpbsXZaPYMiaERPv09xjhZ9Gc">
+<div>
+<p class="text-[14px] font-semibold text-gray-900 leading-tight">Fresh Cold Milk</p>
+<p class="text-[12px] text-gray-500 mt-0.5">TZS 1,000</p>
+</div>
+</div>
+<!-- Add Button -->
+<button class="w-8 h-8 rounded-full bg-gray-50 border border-gray-200 text-[#24563C] flex items-center justify-center font-bold hover:bg-[#24563C] hover:text-white hover:border-[#24563C] active:scale-95 transition shadow-xs">
+<span class="text-[16px] leading-none">+</span>
+</button>
+</div>
+</section>
+</main>
+<!-- END: ScrollableContentArea -->
+<!-- BEGIN: FixedBottomCheckoutBar -->
+<div class="absolute left-4 right-4 bg-white border border-gray-200/80 shadow-2xl rounded-2xl px-5 py-3 flex items-center justify-between z-30 bottom-[92px]" data-purpose="checkout-bar">
+<!-- Price Summary -->
+<div>
+<div class="text-[18px] font-bold text-gray-900 leading-tight">TZS 3,000</div>
+<div class="text-[11px] text-gray-500 font-medium mt-0.5">Incl. fees and VAT</div>
+</div>
+<!-- Checkout Button (Electric Blue) -->
+<button class="bg-[#2563EB] hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 text-white font-bold text-[14px] px-6 py-2.5 rounded-full shadow-lg flex items-center justify-center tracking-tight">
+        Go to checkout
+      </button>
+</div><!-- BEGIN: FloatingBottomNavBar -->
+
+<!-- END: FloatingBottomNavBar -->
+<!-- END: FixedBottomCheckoutBar -->
+</div>
+<!-- END: PhoneShellContainer -->
+
+
+
+
+
+
+
+
+</body></html>

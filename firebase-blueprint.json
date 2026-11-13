@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Customer food order, mobile payment metadata, and dine-in reservation record.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "description": "Unique order document identifier" },
+        "orderNumber": { "type": "string", "description": "Human-readable order number e.g. ORD-PC-1234" },
+        "refNumber": { "type": "string", "description": "Reference tracking code" },
+        "orderedTime": { "type": "string", "description": "Formatted display order time" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "PENDING_PAYMENT",
+            "PAYMENT_SUBMITTED",
+            "PAYMENT_VERIFIED",
+            "ACCEPTED",
+            "PREPARING",
+            "READY",
+            "OUT_FOR_DELIVERY",
+            "COMPLETED",
+            "REJECTED",
+            "CANCELLED"
+          ],
+          "description": "Order lifecycle status"
+        },
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "items": { "type": "array", "description": "Ordered menu line items" },
+        "itemsSubtotal": { "type": "number", "description": "Subtotal before fees in TZS" },
+        "deliveryFee": { "type": "number", "description": "Delivery fee in TZS" },
+        "serviceFee": { "type": "number", "description": "Service fee in TZS" },
+        "totalSpent": { "type": "number", "description": "Total order amount in TZS" },
+        "fulfillmentType": {
+          "type": "string",
+          "enum": ["DELIVERY", "DINE_IN"],
+          "description": "Order fulfillment mode"
+        },
+        "deliveryAddress": { "type": "string", "description": "Delivery destination address" },
+        "deliveryDirections": { "type": "string", "description": "Delivery rider notes" },
+        "reservationDate": { "type": "string", "description": "Dine-in reservation date (YYYY-MM-DD)" },
+        "reservationTime": { "type": "string", "description": "Dine-in reservation time (HH:mm)" },
+        "partySize": { "type": "number", "description": "Number of dine-in guests" },
+        "specialInstructions": { "type": "string", "description": "Customer preparation notes" },
+        "paymentProvider": { "type": "string", "description": "Mobile payment provider display name" },
+        "senderName": { "type": "string", "description": "Customer registered mobile money name" },
+        "senderPhone": { "type": "string", "description": "Customer mobile money phone number" },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["PENDING", "PENDING_VERIFICATION", "VERIFIED", "REJECTED", "REFUNDED"],
+          "description": "Payment verification status"
+        },
+        "estimatedPrepMinutes": { "type": "number", "description": "Estimated preparation time in minutes" },
+        "rejectionReason": { "type": "string", "description": "Reason if order/payment rejected" },
+        "readyTimestamp": { "type": "number", "description": "Epoch ms when order entered READY state" },
+        "dateCompletedMillis": { "type": "number", "description": "Epoch ms when order entered COMPLETED state" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "orderId",
+        "orderNumber",
+        "refNumber",
+        "orderedTime",
+        "status",
+        "userId",
+        "items",
+        "itemsSubtotal",
+        "deliveryFee",
+        "serviceFee",
+        "totalSpent",
+        "fulfillmentType",
+        "paymentStatus",
+        "estimatedPrepMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Restaurant menu catalog item.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Unique menu item code e.g. chapati" },
+        "title": { "type": "string", "description": "Display name" },
+        "subtitle": { "type": "string", "description": "Short item description" },
+        "basePrice": { "type": "number", "description": "Unit price in TZS" },
+        "displayOrder": { "type": "number", "description": "Display sort order" },
+        "isAvailable": { "type": "boolean", "description": "Availability toggle" },
+        "imageUrl": { "type": "string", "description": "Optional Cloud Storage image URL" }
+      },
+      "required": ["code", "title", "subtitle", "basePrice", "displayOrder", "isAvailable"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Restaurant operational configuration documents.",
+      "type": "object",
+      "properties": {
+        "isConfigured": { "type": "boolean" },
+        "baseDeliveryFee": { "type": "number" },
+        "freeDeliveryThreshold": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "fee": { "type": "number" },
+        "providers": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored by UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders owned by userId."
+    },
+    "/menu_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Public restaurant menu items."
+    },
+    "/business_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Public restaurant pricing and payment instruction settings."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles keyed by Firebase Auth UID."
+    }
+  }
+}

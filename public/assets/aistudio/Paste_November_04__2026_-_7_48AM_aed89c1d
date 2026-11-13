@@ -1,0 +1,661 @@
+# PETER CHAPATI — FINAL BACKEND CORRECTION, PAYMENT SIMPLIFICATION AND MENU RESTORATION
+
+## 1. Your assignment
+
+Perform a comprehensive correction of the existing PETER CHAPATI Android customer application, Supabase PostgreSQL migrations, backend RPC functions, security policies and administrator functionality.
+
+This is a correction of an existing project, NOT a request to redesign or rebuild the application from scratch.
+
+You must inspect the actual project files before making changes.
+
+Your work must preserve the established business requirements, customer experience, branding, menu presentation and existing architecture wherever they are already correct.
+
+**STRICT EXECUTION RESTRICTION:**
+
+- Do not connect to or modify the live production database.
+- Do not execute any SQL migration.
+- Do not run destructive SQL commands.
+- Do not provision an administrator.
+- Do not insert example business settings into a live database.
+- Do not use fabricated mobile-money account numbers, names, delivery fees or other business values.
+- Modify and validate project source files only.
+- Return a complete implementation report after making the actual changes.
+
+The objective is to produce corrected, reviewable migration files and working Android source code, ready for a separate technical review before database deployment.
+
+---
+
+# 2. SIMPLIFY THE MOBILE-MONEY PAYMENT SYSTEM
+
+This is a manual mobile-money payment system.
+
+There is NO automatic payment integration.
+
+Do not introduce payment gateways, webhooks, automatic transaction verification, mobile-money APIs, automatic reconciliation or complicated payment-processing infrastructure.
+
+## 2.1 Customer payment experience
+
+The customer selects one of the configured payment providers:
+
+- M-Pesa
+- Tigo Pesa
+- Airtel Money
+- HaloPesa
+
+After selecting a provider, the application displays:
+
+**BUSINESS PAYMENT DETAILS**
+
+- The actual configured business mobile-money number.
+- The registered recipient name.
+- The exact amount the customer must send.
+
+The application then requests only TWO customer-entered fields:
+
+1. Sender's mobile-money phone number.
+2. Sender's registered name.
+
+The sender's phone number is the number from which the customer will send the money.
+
+The sender's registered name is the name associated with that mobile-money account.
+
+There must be NO transaction ID or transaction reference field anywhere in the customer payment workflow.
+
+## 2.2 Remove transaction reference functionality completely
+
+Remove the following from the entire project:
+
+- Transaction reference input.
+- Transaction ID input.
+- Transaction reference validation.
+- Transaction reference uniqueness checks.
+- Transaction reference database columns.
+- Transaction reference requirements in RPC parameters.
+- Transaction reference display in the administrator application.
+- Transaction reference references in Android models, repositories, screens and tests.
+- Transaction reference logging in order history.
+
+Search the entire project to ensure that obsolete transaction-reference functionality is not left behind.
+
+Do not replace it with another identifier that customers must enter.
+
+## 2.3 Simplified payment database model
+
+Each payment attempt should contain only the information necessary for manual verification:
+
+- Payment ID.
+- Order ID.
+- Customer ID.
+- Provider.
+- Sender phone number.
+- Sender registered name.
+- Payment amount.
+- Payment status.
+- Attempt number.
+- Administrator who verified or rejected it.
+- Verification or rejection timestamp.
+- Rejection reason, where applicable.
+- Creation timestamp.
+
+The business recipient number and registered name must be stored separately as administrator-controlled payment configuration.
+
+Do not confuse the business recipient details with the customer's sender details.
+
+The payment amount must always be obtained from the saved order total on the server. Never trust an amount supplied by the Android client.
+
+## 2.4 Payment workflow
+
+Implement this exact workflow:
+
+1. Customer creates an order.
+2. Order is saved with status `PENDING_PAYMENT`.
+3. No payment record is created yet.
+4. Customer selects a payment provider.
+5. Application retrieves the provider's configured recipient number and registered name.
+6. Application displays the amount due.
+7. Customer independently sends the money.
+8. Customer enters their sender phone number and registered name.
+9. Customer submits those two details.
+10. A payment attempt is created with status `PENDING_VERIFICATION`.
+11. Order status changes to `PAYMENT_SUBMITTED`.
+12. Administrator independently checks the actual incoming transaction in the business mobile-money account.
+13. Administrator either verifies or rejects the payment.
+14. Customer receives the updated payment and order status.
+
+The phone number and registered name are identification details, NOT proof of payment.
+
+Only the administrator's independent account verification can establish that payment was received.
+
+## 2.5 Payment attempts
+
+Keep payment attempt history.
+
+- A pending attempt cannot be overwritten by the customer.
+- A verified attempt cannot be changed by the customer.
+- If an attempt is rejected, the customer may submit a new attempt.
+- Each attempt must have a unique attempt number for its order.
+- Previous attempts must remain available for audit purposes.
+- Rejected attempts must retain their original sender details and rejection reason.
+- Customers must not be able to change administrator verification records.
+
+Do not make the payment workflow more complicated than necessary.
+
+## 2.6 Provider configuration
+
+Correct the existing provider-key mismatch.
+
+In particular, ensure `AIRTEL_MONEY` consistently maps to the same configuration key everywhere. Do not use `airtel` in one place and `airtel_money` in another.
+
+The administrator must be able to configure the actual business recipient number and registered name for each supported provider.
+
+A provider must not be displayed as available for payment unless its required recipient details are configured and active.
+
+Never insert invented payment details.
+
+---
+
+# 3. RESTORE THE ORIGINAL CUSTOMER MENU PRESENTATION
+
+This is an important UI correction.
+
+I want the customer menu restored to its original presentation as it existed before the recent backend integration and correction work.
+
+Do not create a new menu design.
+
+Inspect the existing project history, earlier source files, available local assets, product images and previous screen implementations to identify and restore the original menu.
+
+Preserve:
+
+- Original product images.
+- Original product-image assignments.
+- Original product arrangement.
+- Original menu order.
+- Original product-card appearance.
+- Original spacing and visual hierarchy.
+- Original image proportions and cropping.
+- Original product names and presentation, except where the approved current product names differ.
+- Existing application branding and colour system.
+
+Do not substitute the original images with generic internet images, generated images, blank placeholders or newly invented product pictures.
+
+Use the existing local project assets and original image assignments.
+
+If an original image cannot be located, report the exact missing asset rather than inventing a replacement.
+
+## 3.1 Menu data must be real
+
+Restore the original visual presentation while keeping the menu connected to the real Supabase database.
+
+The customer application must not use mock products or hardcoded demo prices.
+
+The initial approved menu is:
+
+| Product | Price |
+|---|---:|
+| Chapati | TZS 600 |
+| Beans | TZS 500 |
+| Hot Milk | TZS 1,000 |
+| Fresh Juice | TZS 1,000 |
+| Maini Roast | TZS 1,500 |
+
+Beans must retain its applicable selection options:
+
+- Served.
+- Packaged.
+
+Fresh Juice must retain its applicable flavours:
+
+- Mango.
+- Passion.
+- Avocado.
+
+These options do not create new products or different base prices.
+
+Do not introduce bundles or meal combinations.
+
+Do not invent product descriptions, ingredients, health claims or marketing claims.
+
+## 3.2 Menu arrangement must not be controlled by the administrator
+
+The original customer-facing menu arrangement must remain intact.
+
+The administrator must not have to rearrange product cards, upload images, change image assignments or manage the visual layout.
+
+Keep product images and presentation under the existing application design and asset structure.
+
+The database must supply the product information required by the menu without changing the original visual design.
+
+---
+
+# 4. SIMPLIFY ADMINISTRATOR MENU MANAGEMENT
+
+The administrator's menu-management responsibility must be deliberately limited.
+
+**As administrator, I only need to change:**
+
+1. Product name.
+2. Product price.
+
+That is all for ordinary menu editing.
+
+Do not build a complicated menu-management dashboard.
+
+Do not require the administrator to:
+
+- Upload product images.
+- Replace product images.
+- Rearrange product cards.
+- Change image positions.
+- Manage menu layouts.
+- Change product categories.
+- Create bundles.
+- Manage product descriptions.
+- Edit product options.
+- Change product availability through the menu editor.
+- Manage unnecessary product metadata.
+
+Preserve the original images, image paths, product order and product options.
+
+The administrator interface should display a straightforward list of the existing products, with the current name and price and a simple edit action.
+
+When editing a product:
+
+- Allow the administrator to change the product name.
+- Allow the administrator to change the product price.
+- Validate that the name is not empty.
+- Validate that the price is a positive whole-number TZS amount.
+- Save the changes to Supabase.
+- Update the customer-facing menu from the database.
+- Preserve the product ID, image assignment, display order, category and associated options.
+
+Do not create a new product when the administrator edits an existing product.
+
+Do not reset other product information when updating the name or price.
+
+The database must enforce that only an authorized administrator can perform these updates.
+
+Use a dedicated, secure administrator RPC for the operation, or another carefully controlled method consistent with the project's security architecture.
+
+Do not give ordinary customers menu-editing permissions.
+
+---
+
+# 5. CORRECT THE DATABASE SECURITY AND PERMISSION DEFECTS
+
+Review all three migrations and correct the actual SQL files.
+
+## 5.1 Protect business settings
+
+The existing migration exposes the entire `business_settings` table to `anon` and `authenticated`.
+
+This is unacceptable.
+
+Create a restricted public-facing view or equivalent safe read mechanism containing only information genuinely needed by customers.
+
+Keep private settings inaccessible to public customers.
+
+Do not expose all current and future business settings through unrestricted SELECT policies.
+
+## 5.2 Correct administrator permissions
+
+The current RLS policies claim administrators can manage tables, but the authenticated role does not have the corresponding SQL privileges.
+
+Correct this mismatch.
+
+For this project, prefer controlled administrator RPC functions for write operations.
+
+At minimum, implement the functions needed for:
+
+- Updating product name and price.
+- Updating payment recipient details.
+- Updating delivery configuration when authorized.
+- Managing reservation configuration.
+- Verifying and rejecting payments.
+- Updating order statuses.
+
+Do not grant unrestricted write privileges to all authenticated users.
+
+Every administrative function must verify that the caller is an administrator using the trusted database-side role check.
+
+## 5.3 Restrict RPC execution
+
+Explicitly revoke execution privileges from `PUBLIC` and `anon` for all RPC functions that should only be available to authenticated customers or administrators.
+
+Then grant execution to the appropriate role.
+
+Do not rely solely on internal authentication checks.
+
+Use exact function signatures in grants and revocations.
+
+Review SECURITY DEFINER functions for:
+
+- Safe `search_path`.
+- Correct function ownership.
+- Appropriate execution grants.
+- Authorization checks.
+- Unnecessary privileges.
+
+Never put the Supabase service-role key in either Android application.
+
+## 5.4 Administrator account
+
+The business requires one administrator account.
+
+Correct the administrator provisioning logic so the database enforces this requirement.
+
+The provisioning process must verify that the supplied Auth UUID belongs to the intended owner account.
+
+The authorized owner email currently specified in the project report is:
+
+`lazarobenitho.dev@gmail.com`
+
+Do not assume that the email alone establishes account ownership. Verify the actual Supabase Auth user and UUID before any provisioning operation.
+
+Do not provision an administrator during this correction task.
+
+---
+
+# 6. CORRECT RESERVATION AND ORDER WORKFLOWS
+
+Keep the approved fulfilment methods:
+
+- DINE_IN.
+- DELIVERY.
+
+There is no pickup fulfilment option.
+
+## 6.1 Dine-in
+
+A dine-in order must have:
+
+- Reservation date.
+- Reservation time.
+- Number of people.
+- Optional notes.
+
+Configured reservation slots must respect capacity.
+
+Custom times must always require explicit administrator review, regardless of whether global reservation capacity is configured.
+
+Do not automatically approve custom reservation times merely because payment has been verified.
+
+Payment verification and reservation approval must remain separate decisions where necessary.
+
+The administrator must be able to approve or reject custom reservation requests.
+
+The system must not allow a rejected or unapproved reservation to proceed as a confirmed dine-in order.
+
+## 6.2 Prevent abandoned reservations from blocking capacity
+
+Currently, unpaid or rejected orders can leave reservations in `REQUESTED`, consuming capacity indefinitely.
+
+Correct this.
+
+Implement a clear reservation lifecycle that prevents abandoned orders from permanently occupying capacity.
+
+Consider an explicit expiry policy for unpaid orders and their associated reservations.
+
+The expiry duration must be configurable or clearly documented as a business decision. Do not silently invent an arbitrary production duration.
+
+Ensure payment retries do not create duplicate reservations.
+
+## 6.3 Delivery
+
+Delivery remains owner-handled.
+
+There is no driver application.
+
+Delivery checkout must remain unavailable until the actual delivery fee configuration has been set.
+
+Do not insert sample delivery fees or free-delivery thresholds.
+
+Do not add an unapproved service fee.
+
+The customer must see and accept the final total before submitting payment.
+
+## 6.4 Order status transitions
+
+Retain strict server-side order state validation.
+
+Correct the mismatch between the documented transition matrix and actual RPC implementation.
+
+Do not permit customers to mark orders accepted, prepared, completed or paid.
+
+Do not permit an unpaid order to enter fulfilment.
+
+Use fulfilment-specific status handling:
+
+- Dine-in must not use `OUT_FOR_DELIVERY`.
+- Delivery must not use the dine-in `READY` status.
+
+Define the cancellation consequences for each payment state without inventing a refund policy.
+
+---
+
+# 7. REFUNDS — KEEP THE FIRST RELEASE SIMPLE
+
+Do not introduce an elaborate automatic refund system.
+
+However, do not leave the database claiming that refunds are fully supported when no operational refund workflow exists.
+
+Inspect the existing `refunds` table and payment enum.
+
+Choose one clearly documented implementation:
+
+**Option A:** Implement a basic administrator-controlled manual refund-recording workflow, including a secure audit trail and amount validation.
+
+**Option B:** Explicitly defer refunds from the first release and prevent the application from presenting unsupported refund functionality.
+
+If a refund record is supported, enforce consistency between the payment and its associated order. Prevent refunded amounts from exceeding the original payment.
+
+Do not automatically mark money as refunded merely because an administrator cancels an order.
+
+The actual mobile-money refund must be performed independently by the business.
+
+---
+
+# 8. ADDITIONAL DATABASE CORRECTIONS
+
+Inspect and correct these specific issues:
+
+1. Fix order number formatting. The current fixed-width `LPAD(..., 4, '0')` can truncate sequence values after 9999. Ensure order numbers continue increasing without collisions.
+2. Prefer `gen_random_uuid()` where supported instead of creating an unnecessary `uuid-ossp` dependency.
+3. Correct the Airtel Money configuration key mismatch.
+4. Remove unapproved menu descriptions and marketing claims.
+5. Ensure menu seed operations do not unexpectedly overwrite administrator changes.
+6. Ensure menu options remain associated with the correct products.
+7. Ensure the customer cannot submit invalid or disabled product options.
+8. Enforce positive integer quantities and sensible order limits.
+9. Ensure delivery fees and service fees cannot be silently introduced.
+10. Add consistent `updated_at` handling.
+11. Remove the unnecessary order-number sequence privileges granted to ordinary authenticated customers.
+12. Ensure payment attempts cannot be modified by customers after submission.
+13. Avoid copying sender names or payment information into general order history notes.
+14. Ensure foreign keys and refund relationships preserve financial audit history.
+15. Verify that the order total, item subtotal and authorized fees are consistent.
+16. Ensure every customer can access only their own orders, reservations and payment attempts.
+17. Ensure the administrator can access all required management records through properly authorized operations.
+18. Ensure public users cannot read private administrator information.
+
+---
+
+# 9. ANDROID APPLICATION CORRECTIONS
+
+Inspect the actual Kotlin and Jetpack Compose implementation.
+
+Correct the payment models and screens to reflect the simplified manual payment system.
+
+The customer must never see transaction-reference input.
+
+The payment screen must request only:
+
+- Sender phone number.
+- Sender registered name.
+
+Both fields should start blank.
+
+Do not automatically prefill the sender's registered name from the Google account name.
+
+Correct the payment status model.
+
+An order created without payment submission must not be represented as `PENDING_VERIFICATION`.
+
+Use an appropriate `NOT_SUBMITTED` state in the application or a nullable payment state.
+
+The expected progression is:
+
+| Event | Order status | Payment status |
+|---|---|---|
+| Order created | PENDING_PAYMENT | NOT_SUBMITTED |
+| Payment details submitted | PAYMENT_SUBMITTED | PENDING_VERIFICATION |
+| Payment rejected | PENDING_PAYMENT | REJECTED |
+| Payment verified and accepted | ACCEPTED | VERIFIED |
+
+Keep payment status separate from fulfilment status.
+
+Correct the order timeline so it respects the fulfilment method.
+
+Do not change unrelated screens or redesign the application unnecessarily.
+
+Ensure successful sign-up, Google sign-in, email/password sign-in and persistent sessions continue working according to the existing approved requirements.
+
+---
+
+# 10. TESTING REQUIREMENTS
+
+Do not claim success based only on SQL syntax inspection or Android compilation.
+
+Perform static validation and available local tests.
+
+At minimum, verify the following scenarios.
+
+### Payment tests
+
+- Each of the four providers maps to the correct configuration key.
+- An inactive or unconfigured provider cannot be selected.
+- The customer sees the actual configured recipient number and name.
+- The customer sees the saved order's exact amount.
+- The customer enters only sender phone number and registered name.
+- No transaction-reference field remains in the application or database.
+- The customer cannot submit a payment for another customer's order.
+- A payment cannot be overwritten after submission.
+- Rejected attempts retain their audit history.
+- Administrator verification is independent of customer-entered details.
+
+### Menu tests
+
+- Original product images are preserved.
+- Original product arrangement is preserved.
+- Original product-card presentation is preserved.
+- Real database product names and prices are displayed.
+- Administrator can update a product name.
+- Administrator can update a product price.
+- Changes appear in the customer application.
+- Updating a name or price does not alter the image, product ID, order, category or options.
+- Ordinary customers cannot update menu data.
+
+### Reservation tests
+
+- Configured slot capacity cannot be exceeded under concurrent bookings.
+- Custom times always require administrator approval.
+- Payment verification alone does not approve custom reservations.
+- Expired unpaid reservations do not permanently occupy capacity.
+- Rejected reservations are not treated as confirmed.
+
+### Security tests
+
+- Anonymous users cannot read private business settings.
+- Anonymous users cannot execute protected RPCs.
+- Customers cannot modify orders, payments or menu data directly.
+- Customers cannot change their administrator role.
+- Customers cannot read other customers' records.
+- Only the authorized administrator can execute administrator functions.
+- Administrator permissions actually work through the implemented database interface.
+
+### Financial tests
+
+- No fake payment is created at order creation.
+- Payment amounts are derived from saved order totals.
+- Invalid totals are rejected.
+- Duplicate payment references are no longer relevant because the customer does not submit references.
+- Order numbers remain unique beyond 9999.
+- Refund records, if implemented, cannot exceed the original payment amount.
+
+---
+
+# 11. REQUIRED FINAL DELIVERABLES
+
+After making the actual changes, return a comprehensive report containing:
+
+**A. Source inspection**
+- Files inspected.
+- Existing defects found.
+- Existing functionality preserved.
+
+**B. Database corrections**
+- Complete corrected Migration 001.
+- Complete corrected Migration 002.
+- Complete corrected Migration 003.
+- Any additional migration files required.
+- Exact RPC signatures.
+- Grants, revocations and RLS policies.
+
+**C. Android corrections**
+- Files modified.
+- Payment model changes.
+- Payment screen changes.
+- Menu restoration changes.
+- Administrator menu editing changes.
+- Order and reservation state changes.
+
+**D. Menu preservation**
+- Confirm which original images were found.
+- Confirm which original image assignments were preserved.
+- Confirm original menu arrangement was restored.
+- Report any missing assets.
+
+**E. Testing results**
+For every test, state one of:
+- PASSED.
+- FAILED.
+- NOT RUN.
+- BLOCKED.
+
+Do not report a test as passed if it was only reasoned about.
+
+**F. Outstanding owner configuration**
+List only the genuine values the business owner must provide, such as actual mobile-money recipient numbers and registered names, and any approved delivery settings.
+
+Do not fill these with examples.
+
+**G. Deployment instructions**
+Provide the safe migration execution order and verification procedure, but do not execute anything.
+
+---
+
+# 12. STRICT PROJECT RULES
+
+- Do not rebuild the application from scratch.
+- Do not redesign the original customer menu.
+- Do not replace original product images.
+- Do not change original product arrangement.
+- Do not add transaction-reference requirements.
+- Do not implement automatic payments.
+- Do not invent business information.
+- Do not invent prices.
+- Do not insert fake mobile-money accounts.
+- Do not activate unconfigured providers.
+- Do not introduce an unapproved service fee or delivery charge.
+- Do not create unnecessary administrator features.
+- Do not give ordinary customers administrative permissions.
+- Do not expose the service-role key in Android.
+- Do not execute production SQL.
+- Do not claim untested functionality is working.
+
+**FINAL OBJECTIVE:**
+
+Deliver a secure, straightforward PETER CHAPATI system in which customers can browse the restored original menu, place dine-in or delivery orders, send money independently through their selected mobile-money provider, submit only their sender phone number and registered name, and wait for the owner to verify payment.
+
+The administrator must have a simple operational interface, with menu editing limited to product names and prices, and the necessary controls for payment verification, order management and reservation decisions.
+
+Prioritize correctness, simplicity, security and preservation of the existing application over adding features.

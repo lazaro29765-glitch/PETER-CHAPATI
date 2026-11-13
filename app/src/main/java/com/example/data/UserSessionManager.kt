@@ -1,0 +1,169 @@
+package com.example.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Manages ordinary local session UI preferences and saved mobile money preferences.
+ * Business data is stored exclusively in Cloud Firestore; authentication state is managed by Firebase Auth.
+ */
+object UserSessionManager {
+  private const val PREF_NAME = "peter_chapati_session_prefs"
+  private const val KEY_IS_LOGGED_IN = "is_logged_in"
+  private const val KEY_CUSTOMER_NAME = "customer_name"
+  private const val KEY_CUSTOMER_EMAIL = "customer_email"
+  private const val KEY_CUSTOMER_PHONE = "customer_phone"
+  private const val KEY_USER_ID = "customer_user_id"
+  private const val KEY_USER_ROLE = "user_role"
+  private const val KEY_PORTAL_SELECTED = "portal_selected"
+  private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
+
+  private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
+  private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
+  private const val KEY_SAVED_PAYMENT_PROVIDER = "saved_payment_provider"
+
+  private val ADMIN_EMAIL_ALLOWLIST = setOf(
+    "peterchapati.dev@gmail.com"
+  )
+
+  private fun getPrefs(context: Context): SharedPreferences {
+    return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+  }
+
+  fun isWhitelistedAdminEmail(email: String?): Boolean {
+    if (email.isNullOrBlank()) return false
+    return ADMIN_EMAIL_ALLOWLIST.contains(email.trim().lowercase())
+  }
+
+  fun getUserRole(context: Context): String {
+    return getPrefs(context).getString(KEY_USER_ROLE, "CUSTOMER") ?: "CUSTOMER"
+  }
+
+  fun setUserRole(context: Context, role: String) {
+    updateRole(context, role)
+  }
+
+  fun updateRole(context: Context, role: String) {
+    getPrefs(context).edit().putString(KEY_USER_ROLE, role.uppercase()).apply()
+  }
+
+  fun isAdmin(context: Context): Boolean {
+    val role = getUserRole(context)
+    return role.equals("ADMIN", ignoreCase = true)
+  }
+
+  fun isPortalSelected(context: Context): Boolean {
+    return getPrefs(context).getBoolean(KEY_PORTAL_SELECTED, false)
+  }
+
+  fun setPortalSelected(context: Context, selected: Boolean) {
+    getPrefs(context).edit().putBoolean(KEY_PORTAL_SELECTED, selected).apply()
+  }
+
+  fun isLoggedIn(context: Context): Boolean {
+    val loggedIn = getPrefs(context).getBoolean(KEY_IS_LOGGED_IN, false)
+    val userId = getUserId(context)
+    return loggedIn && !userId.isNullOrBlank()
+  }
+
+  fun saveSession(
+    context: Context,
+    email: String,
+    fullName: String? = null,
+    phone: String? = null,
+    userId: String? = null,
+    role: String? = null
+  ) {
+    val resolvedRole = role?.uppercase()
+      ?: if (isWhitelistedAdminEmail(email)) "ADMIN" else "CUSTOMER"
+    val resolvedUid = userId?.takeIf { it.isNotBlank() } ?: getUserId(context)
+
+    getPrefs(context).edit().apply {
+      putBoolean(KEY_IS_LOGGED_IN, true)
+      putString(KEY_CUSTOMER_EMAIL, email.trim())
+      if (!fullName.isNullOrBlank()) {
+        putString(KEY_CUSTOMER_NAME, fullName.trim())
+      }
+      if (!phone.isNullOrBlank()) {
+        putString(KEY_CUSTOMER_PHONE, phone.trim())
+      }
+      if (!resolvedUid.isNullOrBlank()) {
+        putString(KEY_USER_ID, resolvedUid.trim())
+      }
+      putString(KEY_USER_ROLE, resolvedRole)
+      apply()
+    }
+  }
+
+  fun getCustomerName(context: Context, fallback: String = "Valued Customer"): String {
+    return getPrefs(context).getString(KEY_CUSTOMER_NAME, null) ?: fallback
+  }
+
+  fun getCustomerEmail(context: Context, fallback: String = ""): String {
+    return getPrefs(context).getString(KEY_CUSTOMER_EMAIL, null) ?: fallback
+  }
+
+  fun getCustomerPhone(context: Context, fallback: String = ""): String {
+    return getPrefs(context).getString(KEY_CUSTOMER_PHONE, null) ?: fallback
+  }
+
+  fun getUserId(context: Context): String? {
+    return getPrefs(context).getString(KEY_USER_ID, null)
+  }
+
+  fun getSavedPaymentPhone(context: Context): String {
+    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PHONE, null)
+      ?: getPrefs(context).getString(KEY_CUSTOMER_PHONE, null)
+      ?: ""
+  }
+
+  fun getSavedPaymentName(context: Context): String {
+    return getPrefs(context).getString(KEY_SAVED_PAYMENT_NAME, null)
+      ?: getPrefs(context).getString(KEY_CUSTOMER_NAME, null)
+      ?: ""
+  }
+
+  fun getSavedPaymentProvider(context: Context): String {
+    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PROVIDER, "Lipa Namba Mixx by Yas")
+      ?: "Lipa Namba Mixx by Yas"
+  }
+
+  fun savePaymentMethod(context: Context, phone: String, name: String, provider: String = "Lipa Namba Mixx by Yas") {
+    getPrefs(context).edit().apply {
+      putString(KEY_SAVED_PAYMENT_PHONE, phone.trim())
+      putString(KEY_SAVED_PAYMENT_NAME, name.trim())
+      putString(KEY_SAVED_PAYMENT_PROVIDER, provider.trim())
+      apply()
+    }
+  }
+
+  fun clearSavedPayment(context: Context) {
+    getPrefs(context).edit().apply {
+      remove(KEY_SAVED_PAYMENT_PHONE)
+      remove(KEY_SAVED_PAYMENT_NAME)
+      remove(KEY_SAVED_PAYMENT_PROVIDER)
+      apply()
+    }
+  }
+
+  fun getDeliveryFeePref(context: Context): Int {
+    return getPrefs(context).getInt(KEY_FIXED_DELIVERY_FEE, 0)
+  }
+
+  fun setDeliveryFeePref(context: Context, feeTzs: Int) {
+    getPrefs(context).edit().putInt(KEY_FIXED_DELIVERY_FEE, if (feeTzs < 0) 0 else feeTzs).apply()
+  }
+
+  fun clearSession(context: Context) {
+    getPrefs(context).edit().apply {
+      putBoolean(KEY_IS_LOGGED_IN, false)
+      remove(KEY_CUSTOMER_NAME)
+      remove(KEY_CUSTOMER_EMAIL)
+      remove(KEY_CUSTOMER_PHONE)
+      remove(KEY_USER_ID)
+      remove(KEY_USER_ROLE)
+      remove(KEY_PORTAL_SELECTED)
+      apply()
+    }
+  }
+}

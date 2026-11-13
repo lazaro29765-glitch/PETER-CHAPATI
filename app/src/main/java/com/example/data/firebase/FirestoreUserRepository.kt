@@ -1,0 +1,123 @@
+package com.example.data.firebase
+
+import android.content.Context
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+/**
+ * Cloud Firestore repository for /users/{userId} profiles.
+ * Never self-assigns ADMIN privileges during client profile provisioning.
+ */
+class FirestoreUserRepository(
+  private val db: FirebaseFirestore
+) {
+  constructor(context: Context) : this(FirebaseClient.getFirestore(context))
+
+  companion object {
+    const val COLLECTION_USERS = "users"
+  }
+
+  fun observeAllUsers(): Flow<List<FirestoreUserProfile>> {
+    return db.collection(COLLECTION_USERS)
+      .snapshots()
+      .map { snapshot ->
+        snapshot.documents
+          .mapNotNull { it.toObject(FirestoreUserProfile::class.java) }
+          .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+      }
+      .catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+          .firstOrNull { it is com.google.firebase.firestore.FirebaseFirestoreException }
+          as? com.google.firebase.firestore.FirebaseFirestoreException
+        if (firestoreError == null && error is CancellationException) throw error
+        val toLog = firestoreError ?: (error as? Exception)
+        if (toLog != null) {
+          handleFirestoreError(toLog, OperationType.LIST, COLLECTION_USERS)
+        }
+        throw error
+      }
+  }
+
+  suspend fun getAllUsers(): Result<List<FirestoreUserProfile>> {
+    return try {
+      val snapshot = db.collection(COLLECTION_USERS).get().awaitResult()
+      val users = snapshot.documents
+        .mapNotNull { it.toObject(FirestoreUserProfile::class.java) }
+        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+      Result.success(users)
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.LIST, COLLECTION_USERS)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun upsertCustomerProfile(
+    user: FirebaseUser,
+    fallbackFullName: String? = null,
+    fallbackPhone: String? = null
+  ): Result<FirestoreUserProfile> {
+    val docRef = db.collection(COLLECTION_USERS).document(user.uid)
+    return try {
+      val existing = docRef.get().awaitResult()
+      val existingRole = existing.getString("role")?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+      val resolvedName = (fallbackFullName?.takeIf { it.isNotBlank() }
+        ?: user.displayName?.takeIf { it.isNotBlank() }
+        ?: existing.getString("fullName")
+        ?: "Valued Customer").trim()
+      val resolvedEmail = (user.email ?: existing.getString("email") ?: "").trim()
+      val resolvedPhone = (fallbackPhone?.takeIf { it.isNotBlank() }
+        ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+        ?: existing.getString("phone")
+        ?: "").trim()
+
+      val payload = buildMap<String, Any> {
+        put("uid", user.uid)
+        put("email", resolvedEmail)
+        put("fullName", resolvedName)
+        put("phone", resolvedPhone)
+        put("updatedAt", FieldValue.serverTimestamp())
+        if (!existing.exists()) {
+          put("role", "CUSTOMER")
+          put("createdAt", FieldValue.serverTimestamp())
+        }
+      }
+
+      docRef.set(payload, SetOptions.merge()).awaitResult()
+      Result.success(
+        FirestoreUserProfile(
+          id = user.uid,
+          uid = user.uid,
+          email = resolvedEmail,
+          fullName = resolvedName,
+          phone = resolvedPhone,
+          role = if (existing.exists()) existingRole else "CUSTOMER"
+        )
+      )
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, docRef.path)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun getUserProfile(uid: String): Result<FirestoreUserProfile?> {
+    val docRef = db.collection(COLLECTION_USERS).document(uid)
+    return try {
+      val snapshot = docRef.get().awaitResult()
+      if (!snapshot.exists()) {
+        Result.success(null)
+      } else {
+        Result.success(snapshot.toObject(FirestoreUserProfile::class.java))
+      }
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.GET, docRef.path)
+      Result.failure(e)
+    }
+  }
+}
