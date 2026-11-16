@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Home
@@ -66,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,7 +118,10 @@ data class MenuItem(
   val name: String,
   val subtitle: String,
   val priceTzs: Int,
-  val imageRes: Int
+  val imageRes: Int,
+  val imageUrl: String? = null,
+  val displayOrder: Int = 0,
+  val isAvailable: Boolean = true
 )
 
 @Composable
@@ -146,11 +149,10 @@ fun HomeScreen(
   var showLocationPicker by remember { mutableStateOf(false) }
   var showNotificationsDialog by remember { mutableStateOf(false) }
   var showSearchDialog by remember { mutableStateOf(false) }
-  var toastMessage by remember { mutableStateOf<String?>(null) }
 
   val context = androidx.compose.ui.platform.LocalContext.current
   val categories = remember { com.example.data.MenuRepository.getCategories() }
-  var menuItems by remember { mutableStateOf<List<MenuItem>>(com.example.data.MenuRepository.getSignatureKitchenMenu()) }
+  val menuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
   var isLoadingMenu by remember { mutableStateOf(false) }
   var menuError by remember { mutableStateOf<String?>(null) }
   var retryMenuTrigger by remember { mutableIntStateOf(0) }
@@ -159,13 +161,11 @@ fun HomeScreen(
     isLoadingMenu = menuItems.isEmpty()
     val result = com.example.data.MenuRepository.refreshMenuFromFirestore(context)
     if (result.isSuccess) {
-      val items = result.getOrNull().orEmpty()
-      if (items.isNotEmpty()) {
-        menuItems = items
-        menuError = null
-      }
+      menuError = null
     } else if (menuItems.isEmpty()) {
-      menuError = result.exceptionOrNull()?.localizedMessage ?: "Failed to load menu from Cloud Firestore."
+      menuError = com.example.data.firebase.AppErrorMapper
+        .fromThrowable(result.exceptionOrNull(), com.example.data.firebase.ErrorContext.MENU)
+        .message
     }
     isLoadingMenu = false
   }
@@ -239,8 +239,6 @@ fun HomeScreen(
           if (targetItem != null) {
             onAddItemToCart(targetItem)
             onNavigateTab(NavigationTab.CART)
-          } else {
-            toastMessage = "Connecting to database menu..."
           }
         }
       )
@@ -255,7 +253,6 @@ fun HomeScreen(
         onRetry = { retryMenuTrigger++ },
         onAddItem = {
           onAddItemToCart(it)
-          toastMessage = "Added ${it.name} to cart"
         },
         onSelectItem = { itemId ->
           onSelectCategory(itemId)
@@ -265,35 +262,6 @@ fun HomeScreen(
       Spacer(modifier = Modifier.height(20.dp))
     }
 
-    // Quick Toast Notification
-    if (toastMessage != null) {
-      Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF1E293B),
-        shadowElevation = 8.dp,
-        modifier = Modifier
-          .align(Alignment.TopCenter)
-          .statusBarsPadding()
-          .padding(top = 16.dp)
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Text(text = "✓", color = Color(0xFF10B981), fontWeight = FontWeight.Bold)
-          Text(text = toastMessage!!, color = SurfacePure, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(
-            text = "✕",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp,
-            modifier = Modifier.clickable { toastMessage = null }
-          )
-        }
-      }
-    }
-
     // Location Picker Dialog
     if (showLocationPicker) {
       LocationPickerDialog(
@@ -301,7 +269,6 @@ fun HomeScreen(
         onDismiss = { showLocationPicker = false },
         onUseGps = {
           onRefreshLocation()
-          toastMessage = "Detecting current location..."
           showLocationPicker = false
         },
         onSelectAddress = {
@@ -335,7 +302,6 @@ fun HomeScreen(
         },
         onAddToCart = { item ->
           onAddItemToCart(item)
-          toastMessage = "Added ${item.name} to cart"
         }
       )
     }
@@ -365,107 +331,43 @@ fun HomeTopHeader(
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
+  val displayName = remember(userName, isLoggedIn) {
+    userName.takeIf { it.isNotBlank() && it != "Valued Customer" }
+      ?: com.example.data.UserSessionManager.getCustomerName(context, "")
+        .takeIf { it.isNotBlank() && it != "Valued Customer" }
+      ?: com.example.data.AuthRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
+      ?: "Customer"
+  }
 
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 20.dp, vertical = 6.dp)
+      .padding(horizontal = 20.dp, vertical = 8.dp)
   ) {
-    // 1. Top row: Profile & Greeting on left, Admin + Search & Notification icons on right
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-          .clip(RoundedCornerShape(8.dp))
-          .clickable { onProfileClick() }
-          .testTag("profile_header_card")
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.user_avatar),
-          contentDescription = "Profile avatar",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-        )
-
-        Column {
-          Text(
-            text = if (isLoggedIn) "Welcome Back" else "Welcome",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextSubdued,
-            lineHeight = 14.sp
-          )
-          Text(
-            text = if (isLoggedIn && userName.isNotBlank()) "Hello, $userName" else "Peter Chapati",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface,
-            lineHeight = 20.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
-      }
-
-      // Action Buttons (Admin Switcher, Search & Notifications)
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-      ) {
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = BrandBlue.copy(alpha = 0.1f),
-          border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.3f)),
-          modifier = Modifier
-            .clickable {
-              val intent = android.content.Intent(context, com.example.AdminActivity::class.java)
-              context.startActivity(intent)
-            }
-            .testTag("admin_shortcut_header_button")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Default.VerifiedUser,
-              contentDescription = "Admin",
-              tint = BrandBlue,
-              modifier = Modifier.size(13.dp)
-            )
-            Text(
-              text = "ADMIN",
-              fontSize = 10.sp,
-              fontWeight = FontWeight.Bold,
-              color = BrandBlue
-            )
-          }
-        }
-
+    // 1. Top row: Branded Company Logo + Welcome + Username + Blue Verified Badge, and Search/Notification actions
+    com.example.ui.components.BrandedWelcomeHeader(
+      userName = displayName,
+      onIdentityClick = onProfileClick,
+      cardTestTag = "profile_header_card",
+      logoTestTag = "customer_company_logo",
+      usernameTestTag = "customer_header_username",
+      badgeTestTag = "customer_verified_badge",
+      trailingActions = {
         IconButton(
           onClick = { onOpenSearch() },
-          modifier = Modifier.size(38.dp).testTag("search_icon_button")
+          modifier = Modifier.size(48.dp).testTag("search_icon_button")
         ) {
           Icon(
             imageVector = Icons.Default.Search,
             contentDescription = "Search",
             tint = TextOnSurface,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(22.dp)
           )
         }
 
         IconButton(
           onClick = { onOpenNotifications() },
-          modifier = Modifier.size(38.dp).testTag("notification_button")
+          modifier = Modifier.size(48.dp).testTag("notification_button")
         ) {
           Icon(
             imageVector = Icons.Outlined.Notifications,
@@ -475,7 +377,7 @@ fun HomeTopHeader(
           )
         }
       }
-    }
+    )
 
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -842,50 +744,23 @@ fun MenuSection(
         }
       }
     } else if (errorMessage != null && menuItems.isEmpty()) {
-      Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = SurfacePure,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 12.dp)
-      ) {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Default.Close,
-            contentDescription = null,
-            tint = Color(0xFFDC2626),
-            modifier = Modifier.size(32.dp)
-          )
-          Text(
-            text = "Menu Unavailable",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-          Text(
-            text = errorMessage,
-            fontSize = 12.5.sp,
-            color = TextSubdued,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp)
-          )
-          Button(
-            onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-            shape = RoundedCornerShape(9999.dp),
-            modifier = Modifier.padding(top = 4.dp).testTag("retry_menu_button")
-          ) {
-            Text("Retry Connection", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-          }
-        }
-      }
+      com.example.ui.components.AppErrorCard(
+        error = com.example.data.firebase.AppError(
+          title = "Menu Unavailable",
+          message = com.example.data.firebase.AppErrorMapper.sanitizeMessage(
+            errorMessage,
+            fallback = "We couldn't load the menu right now. Please check your connection and try again."
+          ),
+          category = com.example.data.firebase.ErrorCategory.NETWORK,
+          actionLabel = "Try Again",
+          canRetry = true
+        ),
+        onPrimaryAction = onRetry,
+        showSupportOption = true,
+        cardTestTag = "menu_error_card",
+        primaryActionTestTag = "retry_menu_button",
+        modifier = Modifier.padding(vertical = 12.dp)
+      )
     } else {
       // 2 cards in 1 line; viewers can scroll down to view remaining cards
       val rows = menuItems.chunked(2)
@@ -943,8 +818,9 @@ fun ProductCard(
           .clip(RoundedCornerShape(12.dp))
           .background(CategoryChipBg)
       ) {
-        Image(
-          painter = painterResource(id = item.imageRes),
+        com.example.ui.components.MenuFoodImage(
+          imageRes = item.imageRes,
+          imageUrl = item.imageUrl,
           contentDescription = item.name,
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize()
@@ -1311,22 +1187,25 @@ fun NotificationsDialog(
       ) {
         if (ordersList.isNotEmpty()) {
           ordersList.forEach { order ->
-            val customerName = order.senderName?.ifBlank { null } ?: "Customer"
             val notificationTitle: String
             val notificationBody: String
 
             when {
               order.status in listOf("READY", "OUT_FOR_DELIVERY") -> {
                 notificationTitle = "Order Ready"
-                notificationBody = "Dear $customerName your order is ready"
+                notificationBody = "Order ${order.orderNumber} is ready for collection."
               }
-              order.paymentStatus == "VERIFIED" || order.status in listOf("ACCEPTED", "PREPARING", "PAYMENT_VERIFIED") -> {
+              order.status == "PREPARING" -> {
+                notificationTitle = "Order in Kitchen"
+                notificationBody = "Order ${order.orderNumber} is being prepared."
+              }
+              order.paymentStatus == "VERIFIED" || order.status in listOf("ACCEPTED", "PAYMENT_VERIFIED") -> {
                 notificationTitle = "Order Accepted"
-                notificationBody = "$customerName your order has been accepted you will be notified when is ready"
+                notificationBody = "Order ${order.orderNumber} has been accepted."
               }
               else -> {
                 notificationTitle = "Order Received"
-                notificationBody = "Order ${order.orderNumber} is placed and awaiting review."
+                notificationBody = "Order ${order.orderNumber} has been placed and is awaiting review."
               }
             }
 
@@ -1432,9 +1311,9 @@ fun SearchFoodDialog(
   onAddToCart: (MenuItem) -> Unit
 ) {
   var searchQuery by remember { mutableStateOf("") }
-  val allMenuItems = remember { com.example.data.MenuRepository.getSignatureKitchenMenu() }
+  val allMenuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
 
-  val filteredItems = remember(searchQuery) {
+  val filteredItems = remember(searchQuery, allMenuItems) {
     if (searchQuery.isBlank()) {
       allMenuItems
     } else {
@@ -1503,8 +1382,9 @@ fun SearchFoodDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
               ) {
-                Image(
-                  painter = painterResource(id = item.imageRes),
+                com.example.ui.components.MenuFoodImage(
+                  imageRes = item.imageRes,
+                  imageUrl = item.imageUrl,
                   contentDescription = item.name,
                   contentScale = ContentScale.Crop,
                   modifier = Modifier

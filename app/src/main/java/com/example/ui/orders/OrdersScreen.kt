@@ -30,13 +30,16 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,9 +64,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OrderRepository
+import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorContext
+import com.example.data.firebase.OrderQrEligibility
+import com.example.data.firebase.OrderQrTokenDoc
+import com.example.data.firebase.UiState
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
+import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppFloatingBottomBar
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -73,6 +83,7 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import kotlinx.coroutines.flow.Flow
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
@@ -92,15 +103,18 @@ fun OrdersScreen(
   onReorder: (String) -> Unit = {},
   onCompleteActiveOrder: (ActiveOrder) -> Unit = {},
   cartItemCount: Int = 0,
+  tokenFlowProvider: ((String) -> Flow<Result<OrderQrTokenDoc?>>)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var selectedMode by remember { mutableStateOf(OrdersTabMode.ACTIVE) }
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
-  var reminderToast by remember { mutableStateOf<String?>(null) }
+  var selectedQrOrder by remember { mutableStateOf<ActiveOrder?>(null) }
 
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   val livePastOrders by OrderRepository.pastOrdersFlow.collectAsState()
+  val ordersUiState by OrderRepository.ordersUiState.collectAsState()
+  val ordersAppError by OrderRepository.ordersAppError.collectAsState()
   var localActiveOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
 
   LaunchedEffect(Unit) {
@@ -137,18 +151,28 @@ fun OrdersScreen(
     if (livePastOrders.isNotEmpty()) livePastOrders else OrderRepository.getPastOrders(context)
   }
 
-  Box(
-    modifier = modifier
-      .fillMaxSize()
-      .background(BackgroundCream)
-      .testTag("orders_screen_root")
-  ) {
+  Box(modifier = modifier.fillMaxSize()) {
+    if (selectedQrOrder != null) {
+      OrderQrScreen(
+        order = selectedQrOrder!!,
+        onBack = { selectedQrOrder = null },
+        tokenFlowProvider = tokenFlowProvider,
+        modifier = Modifier.fillMaxSize()
+      )
+    } else {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(BackgroundCream)
+          .testTag("orders_screen_root")
+      ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
+        .padding(bottom = 88.dp)
         .verticalScroll(rememberScrollState())
-        .padding(bottom = 110.dp)
+        .padding(bottom = 16.dp)
     ) {
       // 1. Top Header Bar
       Row(
@@ -283,20 +307,69 @@ fun OrdersScreen(
       ) { mode ->
         when (mode) {
           OrdersTabMode.ACTIVE -> {
-            if (currentActiveOrders.isEmpty()) {
-              EmptyActiveOrdersView(onBrowseMenus = onBrowseMenus)
-            } else {
-              Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-              ) {
-                currentActiveOrders.forEach { order ->
-                  ActiveOrderCardView(
-                    activeOrder = order,
-                    onRemindUs = {
-                      reminderToast = "Tracking alert active for ${order.orderNumber}!"
-                    }
-                  )
+            when {
+              ordersUiState is UiState.Error && currentActiveOrders.isEmpty() -> {
+                AppErrorCard(
+                  error = ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ORDERS),
+                  onPrimaryAction = { OrderRepository.retrySync(context) },
+                  showSupportOption = true,
+                  cardTestTag = "orders_error_card",
+                  primaryActionTestTag = "orders_retry_button",
+                  modifier = Modifier.padding(horizontal = 20.dp)
+                )
+              }
+
+              ordersUiState is UiState.Loading && currentActiveOrders.isEmpty() -> {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp)
+                    .testTag("orders_loading_indicator"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                  ) {
+                    CircularProgressIndicator(color = BrandBlue)
+                    Text(
+                      text = "Loading your orders...",
+                      fontSize = 13.5.sp,
+                      color = TextSubdued
+                    )
+                  }
+                }
+              }
+
+              currentActiveOrders.isEmpty() -> {
+                EmptyActiveOrdersView(onBrowseMenus = onBrowseMenus)
+              }
+
+              else -> {
+                Column(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                  if (ordersUiState is UiState.Error) {
+                    AppInlineErrorBanner(
+                      title = ordersAppError?.title ?: "Couldn't Refresh Orders",
+                      message = ordersAppError?.message
+                        ?: "Showing your last loaded orders. Check your connection and try again.",
+                      onRetry = { OrderRepository.retrySync(context) },
+                      testTag = "orders_inline_error_banner",
+                      modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                  }
+                  currentActiveOrders.forEach { order ->
+                    ActiveOrderCardView(
+                      activeOrder = order,
+                      onShowOrderQr = if (OrderQrEligibility.isEligibleForCustomerQr(order)) {
+                        { selectedQrOrder = order }
+                      } else {
+                        null
+                      }
+                    )
+                  }
                 }
               }
             }
@@ -375,6 +448,8 @@ fun OrdersScreen(
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 12.dp)
     )
+      }
+    }
   }
 }
 
@@ -445,6 +520,7 @@ fun ActiveOrderCardView(
   activeOrder: ActiveOrder,
   onRemindUs: () -> Unit = {},
   onCompleteOrder: (() -> Unit)? = null,
+  onShowOrderQr: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   Column(
@@ -609,6 +685,35 @@ fun ActiveOrderCardView(
             isDineIn = activeOrder.isDineIn
           )
 
+          // Customer Order QR Action — visible ONLY when accepted & in Cooking (PREPARING) status
+          if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+              onClick = onShowOrderQr,
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+              contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+            ) {
+              Icon(
+                imageVector = Icons.Default.QrCode2,
+                contentDescription = null,
+                tint = SurfacePure,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "Show Order QR",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = SurfacePure
+              )
+            }
+          }
+
           Spacer(modifier = Modifier.height(18.dp))
 
           // Meal Items Accordion Preview
@@ -664,9 +769,7 @@ fun ActiveOrderCardView(
             Text("TZS ${formatNumber(activeOrder.totalSpent)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
           }
 
-          Spacer(modifier = Modifier.height(16.dp))
-
-          // Total displayed cleanly; orders automatically transition via status or admin completion
+          Spacer(modifier = Modifier.height(6.dp))
         }
       }
     }

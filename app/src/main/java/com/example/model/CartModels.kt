@@ -12,7 +12,8 @@ data class CartItem(
   val unitPrice: Int,
   val quantity: Int,
   val imageRes: Int,
-  val selectedOption: String? = null // e.g. "Served", "Packaged", "Mango", "Passion", "Avocado"
+  val selectedOption: String? = null, // e.g. "Served", "Packaged", "Mango", "Passion", "Avocado"
+  val imageUrl: String? = null
 ) {
   val totalPrice: Int get() = unitPrice * quantity
 }

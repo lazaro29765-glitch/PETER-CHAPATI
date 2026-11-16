@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.base.FirestoreEmulatorTestBase
+import com.example.data.AppPortal
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.OrderRepository
@@ -47,6 +48,24 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     val code = conn.responseCode
     conn.disconnect()
     check(code in 200..299) { "Failed to delete emulator user (HTTP $code)" }
+  }
+
+  private fun setEmulatorEmailVerified(uid: String, verified: Boolean) {
+    val url = URL("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-no-project/accounts:update")
+    val conn = (url.openConnection() as HttpURLConnection).apply {
+      requestMethod = "POST"
+      setRequestProperty("Content-Type", "application/json")
+      setRequestProperty("Authorization", "Bearer owner")
+      doOutput = true
+      connectTimeout = 3000
+      readTimeout = 3000
+    }
+    conn.outputStream.use {
+      it.write("""{"localId":"$uid","emailVerified":$verified}""".toByteArray(Charsets.UTF_8))
+    }
+    val code = conn.responseCode
+    conn.disconnect()
+    check(code in 200..299) { "Failed to update emailVerified=$verified (HTTP $code)" }
   }
 
   private fun seedAdminRoleDocumentInEmulator(uid: String, email: String, fullName: String) {
@@ -98,6 +117,8 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     assertEquals(email, success.email)
     assertEquals("Asha Juma", success.fullName)
     assertEquals("CUSTOMER", success.role)
+    assertFalse(success.isAuthorizedAdmin)
+    assertEquals(AppPortal.CUSTOMER, AuthRepository.resolvePortal(auth.currentUser))
     assertTrue(success.profileSynced)
     assertNotNull(auth.currentUser)
     assertEquals(success.userId, auth.currentUser?.uid)
@@ -148,7 +169,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     val email = uniqueEmail("login.ok")
     val userRepo = FirestoreUserRepository(firestore)
 
-    val reg = withTimeout(TIMEOUT_MS) {
+    val regResult = withTimeout(TIMEOUT_MS) {
       AuthRepository.registerWithEmailAndPassword(
         auth = auth,
         userRepository = userRepo,
@@ -156,7 +177,9 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
         email = email,
         password = "Password99"
       )
-    } as FirebaseAuthResult.Success
+    }
+    assertTrue("Expected registration success, got: $regResult", regResult is FirebaseAuthResult.Success)
+    val reg = regResult as FirebaseAuthResult.Success
 
     // Update customized phone & name in Firestore before signing out
     withTimeout(TIMEOUT_MS) {
@@ -307,7 +330,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     val email = uniqueEmail("session.restore")
     val userRepo = FirestoreUserRepository(firestore)
 
-    val reg = withTimeout(TIMEOUT_MS) {
+    val regResult = withTimeout(TIMEOUT_MS) {
       AuthRepository.registerWithEmailAndPassword(
         auth = auth,
         userRepository = userRepo,
@@ -315,7 +338,9 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
         email = email,
         password = "SessionPass123"
       )
-    } as FirebaseAuthResult.Success
+    }
+    assertTrue("Expected registration success, got: $regResult", regResult is FirebaseAuthResult.Success)
+    val reg = regResult as FirebaseAuthResult.Success
 
     // Simulate app restart where SharedPreferences were cleared or stale, but FirebaseAuth remains signed in
     UserSessionManager.clearSession(context)
@@ -361,7 +386,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     val email = uniqueEmail("logout.clean")
     val userRepo = FirestoreUserRepository(firestore)
 
-    val reg = withTimeout(TIMEOUT_MS) {
+    val regResult = withTimeout(TIMEOUT_MS) {
       AuthRepository.registerWithEmailAndPassword(
         auth = auth,
         userRepository = userRepo,
@@ -369,7 +394,9 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
         email = email,
         password = "LogoutPass123"
       )
-    } as FirebaseAuthResult.Success
+    }
+    assertTrue("Expected registration success, got: $regResult", regResult is FirebaseAuthResult.Success)
+    val reg = regResult as FirebaseAuthResult.Success
 
     UserSessionManager.saveSession(
       context = context,
@@ -462,6 +489,131 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
       assertNotNull(firestoreException)
       assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
     }
+  }
+
+  @Test
+  fun automaticPortalResolution_verifiedAllowlistedAdminsRouteToAdmin_unverifiedAndCustomersRouteToCustomer() = runBlocking {
+    val userRepo = FirestoreUserRepository(firestore)
+
+    // 1. Unverified allowlisted email -> NOT authorized as admin, resolves to CUSTOMER and blocked from admin queries
+    val unverifiedUid = signInTestUser("lazarobenitho.dev@gmail.com")
+    withContext(Dispatchers.IO) { setEmulatorEmailVerified(unverifiedUid, false) }
+    auth.signOut()
+    val unverifiedResult = withTimeout(TIMEOUT_MS) {
+      AuthRepository.signInWithEmailAndPassword(
+        auth = auth,
+        userRepository = userRepo,
+        email = "lazarobenitho.dev@gmail.com",
+        password = "password123"
+      )
+    } as FirebaseAuthResult.Success
+    assertFalse(unverifiedResult.isAuthorizedAdmin)
+    assertEquals(AppPortal.CUSTOMER, AuthRepository.resolvePortal(auth.currentUser))
+    try {
+      withTimeout(TIMEOUT_MS) { firestore.collection("orders").get().awaitResult() }
+      fail("Unverified email must be denied admin Firestore access")
+    } catch (e: Throwable) {
+      assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.unwrapFirestoreException()?.code)
+    }
+    withContext(Dispatchers.IO) { deleteEmulatorUser(unverifiedUid) }
+    auth.signOut()
+
+    // 2. Both allowlisted admins with verified email -> isAuthorizedAdmin == true, ADMIN portal, backend admin reads allowed
+    val adminEmails = listOf("peterchapati.dev@gmail.com", "lazarobenitho.dev@gmail.com")
+    for (adminEmail in adminEmails) {
+      val adminUid = signInVerifiedAdminTestUser(adminEmail)
+      withContext(Dispatchers.IO) {
+        seedAdminRoleDocumentInEmulator(adminUid, adminEmail, "Admin Staff")
+      }
+      val loginResult = withTimeout(TIMEOUT_MS) {
+        AuthRepository.signInWithEmailAndPassword(
+          auth = auth,
+          userRepository = userRepo,
+          email = adminEmail,
+          password = "password123"
+        )
+      } as FirebaseAuthResult.Success
+      assertTrue("Expected $adminEmail to resolve as authorized admin", loginResult.isAuthorizedAdmin)
+      assertEquals(AppPortal.ADMIN, AuthRepository.resolvePortal(auth.currentUser))
+      assertEquals("ADMIN", loginResult.role)
+      val adminReadSnapshot = withTimeout(TIMEOUT_MS) { firestore.collection("orders").get().awaitResult() }
+      assertNotNull("Expected $adminEmail to have backend admin read access", adminReadSnapshot)
+      auth.signOut()
+    }
+
+    // 3. Ordinary customer -> CUSTOMER portal even if verified, never granted admin privileges
+    val customerEmail = uniqueEmail("ordinary.customer")
+    signInVerifiedAdminTestUser(customerEmail)
+    val customerLogin = withTimeout(TIMEOUT_MS) {
+      AuthRepository.signInWithEmailAndPassword(
+        auth = auth,
+        userRepository = userRepo,
+        email = customerEmail,
+        password = "password123"
+      )
+    } as FirebaseAuthResult.Success
+    assertFalse(customerLogin.isAuthorizedAdmin)
+    assertEquals("CUSTOMER", customerLogin.role)
+    assertEquals(AppPortal.CUSTOMER, AuthRepository.resolvePortal(auth.currentUser))
+    try {
+      withTimeout(TIMEOUT_MS) { firestore.collection("orders").get().awaitResult() }
+      fail("Ordinary customer must be denied admin order list")
+    } catch (e: Throwable) {
+      assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.unwrapFirestoreException()?.code)
+    }
+  }
+
+  @Test
+  fun persistentAdminSessionRestore_preservesAdminRoleAcrossLoginRestoreAndLogout() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val userRepo = FirestoreUserRepository(firestore)
+    val adminEmail = "lazarobenitho.dev@gmail.com"
+    val adminUid = signInVerifiedAdminTestUser(adminEmail)
+    withContext(Dispatchers.IO) {
+      seedAdminRoleDocumentInEmulator(adminUid, adminEmail, "Lazaro Dev")
+    }
+
+    // Clear local cache to simulate fresh process start with persisted Firebase Auth session
+    UserSessionManager.clearSession(context)
+    val restored = withTimeout(TIMEOUT_MS) {
+      AuthRepository.restoreSession(context = context, auth = auth, userRepository = userRepo)
+    }
+    assertTrue("Expected authenticated admin restore, got: $restored", restored is SessionRestoreResult.Authenticated)
+    val authRestored = restored as SessionRestoreResult.Authenticated
+    assertTrue(authRestored.isAuthorizedAdmin)
+    assertEquals("ADMIN", authRestored.role)
+    assertEquals(
+      AppPortal.ADMIN,
+      AuthRepository.resolvePortal(isSignedIn = true, isAuthorizedAdmin = authRestored.isAuthorizedAdmin)
+    )
+
+    // Verify Firestore ADMIN role preserved after restoreSession
+    val profileAfterRestore = withTimeout(TIMEOUT_MS) { userRepo.getUserProfile(adminUid).getOrThrow() }
+    assertEquals("ADMIN", profileAfterRestore?.role)
+
+    // Explicit logout clears auth & prevents auto-restore on next launch
+    withTimeout(TIMEOUT_MS) {
+      AuthRepository.signOutSuspend(context = context, auth = auth)
+    }
+    val afterLogoutRestore = withTimeout(TIMEOUT_MS) {
+      AuthRepository.restoreSession(context = context, auth = auth, userRepository = userRepo)
+    }
+    assertEquals(SessionRestoreResult.Unauthenticated, afterLogoutRestore)
+    assertEquals(AppPortal.AUTH, AuthRepository.resolvePortal(auth.currentUser))
+
+    // Re-signing in still preserves existing ADMIN Firestore role
+    val relogin = withTimeout(TIMEOUT_MS) {
+      AuthRepository.signInWithEmailAndPassword(
+        auth = auth,
+        userRepository = userRepo,
+        email = adminEmail,
+        password = "password123"
+      )
+    } as FirebaseAuthResult.Success
+    assertTrue(relogin.isAuthorizedAdmin)
+    assertEquals("ADMIN", relogin.role)
+    val profileAfterRelogin = withTimeout(TIMEOUT_MS) { userRepo.getUserProfile(adminUid).getOrThrow() }
+    assertEquals("ADMIN", profileAfterRelogin?.role)
   }
 
   private companion object {

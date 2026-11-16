@@ -257,11 +257,11 @@ fun AccountScreen(
                   modifier = Modifier.testTag("settings_user_name")
                 )
                 if (isLoggedIn) {
-                  Icon(
-                    imageVector = Icons.Default.CheckCircle,
+                  Image(
+                    painter = painterResource(id = R.drawable.ic_verified_badge_blue),
                     contentDescription = "Verified account",
-                    tint = Color(0xFF0095F6),
-                    modifier = Modifier.size(16.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(17.dp)
                   )
                 }
               }
@@ -652,7 +652,8 @@ fun AccountScreen(
               showLogoutDialog = false
               onLogout()
             },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48))
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
+            modifier = Modifier.testTag("confirm_logout_button")
           ) {
             Text("Log out")
           }

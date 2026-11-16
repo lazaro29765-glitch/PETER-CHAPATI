@@ -75,16 +75,20 @@ object GoogleAuthHelper {
           profilePictureUri = googleIdTokenCredential.profilePictureUri?.toString()
         )
       } else {
-        GoogleAuthResult.Error("Unsupported credential type received from Google: ${credential.type}")
+        android.util.Log.w("GoogleAuthHelper", "Unsupported credential type: ${credential.type}")
+        GoogleAuthResult.Error("Google sign-in couldn't be completed with the selected account. Please try again.")
       }
     } catch (_: GetCredentialCancellationException) {
       GoogleAuthResult.Cancelled
     } catch (e: NoCredentialException) {
-      GoogleAuthResult.Error("No Google accounts found on device or Google Play Services unavailable: ${e.localizedMessage}")
+      android.util.Log.w("GoogleAuthHelper", "No Google credentials available: ${e.javaClass.simpleName}")
+      GoogleAuthResult.Error("No Google account was found on this device. Please add a Google account or sign in with email.")
     } catch (e: GetCredentialException) {
-      GoogleAuthResult.Error("Google authentication failed: ${e.localizedMessage ?: e.message}")
+      android.util.Log.w("GoogleAuthHelper", "Google sign-in error: ${e.javaClass.simpleName}")
+      GoogleAuthResult.Error("Google sign-in couldn't be completed right now. Please try again.")
     } catch (e: Exception) {
-      GoogleAuthResult.Error("Unexpected error during Google Sign-In: ${e.localizedMessage ?: e.message}")
+      android.util.Log.w("GoogleAuthHelper", "Unexpected Google sign-in error: ${e.javaClass.simpleName}")
+      GoogleAuthResult.Error("We couldn't complete Google sign-in right now. Please try again.")
     }
   }
 }

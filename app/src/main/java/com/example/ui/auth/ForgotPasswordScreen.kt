@@ -10,11 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,14 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +43,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
+import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorContext
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.RoyalBlue
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,160 +83,127 @@ fun ForgotPasswordScreen(
         statusMessage = "A secure password reset link has been sent to $trimmed. Please check your inbox."
       } else {
         isSuccess = false
-        statusMessage = result.exceptionOrNull()?.message
-          ?: result.exceptionOrNull()?.localizedMessage
-          ?: "Failed to send reset email. Please try again."
+        statusMessage = AppErrorMapper.fromThrowable(result.exceptionOrNull(), ErrorContext.AUTH).message
       }
     }
   }
 
   Box(
+    contentAlignment = Alignment.TopCenter,
     modifier = modifier
       .fillMaxSize()
-      .background(Color.White)
+      .background(brush = AuthLightBlueTokens.SkyGradient)
       .testTag("forgot_password_screen_root")
   ) {
     Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier
         .fillMaxSize()
+        .widthIn(max = 520.dp)
         .statusBarsPadding()
         .navigationBarsPadding()
         .imePadding()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 24.dp, vertical = 12.dp),
-      horizontalAlignment = Alignment.Start,
-      verticalArrangement = Arrangement.SpaceBetween
+        .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        // Back Button
-        Surface(
-          shape = CircleShape,
-          color = Color(0xFFF9FAFB),
-          border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB)),
-          modifier = Modifier.size(38.dp)
-        ) {
-          IconButton(
-            onClick = onBackToLogin,
-            modifier = Modifier.testTag("forgot_back_button")
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-              contentDescription = "Back",
-              tint = Color(0xFF1F2937),
-              modifier = Modifier.size(18.dp)
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-          text = "Reset Password",
-          fontSize = 24.sp,
-          fontWeight = FontWeight.Bold,
-          color = Color(0xFF111827)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+      ) {
+        AuthTopBackPillButton(
+          onClick = onBackToLogin,
+          testTag = "forgot_back_button"
         )
+      }
 
-        Text(
-          text = "Enter your account email to receive a password recovery link.",
-          fontSize = 13.sp,
-          color = Color(0xFF6B7280),
-          lineHeight = 18.sp,
-          modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
-        )
+      Spacer(modifier = Modifier.height(10.dp))
 
-        Text(
-          text = "Email Address",
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Medium,
-          color = Color(0xFF1F2937),
-          modifier = Modifier.padding(bottom = 4.dp)
-        )
+      AuthBrandHeader(
+        title = "Reset Password",
+        subtitle = "Enter your account email to receive a password recovery link.",
+        logoTag = "forgot_logo"
+      )
 
-        OutlinedTextField(
-          value = email,
-          onValueChange = {
-            email = it
-            if (emailError != null) emailError = null
-          },
-          placeholder = { Text("yourname@gmail.com", color = Color(0xFF9CA3AF), fontSize = 14.sp) },
-          isError = emailError != null,
-          singleLine = true,
-          shape = RoundedCornerShape(10.dp),
-          colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color(0xFFF9FAFB),
-            unfocusedContainerColor = Color(0xFFF9FAFB),
-            focusedBorderColor = RoyalBlue,
-            unfocusedBorderColor = Color.Transparent,
-            errorBorderColor = ErrorRed
-          ),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-          keyboardActions = KeyboardActions(onDone = { handleSubmit() }),
+      Spacer(modifier = Modifier.height(22.dp))
+
+      Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = AuthLightBlueTokens.CardSurface,
+        shadowElevation = 10.dp,
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("forgot_email_input")
-        )
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          AuthPillTextField(
+            label = "Email Address",
+            value = email,
+            onValueChange = {
+              email = it
+              if (emailError != null) emailError = null
+            },
+            placeholder = "alex@example.com",
+            leadingIcon = Icons.Outlined.Mail,
+            errorText = emailError,
+            keyboardOptions = KeyboardOptions(
+              keyboardType = KeyboardType.Email,
+              imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = { handleSubmit() }),
+            inputTestTag = "forgot_email_input"
+          )
 
-        if (emailError != null) {
-          Text(emailError!!, color = ErrorRed, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-        }
-
-        if (statusMessage != null) {
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = if (isSuccess) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(top = 16.dp)
-          ) {
-            Text(
-              text = statusMessage!!,
-              color = if (isSuccess) Color(0xFF047857) else ErrorRed,
-              fontSize = 12.5.sp,
-              lineHeight = 17.sp,
-              modifier = Modifier.padding(12.dp)
-            )
+          if (statusMessage != null) {
+            if (isSuccess) {
+              Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = AuthLightBlueTokens.SuccessBg,
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Text(
+                  text = statusMessage!!,
+                  fontFamily = AuthLightBlueTokens.FontFamily,
+                  color = AuthLightBlueTokens.SuccessText,
+                  fontSize = 12.5.sp,
+                  lineHeight = 18.sp,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+              }
+            } else {
+              AppInlineErrorBanner(message = statusMessage!!)
+            }
           }
+
+          AuthPillCtaButton(
+            text = "Send Recovery Link",
+            onClick = { handleSubmit() },
+            isLoading = isLoading,
+            showArrow = true,
+            modifier = Modifier.testTag("send_reset_button")
+          )
         }
       }
 
-      Column(
+      Spacer(modifier = Modifier.height(22.dp))
+
+      Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+          .heightIn(min = 48.dp)
+          .clip(CircleShape)
+          .clickable(onClick = onBackToLogin)
+          .padding(horizontal = 20.dp, vertical = 10.dp)
+          .testTag("back_to_login_link")
       ) {
-        Button(
-          onClick = { handleSubmit() },
-          enabled = !isLoading,
-          shape = RoundedCornerShape(12.dp),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = RoyalBlue,
-            contentColor = Color.White
-          ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("send_reset_button")
-        ) {
-          if (isLoading) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-          } else {
-            Text("Send Recovery Link", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-          }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
         Text(
           text = "Back to Sign In",
-          fontSize = 13.sp,
+          fontFamily = AuthLightBlueTokens.FontFamily,
+          fontSize = 14.sp,
           fontWeight = FontWeight.Bold,
-          color = RoyalBlue,
-          modifier = Modifier
-            .clickable(onClick = onBackToLogin)
-            .padding(8.dp)
-            .testTag("back_to_login_link")
+          color = AuthLightBlueTokens.PrimaryBlueDark
         )
       }
     }

@@ -17,6 +17,7 @@ object UserSessionManager {
   private const val KEY_USER_ROLE = "user_role"
   private const val KEY_PORTAL_SELECTED = "portal_selected"
   private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
+  private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
@@ -59,6 +60,14 @@ object UserSessionManager {
 
   fun setPortalSelected(context: Context, selected: Boolean) {
     getPrefs(context).edit().putBoolean(KEY_PORTAL_SELECTED, selected).apply()
+  }
+
+  fun hasCompletedOnboarding(context: Context): Boolean {
+    return getPrefs(context).getBoolean(KEY_ONBOARDING_COMPLETED, false)
+  }
+
+  fun setOnboardingCompleted(context: Context, completed: Boolean = true) {
+    getPrefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
   }
 
   fun isLoggedIn(context: Context): Boolean {

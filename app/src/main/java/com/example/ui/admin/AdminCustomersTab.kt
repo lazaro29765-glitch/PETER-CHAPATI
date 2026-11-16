@@ -57,6 +57,10 @@ import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
 import com.example.data.UserSessionManager
+import com.example.data.firebase.AppError
+import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
+import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreOrder
 import com.example.data.firebase.FirestoreOrderRepository
@@ -64,6 +68,8 @@ import com.example.data.firebase.FirestoreUserProfile
 import com.example.data.firebase.FirestoreUserRepository
 import com.example.data.firebase.UiState
 import com.example.ui.auth.GoogleSignInButton
+import com.example.ui.components.AppErrorCard
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -126,8 +132,7 @@ fun AdminCustomersTab(
   }
 
   val isAuthorizedAdmin = remember(currentUser) {
-    val email = currentUser?.email
-    currentUser != null && UserSessionManager.isWhitelistedAdminEmail(email)
+    AuthRepository.isAuthorizedAdmin(currentUser)
   }
 
   LaunchedEffect(currentUser?.uid, isAuthorizedAdmin, retryTrigger) {
@@ -163,9 +168,8 @@ fun AdminCustomersTab(
           .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         val rootError = firestoreError ?: error
-        customersState = UiState.Error(
-          rootError.message ?: "Unable to load registered customers from Cloud Firestore."
-        )
+        val appError = AppErrorMapper.fromThrowable(rootError, ErrorContext.ADMIN_CUSTOMERS)
+        customersState = UiState.Error(appError.message)
       }
       .collect { list ->
         customersState = if (list.isEmpty()) UiState.Empty else UiState.Success(list)
@@ -264,11 +268,9 @@ fun AdminCustomersTab(
           )
 
           if (authError != null) {
-            Text(
-              text = authError!!,
-              fontSize = 12.sp,
-              color = Color(0xFFDC2626),
-              textAlign = TextAlign.Center
+            AppInlineErrorBanner(
+              message = AppErrorMapper.sanitizeMessage(authError),
+              onDismiss = { authError = null }
             )
           }
 
@@ -290,8 +292,8 @@ fun AdminCustomersTab(
                     ) {
                       is FirebaseAuthResult.Success -> {
                         isSigningIn = false
-                        if (!UserSessionManager.isWhitelistedAdminEmail(fbResult.email)) {
-                          authError = "${fbResult.email} is not registered as an Admin account."
+                        if (!fbResult.isAuthorizedAdmin) {
+                          authError = "${fbResult.email} is not an authorized verified Admin account."
                         }
                       }
                       is FirebaseAuthResult.Error -> {
@@ -380,44 +382,22 @@ fun AdminCustomersTab(
             .weight(1f),
           contentAlignment = Alignment.Center
         ) {
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = SurfacePure,
-            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(
-              modifier = Modifier.padding(20.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              Icon(
-                imageVector = Icons.Default.ErrorOutline,
-                contentDescription = null,
-                tint = Color(0xFFDC2626),
-                modifier = Modifier.size(36.dp)
-              )
-              Text(
-                text = "Could Not Load Customers",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface
-              )
-              Text(
-                text = state.message,
-                fontSize = 12.sp,
-                color = TextSubdued,
-                textAlign = TextAlign.Center
-              )
-              Button(
-                onClick = { retryTrigger++ },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-                shape = RoundedCornerShape(10.dp)
-              ) {
-                Text("Retry", fontWeight = FontWeight.Bold)
-              }
-            }
-          }
+          AppErrorCard(
+            error = AppError(
+              title = "Could Not Load Customers",
+              message = AppErrorMapper.sanitizeMessage(
+                state.message,
+                fallback = "We couldn't load registered customers right now. Please try again."
+              ),
+              category = ErrorCategory.NETWORK,
+              actionLabel = "Try Again",
+              canRetry = true
+            ),
+            onPrimaryAction = { retryTrigger++ },
+            showSupportOption = true,
+            cardTestTag = "admin_customers_error_card",
+            primaryActionTestTag = "admin_customers_retry_button"
+          )
         }
       }
 

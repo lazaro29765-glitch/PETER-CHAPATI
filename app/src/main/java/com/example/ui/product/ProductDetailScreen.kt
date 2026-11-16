@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,8 +84,13 @@ fun ProductDetailScreen(
   onAddToCart: (CartItem) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var quantity by remember {
-    mutableIntStateOf(if (productId == "juice" || productId == "maini") 1 else 6)
+  val liveMenuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
+  val matchedMenuItem = remember(productId, liveMenuItems) {
+    liveMenuItems.find { it.id.equals(productId, ignoreCase = true) }
+  }
+
+  var quantity by remember(productId) {
+    mutableIntStateOf(if (productId in listOf("chapati", "beans", "milk")) 6 else 1)
   }
   var servingPreference by remember { mutableStateOf(ServingPreference.DINE_IN) }
 
@@ -100,12 +106,13 @@ fun ProductDetailScreen(
 
   val isJuice = productId == "juice"
 
-  val title = when (productId) {
-    "chapati" -> "Chapati"
-    "beans" -> "Beans /Maharage"
-    "milk" -> "Hot milk"
-    "juice" -> "Fresh Juice"
-    "maini" -> "Maini Roast"
+  val title = when {
+    productId == "beans" && (matchedMenuItem == null || matchedMenuItem.name == "Beans") -> "Beans /Maharage"
+    matchedMenuItem != null -> matchedMenuItem.name
+    productId == "chapati" -> "Chapati"
+    productId == "milk" -> "Hot milk"
+    productId == "juice" -> "Fresh Juice"
+    productId == "maini" -> "Maini Roast"
     else -> "Product"
   }
 
@@ -118,7 +125,7 @@ fun ProductDetailScreen(
     else -> "/ item"
   }
 
-  val basePrice = when (productId) {
+  val basePrice = matchedMenuItem?.priceTzs ?: when (productId) {
     "chapati" -> 600
     "beans" -> 500
     "milk" -> 1000
@@ -127,7 +134,7 @@ fun ProductDetailScreen(
     else -> 600
   }
 
-  val description = when (productId) {
+  val description = matchedMenuItem?.subtitle?.takeIf { it.isNotBlank() } ?: when (productId) {
     "chapati" -> "Get your soft hot served chapati"
     "beans" -> "Get your delicious bowl of beans"
     "milk" -> "have fresh hot milk."
@@ -136,7 +143,7 @@ fun ProductDetailScreen(
     else -> "Delicious authentic freshly made meal"
   }
 
-  val heroImageRes = when (productId) {
+  val heroImageRes = matchedMenuItem?.imageRes ?: when (productId) {
     "chapati" -> R.drawable.food_chapati
     "beans" -> R.drawable.food_beans
     "milk" -> R.drawable.cat_milk
@@ -144,6 +151,7 @@ fun ProductDetailScreen(
     "maini" -> R.drawable.cat_maini
     else -> R.drawable.food_chapati
   }
+  val heroImageUrl = matchedMenuItem?.imageUrl
 
   val context = androidx.compose.ui.platform.LocalContext.current
   val totalPrice = if (isJuice) selectedFlavor.price * quantity else basePrice * quantity
@@ -213,7 +221,7 @@ fun ProductDetailScreen(
               val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 putExtra(
                   android.content.Intent.EXTRA_TEXT,
-                  "Order delicious $title from Monarch (Peter Chapati)! Fresh, flaky flatbreads and rich dishes prepared warm."
+                  "Order delicious $title from Peter Chapati! Fresh, flaky flatbreads and rich dishes prepared warm."
                 )
                 type = "text/plain"
               }
@@ -244,8 +252,9 @@ fun ProductDetailScreen(
             .clip(RoundedCornerShape(26.dp))
             .background(SecondaryContainer)
         ) {
-          Image(
-            painter = painterResource(id = heroImageRes),
+          com.example.ui.components.MenuFoodImage(
+            imageRes = heroImageRes,
+            imageUrl = heroImageUrl,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -825,7 +834,8 @@ fun ProductDetailScreen(
                 unitPrice = basePrice,
                 quantity = quantity,
                 imageRes = heroImageRes,
-                selectedOption = optionStr
+                selectedOption = optionStr,
+                imageUrl = heroImageUrl
               )
             )
             onBack()

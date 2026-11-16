@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/splash_cart_white"
+        android:drawable="@drawable/ic_launcher_logo_foreground"
         android:gravity="center" />
 </layer-list>

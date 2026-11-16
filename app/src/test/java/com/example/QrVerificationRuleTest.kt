@@ -1,0 +1,288 @@
+package com.example
+
+import com.example.base.FirestoreEmulatorTestBase
+import com.example.data.firebase.ErrorCategory
+import com.example.data.firebase.FirestoreOrderRepository
+import com.example.data.firebase.OrderPaymentDisplayStatus
+import com.example.data.firebase.OrderQrEligibility
+import com.example.data.firebase.QrVerificationOutcome
+import com.example.data.firebase.QrVerificationRepository
+import com.example.data.firebase.awaitResult
+import com.example.model.ActiveOrder
+import com.example.model.CartItem
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
+
+  private fun buildCookingOrder(
+    orderNumber: String,
+    userId: String,
+    status: String = "PREPARING",
+    paymentStatus: String = "VERIFIED"
+  ): ActiveOrder {
+    return ActiveOrder(
+      orderId = orderNumber,
+      orderNumber = orderNumber,
+      refNumber = orderNumber,
+      orderedTime = "11:20 AM",
+      status = status,
+      items = listOf(
+        CartItem(
+          id = "chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Fresh handmade flaky chapati",
+          unitPrice = 600,
+          quantity = 4,
+          imageRes = R.drawable.food_chapati
+        )
+      ),
+      itemsSubtotal = 2400,
+      deliveryFee = 0,
+      serviceFee = 0,
+      totalSpent = 2400,
+      fulfillmentType = "DINE_IN",
+      paymentProvider = "Lipa Namba Mixx by Yas",
+      senderName = "Neema Juma",
+      senderPhone = "0712999888",
+      paymentStatus = paymentStatus,
+      userId = userId
+    )
+  }
+
+  @Test
+  fun adminMintsOpaqueTokenOnPreparingOrder_customerObservesReadOnly_tokenContainsZeroPii() = runBlocking {
+    val customerUid = signInTestUser("neema.customer@example.com")
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+    val orderNum = "ORD-QR-${System.nanoTime() % 1000000}"
+    val order = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
+    withTimeout(DEFAULT_TIMEOUT_MS) { orderRepo.createOrder(order).getOrThrow() }
+
+    // Customer cannot mint a token
+    val customerQrRepo = QrVerificationRepository(firestore, auth)
+    val forgeAttempt = withTimeout(DEFAULT_TIMEOUT_MS) {
+      customerQrRepo.ensureOrderQrTokenAsAdmin(order)
+    }
+    assertTrue("Customer must not be able to mint tokens", forgeAttempt.isFailure)
+
+    // Verified Admin mints opaque QR token
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val adminQrRepo = QrVerificationRepository(firestore, auth)
+    val minted = withTimeout(DEFAULT_TIMEOUT_MS) {
+      adminQrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow()
+    }
+
+    assertTrue("Opaque token must be >= 32 URL-safe chars", QrVerificationRepository.isValidTokenFormat(minted.token))
+    assertFalse("Token must not contain order number", minted.token.contains(orderNum))
+    assertFalse("Token must not contain customer phone", minted.token.contains("0712999888"))
+    assertFalse("Token must not contain customer name", minted.token.contains("Neema", ignoreCase = true))
+    assertFalse("Token must not contain customer email", minted.token.contains("neema"))
+    assertFalse("Token must not contain Firestore paths", minted.token.contains("/"))
+
+    // Calling ensureOrderQrTokenAsAdmin again reuses existing valid token rather than duplicating
+    val secondEnsure = withTimeout(DEFAULT_TIMEOUT_MS) {
+      adminQrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow()
+    }
+    assertEquals(minted.token, secondEnsure.token)
+
+    // Customer observes own active QR token read-only
+    signInTestUser("neema.customer@example.com")
+    val observedToken = withTimeout(FLOW_TIMEOUT_MS) {
+      QrVerificationRepository(firestore, auth).observeCustomerOrderQrToken(orderNum).first { it.isSuccess && it.getOrNull() != null }
+    }.getOrThrow()!!
+    assertEquals(minted.token, observedToken.token)
+    assertEquals(orderNum, observedToken.orderId)
+  }
+
+  @Test
+  fun validAdminScan_verifiesAuthoritativeOrder_idempotentOnRepeatedScan_andLeavesOrderUntouched() = runBlocking {
+    val customerUid = signInTestUser("halima.scan@example.com")
+    val orderNum = "ORD-SCAN-${System.nanoTime() % 1000000}"
+    val order = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      FirestoreOrderRepository(firestore, auth).createOrder(order).getOrThrow()
+    }
+
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val qrRepo = QrVerificationRepository(firestore, auth)
+    val token = withTimeout(DEFAULT_TIMEOUT_MS) {
+      qrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow().token
+    }
+
+    // First scan succeeds
+    val firstOutcome = withTimeout(DEFAULT_TIMEOUT_MS) { qrRepo.verifyOrderQrTokenAsAdmin(token) }
+    assertTrue("Expected Verified outcome, got $firstOutcome", firstOutcome is QrVerificationOutcome.Verified)
+    val firstResult = (firstOutcome as QrVerificationOutcome.Verified).result
+    assertEquals(orderNum, firstResult.orderNumber)
+    assertEquals(OrderPaymentDisplayStatus.PAID_VERIFIED, firstResult.paymentStatus)
+    assertFalse(firstResult.isRepeatedScan)
+    assertEquals(1, firstResult.scanCount)
+
+    // Repeated scan by second allowlisted admin increments scanCount idempotently on same document
+    signInVerifiedAdminTestUser("lazarobenitho.dev@gmail.com")
+    val secondRepo = QrVerificationRepository(firestore, auth)
+    val secondOutcome = withTimeout(DEFAULT_TIMEOUT_MS) { secondRepo.verifyOrderQrTokenAsAdmin(token) }
+    assertTrue(secondOutcome is QrVerificationOutcome.Verified)
+    val secondResult = (secondOutcome as QrVerificationOutcome.Verified).result
+    assertTrue(secondResult.isRepeatedScan)
+    assertEquals(2, secondResult.scanCount)
+
+    // Verify single document exists in order_verifications for this orderId
+    val verSnap = firestore.collection(QrVerificationRepository.COLLECTION_VERIFICATIONS)
+      .whereEqualTo("orderId", orderNum)
+      .get()
+      .awaitResult()
+    assertEquals(1, verSnap.documents.size)
+
+    // Verify orders/{orderId} status & paymentStatus remain UNCHANGED
+    val orderAfter = firestore.collection("orders").document(orderNum).get().awaitResult()
+    assertEquals("PREPARING", orderAfter.getString("status"))
+    assertEquals("VERIFIED", orderAfter.getString("paymentStatus"))
+  }
+
+  @Test
+  fun paymentStatuses_areReflectedAccuratelyFromAuthoritativeOrderDocument() = runBlocking {
+    val customerUid = signInTestUser("paystate.customer@example.com")
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+    val cases = listOf(
+      "VERIFIED" to OrderPaymentDisplayStatus.PAID_VERIFIED,
+      "PENDING_VERIFICATION" to OrderPaymentDisplayStatus.PENDING_VERIFICATION,
+      "PENDING" to OrderPaymentDisplayStatus.PENDING_VERIFICATION,
+      "REJECTED" to OrderPaymentDisplayStatus.REJECTED,
+      "REFUNDED" to OrderPaymentDisplayStatus.REFUNDED
+    )
+
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val adminQrRepo = QrVerificationRepository(firestore, auth)
+
+    for ((rawPayment, expectedDisplay) in cases) {
+      signInTestUser("paystate.customer@example.com")
+      val orderNum = "ORD-PAY-${rawPayment.take(4)}-${System.nanoTime() % 100000}"
+      val order = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = rawPayment)
+      orderRepo.createOrder(order).getOrThrow()
+
+      signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+      val token = adminQrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow().token
+      val outcome = adminQrRepo.verifyOrderQrTokenAsAdmin(token)
+      assertTrue("Expected Verified for paymentStatus=$rawPayment, got $outcome", outcome is QrVerificationOutcome.Verified)
+      assertEquals(expectedDisplay, (outcome as QrVerificationOutcome.Verified).result.paymentStatus)
+    }
+  }
+
+  @Test
+  fun verificationRejects_malformed_unknown_revoked_expired_nonCooking_and_unauthorizedCaller() = runBlocking {
+    val customerUid = signInTestUser("neg.customer@example.com")
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+    val orderNum = "ORD-NEG-${System.nanoTime() % 1000000}"
+    val cookingOrder = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
+    orderRepo.createOrder(cookingOrder).getOrThrow()
+
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val qrRepo = QrVerificationRepository(firestore, auth)
+    val validToken = qrRepo.ensureOrderQrTokenAsAdmin(cookingOrder).getOrThrow().token
+
+    // 1. Malformed QR payload
+    val malformedOutcome = qrRepo.verifyOrderQrTokenAsAdmin("https://evil.example.com?order=$orderNum")
+    assertTrue(malformedOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.QR_VERIFICATION, (malformedOutcome as QrVerificationOutcome.Failed).error.category)
+
+    // 2. Unknown token
+    val unknownOutcome = qrRepo.verifyOrderQrTokenAsAdmin("UnKnOwN_OpAqUe_ToKeN_1234567890_AbCdEfGhIjKl")
+    assertTrue(unknownOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.QR_VERIFICATION, (unknownOutcome as QrVerificationOutcome.Failed).error.category)
+
+    // 3. Unauthorized customer calling verify
+    signInTestUser("neg.customer@example.com")
+    val customerVerifyOutcome = qrRepo.verifyOrderQrTokenAsAdmin(validToken)
+    assertTrue(customerVerifyOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.PERMISSION, (customerVerifyOutcome as QrVerificationOutcome.Failed).error.category)
+
+    // 4. Non-cooking status (e.g., READY or COMPLETED or ACCEPTED)
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    orderRepo.updateOrderStatus(orderNum, newStatus = "READY", readyTimestamp = System.currentTimeMillis()).getOrThrow()
+    val nonCookingOutcome = qrRepo.verifyOrderQrTokenAsAdmin(validToken)
+    assertTrue(nonCookingOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.QR_VERIFICATION, (nonCookingOutcome as QrVerificationOutcome.Failed).error.category)
+
+    // Move back to PREPARING, then test expired token
+    orderRepo.updateOrderStatus(orderNum, newStatus = "PREPARING").getOrThrow()
+    firestore.collection(QrVerificationRepository.COLLECTION_QR_TOKENS)
+      .document(validToken)
+      .update(
+        mapOf(
+          "expiresAtMillis" to 1000L,
+          "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+      )
+      .awaitResult()
+    val expiredOutcome = qrRepo.verifyOrderQrTokenAsAdmin(validToken)
+    assertTrue(expiredOutcome is QrVerificationOutcome.Failed)
+    assertTrue((expiredOutcome as QrVerificationOutcome.Failed).error.title.contains("Expired", ignoreCase = true))
+
+    // Revoked token check
+    val orderNum2 = "ORD-REV-${System.nanoTime() % 1000000}"
+    signInTestUser("neg.customer@example.com")
+    val order2 = buildCookingOrder(orderNum2, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
+    orderRepo.createOrder(order2).getOrThrow()
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val revokedToken = qrRepo.ensureOrderQrTokenAsAdmin(order2).getOrThrow().token
+    firestore.collection(QrVerificationRepository.COLLECTION_QR_TOKENS)
+      .document(revokedToken)
+      .update(
+        mapOf(
+          "status" to "REVOKED",
+          "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+      )
+      .awaitResult()
+    val revokedOutcome = qrRepo.verifyOrderQrTokenAsAdmin(revokedToken)
+    assertTrue(revokedOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.QR_VERIFICATION, (revokedOutcome as QrVerificationOutcome.Failed).error.category)
+  }
+
+  @Test
+  fun uniqueTokensPerOrder_andCustomerWriteDeniedByRules() = runBlocking {
+    val customerUid = signInTestUser("unique.customer@example.com")
+    val orderRepo = FirestoreOrderRepository(firestore, auth)
+    val ordA = buildCookingOrder("ORD-UA-${System.nanoTime() % 100000}", customerUid)
+    val ordB = buildCookingOrder("ORD-UB-${System.nanoTime() % 100000}", customerUid)
+    orderRepo.createOrder(ordA).getOrThrow()
+    orderRepo.createOrder(ordB).getOrThrow()
+
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val adminQrRepo = QrVerificationRepository(firestore, auth)
+    val tokA = adminQrRepo.ensureOrderQrTokenAsAdmin(ordA).getOrThrow().token
+    val tokB = adminQrRepo.ensureOrderQrTokenAsAdmin(ordB).getOrThrow().token
+    assertNotEquals(tokA, tokB)
+
+    // Customer write directly via Firestore SDK fails with PERMISSION_DENIED
+    signInTestUser("unique.customer@example.com")
+    val writeOutcome = runCatching {
+      firestore.collection(QrVerificationRepository.COLLECTION_VERIFICATIONS)
+        .document(ordA.orderId)
+        .set(mapOf("orderId" to ordA.orderId))
+        .awaitResult()
+    }
+    assertTrue(writeOutcome.isFailure)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      writeOutcome.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
+    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA))
+    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "ACCEPTED")))
+  }
+
+  private companion object {
+    const val DEFAULT_TIMEOUT_MS = 10000L
+    const val FLOW_TIMEOUT_MS = 10000L
+  }
+}

@@ -119,6 +119,43 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "OrderQrToken": {
+      "title": "OrderQrToken",
+      "description": "Opaque admin-minted verification token associated with a single cooking order.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "description": "Cryptographically random opaque verification token" },
+        "orderId": { "type": "string", "description": "Authoritative order document ID" },
+        "orderNumber": { "type": "string", "description": "Display order number" },
+        "userId": { "type": "string", "description": "Customer Firebase Auth UID" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "expiresAtMillis": { "type": "number", "description": "Epoch expiration timestamp in ms" },
+        "createdByAdminUid": { "type": "string", "description": "Admin UID who issued the token" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "orderId", "orderNumber", "userId", "status", "expiresAtMillis", "createdByAdminUid", "createdAt", "updatedAt"]
+    },
+    "OrderVerification": {
+      "title": "OrderVerification",
+      "description": "Admin-only idempotent verification record keyed by orderId.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "tokenId": { "type": "string" },
+        "verifiedByAdminUid": { "type": "string" },
+        "verificationResult": { "type": "string", "enum": ["VERIFIED"] },
+        "paymentStatusAtVerification": { "type": "string" },
+        "orderStatusAtVerification": { "type": "string" },
+        "scanCount": { "type": "number" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "lastVerifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "orderNumber", "tokenId", "verifiedByAdminUid", "verificationResult", "paymentStatusAtVerification", "orderStatusAtVerification", "scanCount", "verifiedAt", "lastVerifiedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -137,6 +174,14 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user profiles keyed by Firebase Auth UID."
+    },
+    "/order_qr_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/OrderQrToken" },
+      "description": "Opaque QR verification tokens readable by order owner and managed solely by admins."
+    },
+    "/order_verifications/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderVerification" },
+      "description": "Idempotent admin-only QR verification logs keyed by orderId."
     }
   }
 }

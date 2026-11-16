@@ -9,25 +9,47 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.AuthRepository
+import com.example.data.UserSessionManager
+
+enum class NotificationAudience {
+  CUSTOMER,
+  ADMIN
+}
 
 /**
  * Global Notification System for PETER CHAPATI.
- * Dispatches high-priority heads-up notifications across both Customer and Admin apps
- * for every critical step of the order lifecycle.
+ * Enforces strict role isolation so Admins never receive Customer notifications
+ * and Customers never receive Admin notifications.
+ * Dispatches clean, branded heads-up notifications using the official logo without exposing usernames.
  */
 object NotificationHelper {
-  private const val CHANNEL_ID = "peter_chapati_orders"
-  private const val CHANNEL_NAME = "Peter Chapati Orders & Updates"
+  private const val CHANNEL_ID_CUSTOMER = "peter_chapati_orders"
+  private const val CHANNEL_NAME_CUSTOMER = "Order Updates"
+  private const val CHANNEL_ID_ADMIN = "peter_chapati_admin_orders"
+  private const val CHANNEL_NAME_ADMIN = "Incoming Kitchen Orders"
+  private const val BRAND_ACCENT_COLOR = 0xFFE87A00.toInt()
 
-  fun createNotificationChannel(context: Context) {
+  fun createNotificationChannel(
+    context: Context,
+    audience: NotificationAudience = NotificationAudience.CUSTOMER
+  ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channelId = if (audience == NotificationAudience.ADMIN) CHANNEL_ID_ADMIN else CHANNEL_ID_CUSTOMER
+      val channelName = if (audience == NotificationAudience.ADMIN) CHANNEL_NAME_ADMIN else CHANNEL_NAME_CUSTOMER
+      val channelDesc = if (audience == NotificationAudience.ADMIN) {
+        "Alerts for incoming customer orders awaiting staff review"
+      } else {
+        "Live status updates and alerts for your orders"
+      }
       val channel = NotificationChannel(
-        CHANNEL_ID,
-        CHANNEL_NAME,
+        channelId,
+        channelName,
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Live updates and alerts for your Peter Chapati orders"
+        description = channelDesc
         enableLights(true)
+        lightColor = BRAND_ACCENT_COLOR
         enableVibration(true)
         setShowBadge(true)
       }
@@ -46,25 +68,78 @@ object NotificationHelper {
     }
   }
 
+  /**
+   * Resolves the currently authenticated role using Firebase Auth as primary source of truth,
+   * falling back to active local session state when FirebaseAuth has not initialized/emulated.
+   * Returns null when signed out.
+   */
+  fun resolveActiveAudience(context: Context): NotificationAudience? {
+    val currentUser = AuthRepository.getCurrentUser()
+    if (currentUser != null) {
+      return if (AuthRepository.isAuthorizedAdmin(currentUser)) {
+        NotificationAudience.ADMIN
+      } else {
+        NotificationAudience.CUSTOMER
+      }
+    }
+
+    if (UserSessionManager.isLoggedIn(context)) {
+      val cachedEmail = UserSessionManager.getCustomerEmail(context)
+      return if (UserSessionManager.isAdmin(context) || UserSessionManager.isWhitelistedAdminEmail(cachedEmail)) {
+        NotificationAudience.ADMIN
+      } else {
+        NotificationAudience.CUSTOMER
+      }
+    }
+    return null
+  }
+
+  fun cancelAllNotifications(context: Context) {
+    try {
+      val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+      notificationManager?.cancelAll()
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun orderNotificationId(orderNumber: String): Int {
+    val clean = orderNumber.trim()
+    return if (clean.isEmpty()) 1001 else clean.hashCode()
+  }
+
+  fun buildOrderNotification(
+    context: Context,
+    title: String,
+    message: String,
+    audience: NotificationAudience = NotificationAudience.CUSTOMER
+  ): android.app.Notification {
+    createNotificationChannel(context, audience)
+    val channelId = if (audience == NotificationAudience.ADMIN) CHANNEL_ID_ADMIN else CHANNEL_ID_CUSTOMER
+    return NotificationCompat.Builder(context, channelId)
+      .setSmallIcon(R.drawable.ic_notification_logo)
+      .setColor(BRAND_ACCENT_COLOR)
+      .setContentTitle(title)
+      .setContentText(message)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setDefaults(NotificationCompat.DEFAULT_ALL)
+      .setAutoCancel(true)
+      .build()
+  }
+
   fun showNotification(
     context: Context,
     title: String,
     message: String,
-    notificationId: Int = (System.currentTimeMillis() % 10000).toInt()
+    notificationId: Int = (System.currentTimeMillis() % 10000).toInt(),
+    audience: NotificationAudience = NotificationAudience.CUSTOMER
   ) {
-    createNotificationChannel(context)
+    // Hard role-isolation guard: never deliver notifications belonging to another role or while signed out
+    val activeAudience = resolveActiveAudience(context) ?: return
+    if (activeAudience != audience) return
 
     try {
-      val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.mipmap.ic_launcher)
-        .setContentTitle(title)
-        .setContentText(message)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setDefaults(NotificationCompat.DEFAULT_ALL)
-        .setAutoCancel(true)
-        .build()
-
+      val notification = buildOrderNotification(context, title, message, audience)
       val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
       notificationManager?.notify(notificationId, notification)
     } catch (_: Exception) {
@@ -72,20 +147,47 @@ object NotificationHelper {
     }
   }
 
-  fun notifyNewOrder(context: Context, orderNumber: String, customerName: String) {
+  // ==========================================
+  // ADMIN-ONLY NOTIFICATIONS
+  // ==========================================
+
+  fun notifyAdminNewOrder(context: Context, orderNumber: String) {
     showNotification(
       context = context,
-      title = "New Order Received",
-      message = "Order $orderNumber from $customerName is awaiting review."
+      title = "New Customer Order",
+      message = "Order $orderNumber has been received and is awaiting review.",
+      notificationId = orderNotificationId("admin_$orderNumber"),
+      audience = NotificationAudience.ADMIN
     )
   }
 
-  fun notifyOrderAccepted(context: Context, orderNumber: String, customerName: String = "Valued Customer") {
-    val cleanName = customerName.ifBlank { "Valued Customer" }
+  @Suppress("UNUSED_PARAMETER")
+  fun notifyNewOrder(context: Context, orderNumber: String, customerName: String = "") {
+    notifyAdminNewOrder(context = context, orderNumber = orderNumber)
+  }
+
+  // ==========================================
+  // CUSTOMER-ONLY NOTIFICATIONS
+  // ==========================================
+
+  fun notifyCustomerOrderSubmitted(context: Context, orderNumber: String) {
+    showNotification(
+      context = context,
+      title = "Order Submitted",
+      message = "Order $orderNumber has been received and is awaiting review.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
+    )
+  }
+
+  @Suppress("UNUSED_PARAMETER")
+  fun notifyOrderAccepted(context: Context, orderNumber: String, customerName: String = "") {
     showNotification(
       context = context,
       title = "Order Accepted",
-      message = "$cleanName your order has been accepted you will be notified when is ready"
+      message = "Order $orderNumber has been accepted.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
     )
   }
 
@@ -93,16 +195,20 @@ object NotificationHelper {
     showNotification(
       context = context,
       title = "Order in Kitchen",
-      message = "Order $orderNumber is currently being prepared in the kitchen."
+      message = "Order $orderNumber is being prepared.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
     )
   }
 
-  fun notifyOrderReady(context: Context, orderNumber: String, customerName: String?) {
-    val cleanName = if (!customerName.isNullOrBlank()) customerName.trim() else "Customer"
+  @Suppress("UNUSED_PARAMETER")
+  fun notifyOrderReady(context: Context, orderNumber: String, customerName: String? = null) {
     showNotification(
       context = context,
       title = "Order Ready",
-      message = "Dear $cleanName your order is ready"
+      message = "Order $orderNumber is ready for collection.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
     )
   }
 
@@ -110,7 +216,19 @@ object NotificationHelper {
     showNotification(
       context = context,
       title = "Order Completed",
-      message = "Order $orderNumber has been completed. Enjoy your meal."
+      message = "Order $orderNumber has been completed.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
+    )
+  }
+
+  fun notifyOrderRejected(context: Context, orderNumber: String) {
+    showNotification(
+      context = context,
+      title = "Order Update",
+      message = "Order $orderNumber could not be confirmed.",
+      notificationId = orderNotificationId(orderNumber),
+      audience = NotificationAudience.CUSTOMER
     )
   }
 }

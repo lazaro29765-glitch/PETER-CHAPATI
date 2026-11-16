@@ -480,13 +480,14 @@ fun FilledCartView(
       isSubmitting = false
 
       if (orderResult.isFailure) {
-        submissionError = orderResult.exceptionOrNull()?.localizedMessage
-          ?: "Unable to submit order to Cloud Firestore. Please sign in and verify your connection."
+        submissionError = com.example.data.firebase.AppErrorMapper
+          .fromThrowable(orderResult.exceptionOrNull(), com.example.data.firebase.ErrorContext.CHECKOUT)
+          .message
         return@launch
       }
 
       showPaymentModal = false
-      NotificationHelper.notifyNewOrder(context, newActiveOrder.orderNumber, newActiveOrder.senderName ?: "Customer")
+      NotificationHelper.notifyCustomerOrderSubmitted(context, newActiveOrder.orderNumber)
       onOrderCreated(newActiveOrder)
     }
   }
@@ -925,20 +926,12 @@ fun FilledCartView(
       }
 
       if (submissionError != null) {
-        Surface(
-          shape = RoundedCornerShape(10.dp),
-          color = Color(0xFFFEF2F2),
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-        ) {
-          Text(
-            text = submissionError!!,
-            color = ErrorRed,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(12.dp)
-          )
-        }
+        com.example.ui.components.AppInlineErrorBanner(
+          message = submissionError!!,
+          title = "Unable to Continue",
+          onDismiss = { submissionError = null },
+          modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
       }
 
       Spacer(modifier = Modifier.height(20.dp))
@@ -1222,10 +1215,9 @@ fun FilledCartView(
             )
 
             if (submissionError != null) {
-              Text(
-                text = submissionError!!,
-                color = ErrorRed,
-                fontSize = 11.sp,
+              com.example.ui.components.AppInlineErrorBanner(
+                message = submissionError!!,
+                onDismiss = { submissionError = null },
                 modifier = Modifier.padding(top = 4.dp)
               )
             }
@@ -1277,8 +1269,9 @@ fun CartItemRow(
       horizontalArrangement = Arrangement.spacedBy(14.dp),
       modifier = Modifier.weight(1f)
     ) {
-      Image(
-        painter = painterResource(id = item.imageRes),
+      com.example.ui.components.MenuFoodImage(
+        imageRes = item.imageRes,
+        imageUrl = item.imageUrl,
         contentDescription = item.name,
         contentScale = ContentScale.Crop,
         modifier = Modifier

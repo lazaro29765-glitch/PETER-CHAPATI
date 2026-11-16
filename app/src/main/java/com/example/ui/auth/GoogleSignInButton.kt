@@ -3,13 +3,13 @@ package com.example.ui.auth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -25,12 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun GoogleLogoIcon(modifier: Modifier = Modifier.size(18.dp)) {
+fun GoogleLogoIcon(modifier: Modifier = Modifier.size(20.dp)) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
 
-    // Coordinate scale from 24x24 viewBox
     val sx = w / 24f
     val sy = h / 24f
 
@@ -96,19 +95,28 @@ fun GoogleLogoIcon(modifier: Modifier = Modifier.size(18.dp)) {
 fun GoogleSignInButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  text: String = "Google"
+  text: String = "Google",
+  enabled: Boolean = true,
+  buttonHeight: androidx.compose.ui.unit.Dp = 50.dp
 ) {
   Button(
     onClick = onClick,
-    shape = RoundedCornerShape(14.dp),
+    enabled = enabled,
+    shape = CircleShape,
     colors = ButtonDefaults.buttonColors(
       containerColor = Color.White,
-      contentColor = Color(0xFF1F2937)
+      contentColor = AuthLightBlueTokens.TitleSlate,
+      disabledContainerColor = Color.White.copy(alpha = 0.7f),
+      disabledContentColor = AuthLightBlueTokens.MutedSlate
     ),
-    border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.5.dp),
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    elevation = ButtonDefaults.buttonElevation(
+      defaultElevation = 3.dp,
+      pressedElevation = 1.dp
+    ),
+    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
     modifier = modifier
+      .height(buttonHeight)
       .testTag("google_auth_button")
   ) {
     Row(
@@ -116,12 +124,14 @@ fun GoogleSignInButton(
       verticalAlignment = Alignment.CenterVertically
     ) {
       GoogleLogoIcon(modifier = Modifier.size(18.dp))
-      Spacer(modifier = Modifier.width(8.dp))
+      Spacer(modifier = Modifier.width(10.dp))
       Text(
         text = text,
+        fontFamily = AuthLightBlueTokens.FontFamily,
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF374151)
+        letterSpacing = 0.2.sp,
+        color = AuthLightBlueTokens.LabelSlate
       )
     }
   }

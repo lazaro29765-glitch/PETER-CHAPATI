@@ -2,16 +2,21 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
+import com.example.data.firebase.AppError
+import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
+import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreOrder
 import com.example.data.firebase.FirestoreOrderRepository
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.OrderSubmissionResult
+import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.UiState
 import com.example.data.firebase.handleFirestoreError
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
+import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
@@ -42,6 +47,9 @@ object OrderRepository {
   private val _ordersUiState = MutableStateFlow<UiState<List<ActiveOrder>>>(UiState.Empty)
   val ordersUiState: StateFlow<UiState<List<ActiveOrder>>> = _ordersUiState.asStateFlow()
 
+  private val _ordersAppError = MutableStateFlow<AppError?>(null)
+  val ordersAppError: StateFlow<AppError?> = _ordersAppError.asStateFlow()
+
   private var isInitialized = false
   private var firestoreListener: ListenerRegistration? = null
   private var authListener: FirebaseAuth.AuthStateListener? = null
@@ -62,7 +70,7 @@ object OrderRepository {
     val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
       val user = firebaseAuth.currentUser
       if (user != null) {
-        val isAdminUser = UserSessionManager.isWhitelistedAdminEmail(user.email)
+        val isAdminUser = AuthRepository.isAuthorizedAdmin(user)
         startFirestoreSync(appContext, user.uid, isAdminUser)
       } else {
         stopFirestoreSync()
@@ -72,24 +80,32 @@ object OrderRepository {
     auth.addAuthStateListener(listener)
 
     auth.currentUser?.let { user ->
-      startFirestoreSync(appContext, user.uid, UserSessionManager.isWhitelistedAdminEmail(user.email))
+      startFirestoreSync(appContext, user.uid, AuthRepository.isAuthorizedAdmin(user))
     }
   }
 
   private var listeningAsAdmin: Boolean = false
+  private var hasBaselineSnapshot: Boolean = false
+  private val knownOrderStatuses = mutableMapOf<String, String>()
 
   private fun startFirestoreSync(context: Context, uid: String, asAdmin: Boolean = false) {
     if (listeningUid == uid && listeningAsAdmin == asAdmin && firestoreListener != null) return
     stopFirestoreSync()
     listeningUid = uid
     listeningAsAdmin = asAdmin
+    hasBaselineSnapshot = false
+    knownOrderStatuses.clear()
     _ordersUiState.value = UiState.Loading
+    _ordersAppError.value = null
 
+    val appContext = context.applicationContext
     val db = try {
-      FirebaseClient.getFirestore(context)
+      FirebaseClient.getFirestore(appContext)
     } catch (e: Exception) {
-      Log.e(TAG, "Unable to initialize Cloud Firestore: ${e.message}", e)
-      _ordersUiState.value = UiState.Error(e.localizedMessage ?: "Firestore initialization failed")
+      Log.e(TAG, "Unable to initialize orders database: ${e.javaClass.simpleName}", e)
+      val appError = AppErrorMapper.fromThrowable(e, ErrorContext.ORDERS)
+      _ordersAppError.value = appError
+      _ordersUiState.value = UiState.Error(appError.message)
       return
     }
 
@@ -104,7 +120,12 @@ object OrderRepository {
       .addSnapshotListener { snapshot, error ->
         if (error != null) {
           handleFirestoreError(error, OperationType.LIST, FirestoreOrderRepository.COLLECTION_ORDERS)
-          _ordersUiState.value = UiState.Error(error.localizedMessage ?: "Failed to sync orders")
+          val appError = AppErrorMapper.fromThrowable(
+            error,
+            if (asAdmin) ErrorContext.ADMIN_ORDERS else ErrorContext.ORDERS
+          )
+          _ordersAppError.value = appError
+          _ordersUiState.value = UiState.Error(appError.message)
           return@addSnapshotListener
         }
 
@@ -120,10 +141,87 @@ object OrderRepository {
           }
         }
 
+        dispatchRoleScopedOrderNotifications(
+          context = appContext,
+          listenerUid = uid,
+          listenerAsAdmin = asAdmin,
+          activeList = activeList,
+          pastList = pastList
+        )
+
+        _ordersAppError.value = null
         _activeOrdersFlow.value = activeList
         _pastOrdersFlow.value = pastList.sortedByDescending { it.dateCompletedMillis }
         _ordersUiState.value = if (activeList.isEmpty()) UiState.Empty else UiState.Success(activeList)
       }
+  }
+
+  private fun dispatchRoleScopedOrderNotifications(
+    context: Context,
+    listenerUid: String,
+    listenerAsAdmin: Boolean,
+    activeList: List<ActiveOrder>,
+    pastList: List<PastOrder>
+  ) {
+    val currentUser = AuthRepository.getCurrentUser() ?: return
+    if (currentUser.uid != listenerUid) return
+    val isCurrentlyAdmin = AuthRepository.isAuthorizedAdmin(currentUser)
+    if (isCurrentlyAdmin != listenerAsAdmin) return
+
+    val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size)
+    for (order in activeList) {
+      currentStatuses[order.orderNumber] = order.status
+    }
+    for (past in pastList) {
+      currentStatuses[past.orderNumber] = "COMPLETED"
+    }
+
+    if (!hasBaselineSnapshot) {
+      knownOrderStatuses.clear()
+      knownOrderStatuses.putAll(currentStatuses)
+      hasBaselineSnapshot = true
+      return
+    }
+
+    if (listenerAsAdmin) {
+      // Admin receives ONLY incoming new-order notifications, never customer progress notifications
+      for (order in activeList) {
+        if (!knownOrderStatuses.containsKey(order.orderNumber) &&
+          order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
+        ) {
+          NotificationHelper.notifyAdminNewOrder(context, order.orderNumber)
+        }
+      }
+    } else {
+      // Customer receives ONLY status updates for their own orders, never admin alerts
+      for (order in activeList) {
+        if (order.userId.isNotBlank() && order.userId != listenerUid) continue
+        val prevStatus = knownOrderStatuses[order.orderNumber]
+        if (prevStatus != order.status) {
+          when (order.status) {
+            "ACCEPTED" -> NotificationHelper.notifyOrderAccepted(context, order.orderNumber)
+            "PREPARING" -> {
+              if (prevStatus == "ACCEPTED") {
+                NotificationHelper.notifyOrderCooking(context, order.orderNumber)
+              } else {
+                NotificationHelper.notifyOrderAccepted(context, order.orderNumber)
+              }
+            }
+            "READY", "OUT_FOR_DELIVERY" -> NotificationHelper.notifyOrderReady(context, order.orderNumber)
+            "REJECTED" -> NotificationHelper.notifyOrderRejected(context, order.orderNumber)
+          }
+        }
+      }
+      for (past in pastList) {
+        val prevStatus = knownOrderStatuses[past.orderNumber]
+        if (prevStatus != null && prevStatus != "COMPLETED") {
+          NotificationHelper.notifyOrderCompleted(context, past.orderNumber)
+        }
+      }
+    }
+
+    knownOrderStatuses.clear()
+    knownOrderStatuses.putAll(currentStatuses)
   }
 
   fun stopFirestoreSync() {
@@ -131,9 +229,38 @@ object OrderRepository {
     firestoreListener = null
     listeningUid = null
     listeningAsAdmin = false
+    hasBaselineSnapshot = false
+    knownOrderStatuses.clear()
     _activeOrdersFlow.value = emptyList()
     _pastOrdersFlow.value = emptyList()
+    _ordersAppError.value = null
     _ordersUiState.value = UiState.Empty
+  }
+
+  fun retrySync(context: Context) {
+    val user = try {
+      FirebaseClient.getAuth().currentUser
+    } catch (_: Exception) {
+      null
+    }
+    if (user == null) {
+      _ordersAppError.value = AppError(
+        title = "Sign-In Required",
+        message = "Please sign in to load your orders.",
+        category = com.example.data.firebase.ErrorCategory.AUTHENTICATION,
+        actionLabel = "Try Again",
+        canRetry = false
+      )
+      _ordersUiState.value = UiState.Error(_ordersAppError.value!!.message)
+      return
+    }
+    firestoreListener?.remove()
+    firestoreListener = null
+    startFirestoreSync(
+      context = context.applicationContext,
+      uid = user.uid,
+      asAdmin = AuthRepository.isAuthorizedAdmin(user)
+    )
   }
 
   fun syncFromStorage(context: Context): List<ActiveOrder> {
@@ -221,9 +348,28 @@ object OrderRepository {
     newPaymentStatus: String? = null,
     rejectionReason: String? = null
   ) {
+    repoScope.launch {
+      updateOrderStatusWithResult(
+        context = context,
+        orderNumber = orderNumber,
+        newStatus = newStatus,
+        newPaymentStatus = newPaymentStatus,
+        rejectionReason = rejectionReason
+      )
+    }
+  }
+
+  suspend fun updateOrderStatusWithResult(
+    context: Context,
+    orderNumber: String,
+    newStatus: String,
+    newPaymentStatus: String? = null,
+    rejectionReason: String? = null
+  ): Result<Unit> {
     val current = _activeOrdersFlow.value.toMutableList()
     val index = current.indexOfFirst { it.orderNumber == orderNumber }
     var resolvedReadyTs: Long? = null
+    var matchedOrder: ActiveOrder? = null
 
     if (index >= 0) {
       val existing = current[index]
@@ -235,27 +381,34 @@ object OrderRepository {
         rejectionReason = rejectionReason ?: existing.rejectionReason,
         readyTimestamp = resolvedReadyTs
       )
+      matchedOrder = updated
       if (newStatus == "COMPLETED") {
         completeOrder(context, updated)
-        return
+        return Result.success(Unit)
       } else {
         current[index] = updated
         _activeOrdersFlow.value = current
       }
     }
 
-    repoScope.launch {
-      try {
-        FirestoreOrderRepository(context).updateOrderStatus(
-          orderNumber = orderNumber,
-          newStatus = newStatus,
-          newPaymentStatus = newPaymentStatus,
-          rejectionReason = rejectionReason,
-          readyTimestamp = resolvedReadyTs
-        )
-      } catch (e: Exception) {
-        Log.e(TAG, "Firestore status update failed: ${e.message}", e)
+    return try {
+      val result = FirestoreOrderRepository(context).updateOrderStatus(
+        orderNumber = orderNumber,
+        newStatus = newStatus,
+        newPaymentStatus = newPaymentStatus,
+        rejectionReason = rejectionReason,
+        readyTimestamp = resolvedReadyTs
+      )
+      if (result.isSuccess && newStatus == "PREPARING" && matchedOrder != null) {
+        val tokenResult = QrVerificationRepository(context).ensureOrderQrTokenAsAdmin(matchedOrder)
+        if (tokenResult.isFailure) {
+          Log.w(TAG, "QR token preparation warning: ${tokenResult.exceptionOrNull()?.javaClass?.simpleName}")
+        }
       }
+      result
+    } catch (e: Exception) {
+      Log.e(TAG, "Order status update failed: ${e.javaClass.simpleName}", e)
+      Result.failure(e)
     }
   }
 
@@ -372,8 +525,19 @@ object OrderRepository {
   }
 
   fun clearInMemoryOrdersForTest() {
-    _activeOrdersFlow.value = emptyList()
-    _pastOrdersFlow.value = emptyList()
-    _ordersUiState.value = UiState.Empty
+    authListener?.let { listener ->
+      try {
+        FirebaseClient.getAuth().removeAuthStateListener(listener)
+      } catch (_: Exception) { }
+    }
+    authListener = null
+    isInitialized = false
+    stopFirestoreSync()
+  }
+
+  fun setInMemoryOrdersForTest(orders: List<ActiveOrder>) {
+    _ordersAppError.value = null
+    _activeOrdersFlow.value = orders
+    _ordersUiState.value = if (orders.isEmpty()) UiState.Empty else UiState.Success(orders)
   }
 }

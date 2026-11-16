@@ -1,33 +1,51 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.example.data.AuthRepository
+import com.example.data.firebase.FirebaseClient
 import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
-
-import com.example.ui.theme.BackgroundCream
+import com.google.firebase.auth.FirebaseAuth
 
 /**
- * Dedicated ADMIN Activity for PETER CHAPATI staff, kitchen, and managers.
- * Launched directly via the "ADMIN" launcher icon or switched from within the customer app.
+ * Dedicated ADMIN Activity for PETER CHAPATI.
+ * Not exported and strictly guarded by verified Firebase administrator authorization.
  */
 class AdminActivity : ComponentActivity() {
+  private fun redirectToMain(signOutRequested: Boolean = false) {
+    val intent = Intent(this, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+      if (signOutRequested) {
+        putExtra("action_sign_out", true)
+      }
+    }
+    startActivity(intent)
+    finish()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (!AuthRepository.isAuthorizedAdminSignedIn()) {
+      redirectToMain(signOutRequested = false)
+      return
+    }
+
     enableEdgeToEdge()
 
     setContent {
@@ -36,6 +54,23 @@ class AdminActivity : ComponentActivity() {
         val notifPermissionLauncher = rememberLauncherForActivityResult(
           contract = ActivityResultContracts.RequestPermission()
         ) { /* permission result handled */ }
+
+        DisposableEffect(Unit) {
+          val auth = try {
+            FirebaseClient.getAuth()
+          } catch (_: Exception) {
+            null
+          }
+          val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            if (!AuthRepository.isAuthorizedAdmin(firebaseAuth.currentUser)) {
+              redirectToMain(signOutRequested = false)
+            }
+          }
+          auth?.addAuthStateListener(listener)
+          onDispose {
+            auth?.removeAuthStateListener(listener)
+          }
+        }
 
         LaunchedEffect(Unit) {
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -50,21 +85,9 @@ class AdminActivity : ComponentActivity() {
           color = BackgroundCream
         ) {
           AdminDashboardScreen(
-            onSwitchToCustomerApp = {
-              val intent = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra("selected_role", "CUSTOMER")
-              }
-              startActivity(intent)
-              finish()
-            },
             onSignOut = {
-              val intent = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra("action_sign_out", true)
-              }
-              startActivity(intent)
-              finish()
+              AuthRepository.signOut(context)
+              redirectToMain(signOutRequested = true)
             }
           )
         }

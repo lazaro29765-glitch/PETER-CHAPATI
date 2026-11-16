@@ -33,7 +33,8 @@ sealed class FirebaseAuthResult {
     val fullName: String?,
     val phone: String?,
     val role: String = "CUSTOMER",
-    val profileSynced: Boolean = true
+    val profileSynced: Boolean = true,
+    val isAuthorizedAdmin: Boolean = false
   ) : FirebaseAuthResult()
 
   data class Error(val message: String) : FirebaseAuthResult()
@@ -45,12 +46,19 @@ sealed class SessionRestoreResult {
     val email: String,
     val fullName: String,
     val phone: String,
-    val role: String
+    val role: String,
+    val isAuthorizedAdmin: Boolean = false
   ) : SessionRestoreResult()
 
   data object Unauthenticated : SessionRestoreResult()
 
   data class SessionExpired(val message: String) : SessionRestoreResult()
+}
+
+enum class AppPortal {
+  AUTH,
+  CUSTOMER,
+  ADMIN
 }
 
 /**
@@ -91,6 +99,30 @@ object AuthRepository {
   }
 
   fun isFirebaseSignedIn(): Boolean = getCurrentUser() != null
+
+  /**
+   * Mirrors backend firestore.rules isAdmin() requirement:
+   * User must be signed into Firebase Auth, have a verified email, and match the admin email allowlist.
+   */
+  fun isAuthorizedAdmin(user: FirebaseUser?): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      UserSessionManager.isWhitelistedAdminEmail(user.email)
+  }
+
+  fun isAuthorizedAdminSignedIn(): Boolean = isAuthorizedAdmin(getCurrentUser())
+
+  fun resolvePortal(isSignedIn: Boolean, isAuthorizedAdmin: Boolean): AppPortal {
+    return when {
+      !isSignedIn -> AppPortal.AUTH
+      isAuthorizedAdmin -> AppPortal.ADMIN
+      else -> AppPortal.CUSTOMER
+    }
+  }
+
+  fun resolvePortal(user: FirebaseUser?): AppPortal {
+    return resolvePortal(isSignedIn = user != null, isAuthorizedAdmin = isAuthorizedAdmin(user))
+  }
 
   suspend fun registerWithEmailAndPassword(
     context: Context,
@@ -173,7 +205,8 @@ object AuthRepository {
         fullName = resolvedName,
         phone = resolvedPhone,
         role = resolvedRole,
-        profileSynced = profileResult.isSuccess
+        profileSynced = profileResult.isSuccess,
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
       )
     } catch (e: CancellationException) {
       throw e
@@ -244,7 +277,8 @@ object AuthRepository {
         fullName = resolvedName,
         phone = resolvedPhone,
         role = resolvedRole,
-        profileSynced = profileResult.isSuccess
+        profileSynced = profileResult.isSuccess,
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
       )
     } catch (e: CancellationException) {
       throw e
@@ -321,7 +355,8 @@ object AuthRepository {
         fullName = finalName,
         phone = finalPhone,
         role = finalRole,
-        profileSynced = profileResult.isSuccess
+        profileSynced = profileResult.isSuccess,
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
       )
     } catch (e: CancellationException) {
       throw e
@@ -412,7 +447,7 @@ object AuthRepository {
       ?: refreshedUser.phoneNumber
       ?: UserSessionManager.getCustomerPhone(context, "")
     val role = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" }
-      ?: if (UserSessionManager.isWhitelistedAdminEmail(email)) "ADMIN" else "CUSTOMER"
+      ?: if (isAuthorizedAdmin(refreshedUser)) "ADMIN" else "CUSTOMER"
 
     UserSessionManager.saveSession(
       context = context,
@@ -428,7 +463,8 @@ object AuthRepository {
       email = email,
       fullName = fullName,
       phone = phone,
-      role = role
+      role = role,
+      isAuthorizedAdmin = isAuthorizedAdmin(refreshedUser)
     )
   }
 
@@ -446,6 +482,7 @@ object AuthRepository {
       } catch (_: Exception) {
       }
       UserSessionManager.clearSession(context)
+      com.example.util.NotificationHelper.cancelAllNotifications(context)
       try {
         kotlinx.coroutines.withTimeoutOrNull(1500L) {
           CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
@@ -467,6 +504,7 @@ object AuthRepository {
     } catch (_: Exception) {
     }
     UserSessionManager.clearSession(appContext)
+    com.example.util.NotificationHelper.cancelAllNotifications(appContext)
     signOutScope.launch {
       try {
         kotlinx.coroutines.withTimeoutOrNull(1500L) {
@@ -499,7 +537,7 @@ object AuthRepository {
         "Too many authentication attempts. Please wait a moment and try again."
       is FirebaseAuthException -> when (error.errorCode) {
         "ERROR_OPERATION_NOT_ALLOWED", "OPERATION_NOT_ALLOWED" ->
-          "Email/Password authentication is not yet enabled in Firebase Console for this project."
+          "Email and password sign-in is temporarily unavailable. Please try another sign-in option."
         "ERROR_USER_DISABLED" ->
           "This account has been disabled. Please contact support."
         "ERROR_EMAIL_ALREADY_IN_USE" ->
@@ -510,9 +548,15 @@ object AuthRepository {
           "Incorrect email or password. Please try again."
         "ERROR_TOO_MANY_REQUESTS" ->
           "Too many authentication attempts. Please wait a moment and try again."
-        else -> error.localizedMessage ?: "Authentication failed (${error.errorCode})."
+        else -> {
+          Log.w(TAG, "Auth error code: ${error.errorCode}")
+          "We couldn't verify your sign-in details. Please try again."
+        }
       }
-      else -> error.localizedMessage ?: "Authentication failed. Please try again."
+      else -> {
+        Log.w(TAG, "Unexpected auth failure: ${error.javaClass.simpleName}")
+        "We couldn't complete sign-in right now. Please try again."
+      }
     }
   }
 }

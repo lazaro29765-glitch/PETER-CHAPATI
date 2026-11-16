@@ -1,0 +1,149 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Renders a menu or cart product image from:
+ * 1) Inline compressed data URI (`data:image/jpeg;base64,...`)
+ * 2) Remote HTTPS / local content URI via Coil AsyncImage (with drawable fallback)
+ * 3) Built-in drawable resource ID
+ */
+@Composable
+fun MenuFoodImage(
+  @DrawableRes imageRes: Int,
+  imageUrl: String?,
+  contentDescription: String,
+  modifier: Modifier = Modifier,
+  contentScale: ContentScale = ContentScale.Crop
+) {
+  val trimmedUrl = imageUrl?.trim().orEmpty()
+  if (trimmedUrl.isBlank()) {
+    Image(
+      painter = painterResource(id = imageRes),
+      contentDescription = contentDescription,
+      contentScale = contentScale,
+      modifier = modifier
+    )
+    return
+  }
+
+  if (trimmedUrl.startsWith("data:image/", ignoreCase = true)) {
+    val decodedBitmap: ImageBitmap? = remember(trimmedUrl) {
+      decodeDataUriToBitmap(trimmedUrl)
+    }
+    if (decodedBitmap != null) {
+      Image(
+        bitmap = decodedBitmap,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier
+      )
+    } else {
+      Image(
+        painter = painterResource(id = imageRes),
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier
+      )
+    }
+    return
+  }
+
+  AsyncImage(
+    model = trimmedUrl,
+    contentDescription = contentDescription,
+    contentScale = contentScale,
+    placeholder = painterResource(id = imageRes),
+    error = painterResource(id = imageRes),
+    modifier = modifier
+  )
+}
+
+private fun decodeDataUriToBitmap(dataUri: String): ImageBitmap? {
+  return try {
+    val commaIndex = dataUri.indexOf(',')
+    if (commaIndex <= 0 || commaIndex >= dataUri.length - 1) return null
+    val base64Part = dataUri.substring(commaIndex + 1)
+    val bytes = Base64.decode(base64Part, Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+  } catch (_: Throwable) {
+    null
+  }
+}
+
+object MenuImageProcessor {
+  private const val MAX_DIMENSION_PX = 420
+  private const val MAX_BYTES = 120_000
+
+  suspend fun compressUriToJpegBytes(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    try {
+      val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, boundsOptions)
+      }
+
+      val srcWidth = boundsOptions.outWidth
+      val srcHeight = boundsOptions.outHeight
+      if (srcWidth <= 0 || srcHeight <= 0) return@withContext null
+
+      var sampleSize = 1
+      val largest = max(srcWidth, srcHeight)
+      while (largest / sampleSize > MAX_DIMENSION_PX * 2) {
+        sampleSize *= 2
+      }
+
+      val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+      val sampled = context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, decodeOptions)
+      } ?: return@withContext null
+
+      val maxSide = max(sampled.width, sampled.height)
+      val scaled = if (maxSide > MAX_DIMENSION_PX) {
+        val ratio = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
+        val targetW = (sampled.width * ratio).roundToInt().coerceAtLeast(1)
+        val targetH = (sampled.height * ratio).roundToInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(sampled, targetW, targetH, true).also {
+          if (it !== sampled) sampled.recycle()
+        }
+      } else {
+        sampled
+      }
+
+      val baos = ByteArrayOutputStream()
+      var quality = 78
+      scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+      while (baos.size() > MAX_BYTES && quality > 45) {
+        baos.reset()
+        quality -= 12
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+      }
+      scaled.recycle()
+      baos.toByteArray()
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  fun toDataUri(bytes: ByteArray): String {
+    return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+  }
+}

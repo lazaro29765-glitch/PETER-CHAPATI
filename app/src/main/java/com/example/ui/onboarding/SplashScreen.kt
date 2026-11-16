@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import kotlinx.coroutines.delay
 
-const val MONARCH_LOGO_URL = "https://lh3.googleusercontent.com/aida-public/AB6AXuA98fCXD-6OYW2sebbQu3wirkTuGMQYtNg0GZ64cwi0ZoBXlWvV7EWsdTfDbd1WN3xjYvDMgYpuoATtElu2RveuWZyZ7QfK60kbZLJD1RLXle1-EwmdBS9GkRhXN2D9O3eXTtw3XmPH0C34GGKykiM8YnJM2ooYz-mTgQ_oDyEqrmgBrkrEDAK4oG-UhSL5fQkjUrb_H_x899RTjEjRptXBoQGsddfGhB0TLgdc6JfhJbCNNVyNcr8Y"
-
 @Composable
 fun SplashScreen(
   onSplashFinished: () -> Unit,

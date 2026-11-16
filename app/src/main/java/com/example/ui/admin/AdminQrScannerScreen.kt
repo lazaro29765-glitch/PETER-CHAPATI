@@ -1,0 +1,835 @@
+package com.example.ui.admin
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
+import com.example.data.firebase.AppError
+import com.example.data.firebase.ErrorCategory
+import com.example.data.firebase.OrderPaymentDisplayStatus
+import com.example.data.firebase.QrVerificationOutcome
+import com.example.data.firebase.QrVerificationRepository
+import com.example.data.firebase.VerifiedOrderResult
+import com.example.ui.components.AppErrorCard
+import com.example.ui.theme.BackgroundCream
+import com.example.ui.theme.BorderMuted
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.SurfacePure
+import com.example.ui.theme.TextOnSurface
+import com.example.ui.theme.TextSubdued
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+sealed interface AdminScannerUiState {
+  data object CheckingPermission : AdminScannerUiState
+  data object PermissionDenied : AdminScannerUiState
+  data object Scanning : AdminScannerUiState
+  data object Verifying : AdminScannerUiState
+  data class Verified(val result: VerifiedOrderResult) : AdminScannerUiState
+  data class VerificationError(val error: AppError) : AdminScannerUiState
+}
+
+@Composable
+fun AdminQrScannerScreen(
+  onBack: () -> Unit,
+  initialUiState: AdminScannerUiState? = null,
+  verifyTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
+  skipCameraPreviewForTest: Boolean = false,
+  onPlayVerifiedSound: (() -> Unit)? = null,
+  modifier: Modifier = Modifier
+) {
+  BackHandler(onBack = onBack)
+
+  val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
+
+  var uiState by remember {
+    mutableStateOf(
+      initialUiState ?: if (
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+      ) {
+        AdminScannerUiState.Scanning
+      } else {
+        AdminScannerUiState.CheckingPermission
+      }
+    )
+  }
+
+  val cameraPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { granted ->
+    uiState = if (granted) {
+      AdminScannerUiState.Scanning
+    } else {
+      AdminScannerUiState.PermissionDenied
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    if (uiState is AdminScannerUiState.CheckingPermission) {
+      cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+  }
+
+  fun handleScannedRawToken(rawToken: String) {
+    if (uiState !is AdminScannerUiState.Scanning) return
+    uiState = AdminScannerUiState.Verifying
+    coroutineScope.launch {
+      val outcome = try {
+        verifyTokenAction?.invoke(rawToken)
+          ?: QrVerificationRepository(context).verifyOrderQrTokenAsAdmin(rawToken)
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        QrVerificationOutcome.Failed(
+          com.example.data.firebase.AppErrorMapper.fromThrowable(
+            e,
+            com.example.data.firebase.ErrorContext.QR_SCANNER
+          )
+        )
+      }
+      uiState = when (outcome) {
+        is QrVerificationOutcome.Verified -> AdminScannerUiState.Verified(outcome.result)
+        is QrVerificationOutcome.Failed -> AdminScannerUiState.VerificationError(outcome.error)
+      }
+    }
+  }
+
+  Column(
+    modifier = modifier
+      .fillMaxSize()
+      .background(BackgroundCream)
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .testTag("admin_qr_scanner_screen_root")
+  ) {
+    // Top Branded Bar
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Surface(
+          shape = CircleShape,
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+          modifier = Modifier.size(48.dp)
+        ) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier
+              .fillMaxSize()
+              .testTag("admin_qr_scanner_back_button")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = "Back",
+              tint = TextOnSurface,
+              modifier = Modifier.size(20.dp)
+            )
+          }
+        }
+
+        Column {
+          Text(
+            text = when (uiState) {
+              is AdminScannerUiState.Verified -> "Order Verification"
+              else -> "Scan Order QR"
+            },
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextOnSurface
+          )
+          Text(
+            text = "PETER CHAPATI ADMIN",
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = BrandBlue,
+            letterSpacing = 0.8.sp
+          )
+        }
+      }
+
+      Surface(
+        shape = CircleShape,
+        color = SurfacePure,
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+        modifier = Modifier.size(42.dp)
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier.padding(5.dp)
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
+            contentDescription = "Peter Chapati Logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+          )
+        }
+      }
+    }
+
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .weight(1f)
+        .padding(horizontal = 20.dp, vertical = 8.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      when (val state = uiState) {
+        AdminScannerUiState.CheckingPermission -> {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            CircularProgressIndicator(color = BrandBlue)
+            Text(
+              text = "Checking camera access...",
+              fontSize = 14.sp,
+              color = TextSubdued
+            )
+          }
+        }
+
+        AdminScannerUiState.PermissionDenied -> {
+          AppErrorCard(
+            error = AppError(
+              title = "Camera Permission Required",
+              message = "Please allow camera access to scan customer order QR codes.",
+              category = ErrorCategory.CAMERA,
+              actionLabel = "Allow Camera",
+              canRetry = true
+            ),
+            onPrimaryAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+            secondaryActionLabel = "Go Back",
+            onSecondaryAction = onBack,
+            cardTestTag = "scanner_permission_error_card",
+            primaryActionTestTag = "scanner_grant_camera_button",
+            modifier = Modifier.widthIn(max = 520.dp)
+          )
+        }
+
+        AdminScannerUiState.Scanning -> {
+          Column(
+            modifier = Modifier
+              .widthIn(max = 540.dp)
+              .fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+          ) {
+            Surface(
+              shape = RoundedCornerShape(24.dp),
+              color = Color.Black,
+              border = BorderStroke(2.dp, BrandBlue),
+              modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .testTag("camera_qr_preview_container")
+            ) {
+              Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+              ) {
+                if (!skipCameraPreviewForTest) {
+                  CameraQrAnalyzerPreview(
+                    onQrDetected = { raw -> handleScannedRawToken(raw) },
+                    onCameraFailure = { err ->
+                      uiState = AdminScannerUiState.VerificationError(err)
+                    }
+                  )
+                }
+
+                // Clean scanner target frame
+                Box(
+                  modifier = Modifier
+                    .size(220.dp)
+                    .border(
+                      width = 2.5.dp,
+                      color = Color.White.copy(alpha = 0.9f),
+                      shape = RoundedCornerShape(20.dp)
+                    )
+                )
+              }
+            }
+
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = SurfacePure,
+              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.QrCodeScanner,
+                  contentDescription = null,
+                  tint = BrandBlue,
+                  modifier = Modifier.size(24.dp)
+                )
+                Text(
+                  text = "Center the customer's Order QR code inside the frame to verify.",
+                  fontSize = 13.sp,
+                  color = TextOnSurface,
+                  lineHeight = 18.sp
+                )
+              }
+            }
+          }
+        }
+
+        AdminScannerUiState.Verifying -> {
+          Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = SurfacePure,
+            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            modifier = Modifier
+              .widthIn(max = 520.dp)
+              .fillMaxWidth()
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 48.dp, horizontal = 24.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+              CircularProgressIndicator(color = BrandBlue)
+              Text(
+                text = "Verifying customer order...",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextOnSurface
+              )
+            }
+          }
+        }
+
+        is AdminScannerUiState.Verified -> {
+          AdminQrVerifiedView(
+            result = state.result,
+            onVerifiedSound = {
+              if (onPlayVerifiedSound != null) {
+                onPlayVerifiedSound()
+              } else {
+                com.example.util.SoundFeedbackHelper.playVerifiedBell(context)
+              }
+            },
+            onScanAnother = {
+              uiState = if (
+                skipCameraPreviewForTest ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+              ) {
+                AdminScannerUiState.Scanning
+              } else {
+                AdminScannerUiState.CheckingPermission
+              }
+            },
+            onBackToOrders = onBack,
+            modifier = Modifier.widthIn(max = 520.dp)
+          )
+        }
+
+        is AdminScannerUiState.VerificationError -> {
+          AppErrorCard(
+            error = state.error,
+            onPrimaryAction = if (state.error.canRetry) {
+              {
+                uiState = if (
+                  skipCameraPreviewForTest ||
+                  ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                ) {
+                  AdminScannerUiState.Scanning
+                } else {
+                  AdminScannerUiState.CheckingPermission
+                }
+              }
+            } else {
+              onBack
+            },
+            secondaryActionLabel = if (state.error.canRetry) "Go Back" else null,
+            onSecondaryAction = if (state.error.canRetry) onBack else null,
+            showSupportOption = true,
+            cardTestTag = "scanner_verification_error_card",
+            primaryActionTestTag = "scanner_error_retry_button",
+            modifier = Modifier.widthIn(max = 520.dp)
+          )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalGetImage::class)
+@Composable
+private fun CameraQrAnalyzerPreview(
+  onQrDetected: (String) -> Unit,
+  onCameraFailure: (AppError) -> Unit
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val hasTriggeredScan = remember { AtomicBoolean(false) }
+
+  val previewView = remember(context) {
+    PreviewView(context).apply {
+      implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+    }
+  }
+  val scanner = remember {
+    BarcodeScanning.getClient(
+      BarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .build()
+    )
+  }
+  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+  var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
+  DisposableEffect(lifecycleOwner) {
+    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+    val mainExecutor = ContextCompat.getMainExecutor(context)
+
+    cameraProviderFuture.addListener(
+      {
+        try {
+          val cameraProvider = cameraProviderFuture.get()
+          boundProvider = cameraProvider
+
+          val preview = Preview.Builder().build().apply {
+            surfaceProvider = previewView.surfaceProvider
+          }
+
+          val imageAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+
+          imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
+            val mediaImage = imageProxy.image
+            if (mediaImage == null || hasTriggeredScan.get()) {
+              imageProxy.close()
+              return@setAnalyzer
+            }
+
+            val inputImage = InputImage.fromMediaImage(
+              mediaImage,
+              imageProxy.imageInfo.rotationDegrees
+            )
+
+            scanner.process(inputImage)
+              .addOnSuccessListener { barcodes ->
+                val rawValue = barcodes.firstNotNullOfOrNull { it.rawValue?.trim() }
+                  ?.takeIf { it.isNotBlank() }
+                if (rawValue != null && hasTriggeredScan.compareAndSet(false, true)) {
+                  onQrDetected(rawValue)
+                }
+              }
+              .addOnCompleteListener {
+                imageProxy.close()
+              }
+          }
+
+          cameraProvider.unbindAll()
+          cameraProvider.bindToLifecycle(
+            lifecycleOwner,
+            CameraSelector.DEFAULT_BACK_CAMERA,
+            preview,
+            imageAnalysis
+          )
+        } catch (_: Exception) {
+          onCameraFailure(
+            AppError(
+              title = "Camera Unavailable",
+              message = "We couldn't start the camera right now. Please check camera access and try again.",
+              category = ErrorCategory.CAMERA,
+              actionLabel = "Try Again",
+              canRetry = true
+            )
+          )
+        }
+      },
+      mainExecutor
+    )
+
+    onDispose {
+      try {
+        boundProvider?.unbindAll()
+      } catch (_: Exception) {
+      }
+      scanner.close()
+      analysisExecutor.shutdown()
+    }
+  }
+
+  AndroidView(
+    factory = { previewView },
+    modifier = Modifier.fillMaxSize()
+  )
+}
+
+@Composable
+fun AdminQrVerifiedView(
+  result: VerifiedOrderResult,
+  onScanAnother: () -> Unit,
+  onBackToOrders: () -> Unit,
+  onVerifiedSound: () -> Unit = {},
+  modifier: Modifier = Modifier
+) {
+  val checkProgress = remember { Animatable(0f) }
+  val badgeScale = remember { Animatable(0.75f) }
+
+  LaunchedEffect(result.orderId) {
+    onVerifiedSound()
+  }
+
+  LaunchedEffect(result.orderId) {
+    badgeScale.animateTo(
+      targetValue = 1f,
+      animationSpec = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium
+      )
+    )
+  }
+
+  LaunchedEffect(result.orderId) {
+    checkProgress.animateTo(
+      targetValue = 1f,
+      animationSpec = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+      )
+    )
+  }
+
+  val paymentColors = remember(result.paymentStatus) {
+    when (result.paymentStatus) {
+      OrderPaymentDisplayStatus.PAID_VERIFIED ->
+        Triple(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF047857))
+      OrderPaymentDisplayStatus.PENDING_VERIFICATION ->
+        Triple(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFF92400E))
+      OrderPaymentDisplayStatus.REJECTED ->
+        Triple(Color(0xFFFEF2F2), Color(0xFFFECACA), ErrorRed)
+      OrderPaymentDisplayStatus.REFUNDED ->
+        Triple(Color(0xFFEFF6FF), Color(0xFFBFDBFE), BrandBlue)
+    }
+  }
+
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .verticalScroll(rememberScrollState())
+      .testTag("admin_qr_verified_screen"),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(18.dp)
+  ) {
+    Spacer(modifier = Modifier.height(6.dp))
+
+    // Prominent Animated Green Verification Checkmark
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size((104f * badgeScale.value).dp)
+        .clip(CircleShape)
+        .background(Color(0xFF10B981).copy(alpha = 0.14f))
+    ) {
+      Canvas(modifier = Modifier.size(72.dp)) {
+        val radius = size.minDimension / 2f
+        drawCircle(
+          color = Color(0xFF10B981),
+          radius = radius
+        )
+
+        val fullCheckPath = Path().apply {
+          moveTo(size.width * 0.28f, size.height * 0.52f)
+          lineTo(size.width * 0.44f, size.height * 0.67f)
+          lineTo(size.width * 0.74f, size.height * 0.35f)
+        }
+        val pathMeasure = PathMeasure().apply { setPath(fullCheckPath, false) }
+        val animatedPath = Path()
+        pathMeasure.getSegment(
+          startDistance = 0f,
+          stopDistance = pathMeasure.length * checkProgress.value.coerceIn(0.05f, 1f),
+          destination = animatedPath,
+          startWithMoveTo = true
+        )
+        drawPath(
+          path = animatedPath,
+          color = Color.White,
+          style = Stroke(
+            width = 7.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = PathEffect.cornerPathEffect(4.dp.toPx())
+          )
+        )
+      }
+    }
+
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      Text(
+        text = "Verified Customer",
+        fontSize = 24.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = TextOnSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag("verified_customer_heading")
+      )
+      Text(
+        text = "Order successfully verified.",
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        color = Color(0xFF047857),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag("verified_customer_subtitle")
+      )
+    }
+
+    // Authoritative Order Details Card
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = SurfacePure,
+      shadowElevation = 3.dp,
+      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("verified_customer_details_card")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Order Number",
+            fontSize = 13.sp,
+            color = TextSubdued
+          )
+          Text(
+            text = result.orderNumber,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = TextOnSurface,
+            modifier = Modifier.testTag("verified_order_number")
+          )
+        }
+
+        HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Date Ordered",
+            fontSize = 13.sp,
+            color = TextSubdued
+          )
+          Text(
+            text = result.dateOrderedFormatted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextOnSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.testTag("verified_order_date")
+          )
+        }
+
+        HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Payment Status",
+            fontSize = 13.sp,
+            color = TextSubdued
+          )
+          Surface(
+            shape = RoundedCornerShape(9999.dp),
+            color = paymentColors.first,
+            border = BorderStroke(1.dp, paymentColors.second),
+            modifier = Modifier.testTag("verified_payment_status_badge")
+          ) {
+            Text(
+              text = result.paymentStatus.label,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = paymentColors.third,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+          }
+        }
+
+        if (result.isRepeatedScan) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = BackgroundCream,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("verified_repeat_scan_note")
+          ) {
+            Text(
+              text = "Already verified earlier (scan #${result.scanCount}) — order status unchanged.",
+              fontSize = 12.sp,
+              color = TextSubdued,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+          }
+        }
+      }
+    }
+
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      Button(
+        onClick = onScanAnother,
+        shape = RoundedCornerShape(9999.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("scan_another_qr_button")
+      ) {
+        Icon(
+          imageVector = Icons.Default.QrCodeScanner,
+          contentDescription = null,
+          tint = SurfacePure,
+          modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Scan Another Order",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Bold,
+          color = SurfacePure
+        )
+      }
+
+      OutlinedButton(
+        onClick = onBackToOrders,
+        shape = RoundedCornerShape(9999.dp),
+        border = BorderStroke(1.dp, BorderMuted),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("verified_back_to_orders_button")
+      ) {
+        Text(
+          text = "Back to Orders",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = TextOnSurface
+        )
+      }
+    }
+  }
+}

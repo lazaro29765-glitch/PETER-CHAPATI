@@ -4,7 +4,7 @@ import android.content.Context
 import com.example.data.MenuRepository
 import com.example.ui.home.MenuItem
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -18,35 +18,40 @@ class FirestoreMenuRepository(
   constructor(context: Context) : this(FirebaseClient.getFirestore(context))
 
   companion object {
-    private const val COLLECTION_MENU_ITEMS = "menu_items"
+    const val COLLECTION_MENU_ITEMS = "menu_items"
   }
 
+  /**
+   * Observes menu_items in real time without requiring composite Firestore indexes.
+   * Returns all documents sorted by displayOrder so clients can merge or toggle availability.
+   */
   fun observeMenuItems(): Flow<List<MenuItem>> = callbackFlow {
-    val query = db.collection(COLLECTION_MENU_ITEMS)
-      .whereEqualTo("isAvailable", true)
-      .orderBy("displayOrder", Query.Direction.ASCENDING)
+    val registration = db.collection(COLLECTION_MENU_ITEMS)
+      .addSnapshotListener { snapshot, error ->
+        if (error != null) {
+          handleFirestoreError(error, OperationType.LIST, COLLECTION_MENU_ITEMS)
+          close(error)
+          return@addSnapshotListener
+        }
 
-    val registration = query.addSnapshotListener { snapshot, error ->
-      if (error != null) {
-        handleFirestoreError(error, OperationType.LIST, COLLECTION_MENU_ITEMS)
-        close(error)
-        return@addSnapshotListener
+        val items = snapshot?.documents?.mapNotNull { doc ->
+          val item = doc.toObject(FirestoreMenuItem::class.java) ?: return@mapNotNull null
+          val resolvedCode = item.code.ifBlank { doc.id }
+          MenuItem(
+            id = resolvedCode,
+            name = item.title,
+            subtitle = item.subtitle,
+            priceTzs = item.basePrice.toInt(),
+            imageRes = MenuRepository.getImageResForCode(resolvedCode),
+            imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
+            displayOrder = item.displayOrder,
+            isAvailable = item.isAvailable
+          )
+        }.orEmpty()
+          .sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
+
+        trySend(items)
       }
-
-      val items = snapshot?.documents?.mapNotNull { doc ->
-        val item = doc.toObject(FirestoreMenuItem::class.java) ?: return@mapNotNull null
-        val resolvedCode = item.code.ifBlank { doc.id }
-        MenuItem(
-          id = resolvedCode,
-          name = item.title,
-          subtitle = item.subtitle,
-          priceTzs = item.basePrice.toInt(),
-          imageRes = MenuRepository.getImageResForCode(resolvedCode)
-        )
-      }.orEmpty()
-
-      trySend(items)
-    }
 
     awaitClose { registration.remove() }
   }
@@ -54,8 +59,6 @@ class FirestoreMenuRepository(
   suspend fun getMenuItems(): Result<List<MenuItem>> {
     return try {
       val snapshot = db.collection(COLLECTION_MENU_ITEMS)
-        .whereEqualTo("isAvailable", true)
-        .orderBy("displayOrder", Query.Direction.ASCENDING)
         .get()
         .awaitResult()
 
@@ -67,12 +70,51 @@ class FirestoreMenuRepository(
           name = item.title,
           subtitle = item.subtitle,
           priceTzs = item.basePrice.toInt(),
-          imageRes = MenuRepository.getImageResForCode(resolvedCode)
+          imageRes = MenuRepository.getImageResForCode(resolvedCode),
+          imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
+          displayOrder = item.displayOrder,
+          isAvailable = item.isAvailable
         )
-      }
+      }.sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
       Result.success(items)
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.LIST, COLLECTION_MENU_ITEMS)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun upsertMenuItem(item: MenuItem): Result<MenuItem> {
+    return try {
+      val code = item.id.trim()
+      val payload = hashMapOf<String, Any?>(
+        "code" to code,
+        "title" to item.name.trim(),
+        "subtitle" to item.subtitle.trim(),
+        "basePrice" to item.priceTzs.toLong(),
+        "displayOrder" to item.displayOrder,
+        "isAvailable" to item.isAvailable,
+        "imageUrl" to item.imageUrl?.takeIf { it.isNotBlank() }
+      )
+      db.collection(COLLECTION_MENU_ITEMS)
+        .document(code)
+        .set(payload, SetOptions.merge())
+        .awaitResult()
+      Result.success(item)
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_MENU_ITEMS/${item.id}")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteMenuItem(itemCode: String): Result<Unit> {
+    return try {
+      db.collection(COLLECTION_MENU_ITEMS)
+        .document(itemCode.trim())
+        .delete()
+        .awaitResult()
+      Result.success(Unit)
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, "$COLLECTION_MENU_ITEMS/$itemCode")
       Result.failure(e)
     }
   }

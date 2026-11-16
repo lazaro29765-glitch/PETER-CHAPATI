@@ -276,3 +276,153 @@ test("Email spoofing guard: unverified admin email cannot list users, read all o
     );
   }
 });
+
+function validQrTokenData(tokenId, orderId, userId, adminUid) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    token: tokenId,
+    orderId,
+    orderNumber: orderId,
+    userId,
+    status: "ACTIVE",
+    expiresAtMillis: Date.now() + 86400000,
+    createdByAdminUid: adminUid,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function validVerificationData(orderId, tokenId, adminUid, scanCount = 1) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    orderId,
+    orderNumber: orderId,
+    tokenId,
+    verifiedByAdminUid: adminUid,
+    verificationResult: "VERIFIED",
+    paymentStatusAtVerification: "VERIFIED",
+    orderStatusAtVerification: "PREPARING",
+    scanCount,
+    verifiedAt: now,
+    lastVerifiedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; customer read-only on own token", async () => {
+  const tokenId = "aB3dE6gH9jK2mN5pQ8rT1vW4yZ7cF0hJ3kL6nP9sU2xV";
+  const adminUid = "admin_uid_1";
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Customer cannot forge or write tokens
+  await assertFails(
+    aliceDb.collection("order_qr_tokens").doc(tokenId).set(
+      validQrTokenData(tokenId, "ORD-QR-1", ALICE_UID, ALICE_UID)
+    )
+  );
+
+  // Admin cannot mint predictable short token (<32 chars)
+  await assertFails(
+    adminDb.collection("order_qr_tokens").doc("ORD-QR-1").set(
+      validQrTokenData("ORD-QR-1", "ORD-QR-1", ALICE_UID, adminUid)
+    )
+  );
+
+  // Verified Admin can mint valid 44-char opaque token
+  await assertSucceeds(
+    adminDb.collection("order_qr_tokens").doc(tokenId).set(
+      validQrTokenData(tokenId, "ORD-QR-1", ALICE_UID, adminUid)
+    )
+  );
+
+  // Owner (Alice) can read her own token, Bob cannot
+  await assertSucceeds(aliceDb.collection("order_qr_tokens").doc(tokenId).get());
+  await assertSucceeds(
+    aliceDb.collection("order_qr_tokens").where("userId", "==", ALICE_UID).where("orderId", "==", "ORD-QR-1").get()
+  );
+  await assertFails(bobDb.collection("order_qr_tokens").doc(tokenId).get());
+  await assertFails(bobDb.collection("order_qr_tokens").get());
+
+  // Customer cannot revoke/update/delete token
+  await assertFails(
+    aliceDb.collection("order_qr_tokens").doc(tokenId).update({
+      status: "REVOKED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(aliceDb.collection("order_qr_tokens").doc(tokenId).delete());
+
+  // Admin can revoke token, cannot delete
+  await assertSucceeds(
+    adminDb.collection("order_qr_tokens").doc(tokenId).update({
+      status: "REVOKED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(adminDb.collection("order_qr_tokens").doc(tokenId).delete());
+});
+
+test("Order verification rules: restricted to verified Admin, idempotent updates allowed, customer & unverified denied", async () => {
+  const tokenId = "zX9cV8bN7mK6jH5gF4dS3aP2oI1uY0tR9eW8qA7sD6fG";
+  const adminUid = "admin_uid_2";
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: "lazarobenitho.dev@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: "lazarobenitho.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Customer & unverified admin cannot create verification records
+  await assertFails(
+    aliceDb.collection("order_verifications").doc("ORD-VER-1").set(
+      validVerificationData("ORD-VER-1", tokenId, ALICE_UID, 1)
+    )
+  );
+  await assertFails(
+    spoofAdminDb.collection("order_verifications").doc("ORD-VER-1").set(
+      validVerificationData("ORD-VER-1", tokenId, "spoof_uid", 1)
+    )
+  );
+
+  // Verified Admin creates initial verification (scanCount = 1)
+  await assertSucceeds(
+    adminDb.collection("order_verifications").doc("ORD-VER-1").set(
+      validVerificationData("ORD-VER-1", tokenId, adminUid, 1)
+    )
+  );
+
+  // Customer cannot read verification records
+  await assertFails(aliceDb.collection("order_verifications").doc("ORD-VER-1").get());
+  await assertFails(aliceDb.collection("order_verifications").get());
+
+  // Verified Admin can idempotently increment scanCount without deleting
+  await assertSucceeds(
+    adminDb.collection("order_verifications").doc("ORD-VER-1").update({
+      scanCount: 2,
+      lastVerifiedAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(adminDb.collection("order_verifications").doc("ORD-VER-1").delete());
+});
+

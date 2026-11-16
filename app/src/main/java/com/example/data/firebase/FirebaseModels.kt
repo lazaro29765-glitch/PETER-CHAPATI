@@ -82,7 +82,8 @@ data class FirestoreOrderItem(
         unitPrice = (map["unitPrice"] as? Number)?.toInt() ?: 0,
         quantity = (map["quantity"] as? Number)?.toInt() ?: 1,
         imageRes = imageResolver(code),
-        selectedOption = (map["selectedOption"] as? String)?.takeIf { it.isNotBlank() }
+        selectedOption = (map["selectedOption"] as? String)?.takeIf { it.isNotBlank() },
+        imageUrl = com.example.data.MenuRepository.getImageUrlForCode(code)
       )
     }
   }

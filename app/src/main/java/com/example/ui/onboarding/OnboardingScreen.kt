@@ -1,369 +1,368 @@
 package com.example.ui.onboarding
 
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import com.example.ui.theme.BackgroundCream
-import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.NeutralDotInactive
-import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.RoyalBlueDark
-import com.example.ui.theme.SurfacePure
-import com.example.ui.theme.TextOnSurface
-import com.example.ui.theme.TextSubdued
-import com.example.ui.theme.WarmBeige
-import kotlinx.coroutines.delay
+import com.example.R
+import com.example.ui.auth.AuthLightBlueTokens
+import com.example.ui.auth.AuthPillCtaButton
+import com.example.ui.auth.AuthTopBackPillButton
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
-/**
- * Onboarding screen data representing Screens 1, 2, and 3
- * as specified in the HTML attachments.
- */
-data class OnboardingStep(
+data class OnboardingPageSpec(
   val stepNumber: Int,
-  val imageUrl: String,
-  val imageAlt: String,
-  val prefixText: String,
-  val highlightedWord: String,
-  val suffixText: String,
-  val subtitle: String,
-  val buttonText: String
+  @param:DrawableRes val imageRes: Int,
+  val imageContentDescription: String,
+  val title: String,
+  val description: String,
+  val ctaText: String
 )
 
-val onboardingSteps = listOf(
-  // Screen 1: Fast delivery, easy tracking
-  OnboardingStep(
+private val onboardingPages = listOf(
+  OnboardingPageSpec(
     stepNumber = 1,
-    imageUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuDyyQWD9I98SiQoAPCtAU8tAF8HWAiViB8J_WSswrTR0ABnaFqHmTdKAlulV3mhJLlq57bXGhi7OTZ7rjozneay1RwVi-WdjJZH6z8wQLH3Q4agaEYGLWUnYLK80nvHQkPVx2GmNu9JPCn4xkAG1IBBsbxkJF260FMuC-ei9mb19i9-RIa75NsgYu6FOaraFmqSfUsnRM5-P2G-Y5QLdEW6XpFLVOkglp5voehvGkI",
-    imageAlt = "High quality food delivery scooter bike",
-    prefixText = "Fast delivery, ",
-    highlightedWord = "easy",
-    suffixText = " tracking",
-    subtitle = "Track every step of your meal's journey, from the kitchen to your door.",
-    buttonText = "Get started"
+    imageRes = R.drawable.onboarding_delicious_meals,
+    imageContentDescription = "Stack of freshly cooked golden chapatis on a terracotta plate",
+    title = "Delicious meals",
+    description = "Eat today live another memorable day with wholesome and nutrient-rich dishes.",
+    ctaText = "Next"
   ),
-  // Screen 2: Order in seconds, delight
-  OnboardingStep(
+  OnboardingPageSpec(
     stepNumber = 2,
-    imageUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAaROHb2meoEWkR3_yZVKxjam0nk-xehpH3WhfoDbhnxXj-4aASe62Ht5Wv2cXrKZdMsYFFptsaV_5PLpcneg8gtXZclQ9cn8Yf_AZKyx-hENvsiujBlwN2CkInjw-REkiQnqkXB1qj1EU40P1pffEwoU9vABdsDG6g8vD2KFYdWCytIgr8AhrAPvdEtCJsTc3e9CZ-sdNPuD6mxGwvcRmaBjsoUHzSWtd98S424B0",
-    imageAlt = "Cold fresh smoothie juice in a clear glass",
-    prefixText = "Order in seconds, ",
-    highlightedWord = "delight",
-    suffixText = "",
-    subtitle = "Track every step of your meal's journey, from the kitchen to your door.",
-    buttonText = "Continue" // User requirement: "alsoin sceen 2 and 3 ensure the buttons are blue"
+    imageRes = R.drawable.onboarding_healthy_refreshing,
+    imageContentDescription = "Refreshing glass of orange juice with splash and fresh fruits",
+    title = "Healthy & Refreshing",
+    description = "Have a mind relaxing drinks from juices to smoothies and many more",
+    ctaText = "Next"
   ),
-  // Screen 3: Craving in just a few taps.
-  OnboardingStep(
+  OnboardingPageSpec(
     stepNumber = 3,
-    imageUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuDSCdTdVwb2LwKOhvvrRxfEXv0jocUHq8cd1xgLaB2u3NpUK27w3a0N4-X1Ab6nAQVKZPNz6G_U-Wb1wSWgFtkIfUPhv2HCOdN6d3J46RZM66iKwY2aYc9NUxTlihyH_vn2GcD_rGkHdvLhqzUXmVwM1OcCPQO577SCoNdP5ANSgLfDP44cQ9uXloxC6aDjhAJdN8KMU4xGLuwCkbSGCRXjLG6WCPpOIUgdx3VbZr8",
-    imageAlt = "Roasted vegetable medley skillet",
-    prefixText = "",
-    highlightedWord = "Craving",
-    suffixText = " in just a few taps.",
-    subtitle = "Track every step of your meal's journey, from the kitchen to your door.",
-    buttonText = "Create account" // User requirement: "screen 3 the sign up. alsoin sceen 2 and 3 ensure the buttons are blue"
+    imageRes = R.drawable.onboarding_nutritious_yummy,
+    imageContentDescription = "Nutritious braised meat dish garnished with fresh herbs",
+    title = "Nutritious & Yummy",
+    description = "Eat today live another memorable day with wholesome and nutrient-rich dishes.",
+    ctaText = "Get Started"
   )
 )
 
-/**
- * Onboarding screen composable displaying Screen 1, Screen 2, Screen 3
- * in strict accordance with the HTML mockups.
- */
 @Composable
 fun OnboardingScreen(
   onFinishOnboardingToSignUp: () -> Unit,
-  onSkipToHome: () -> Unit,
+  onSkipToSignUp: () -> Unit = onFinishOnboardingToSignUp,
+  initialPage: Int = 0,
   modifier: Modifier = Modifier
 ) {
-  var currentStepIndex by remember { mutableIntStateOf(0) }
-  val currentStep = onboardingSteps[currentStepIndex]
+  val safeInitialPage = initialPage.coerceIn(0, onboardingPages.lastIndex)
+  val pagerState = rememberPagerState(
+    initialPage = safeInitialPage,
+    pageCount = { onboardingPages.size }
+  )
+  val coroutineScope = rememberCoroutineScope()
+
+  BackHandler(enabled = pagerState.currentPage > 0) {
+    coroutineScope.launch {
+      pagerState.animateScrollToPage(pagerState.currentPage - 1)
+    }
+  }
+
+  val infiniteTransition = rememberInfiniteTransition(label = "plate_glow_pulse")
+  val glowScale by infiniteTransition.animateFloat(
+    initialValue = 0.96f,
+    targetValue = 1.07f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "glow_scale"
+  )
 
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(Color.White)
+      .background(brush = AuthLightBlueTokens.SkyGradient)
       .testTag("onboarding_screen_root")
   ) {
-    AnimatedContent(
-      targetState = currentStep,
-      transitionSpec = {
-        fadeIn(animationSpec = tween(280)) togetherWith fadeOut(animationSpec = tween(280))
-      },
-      label = "onboarding_step_transition"
-    ) { step ->
+    BoxWithConstraints(
+      contentAlignment = Alignment.TopCenter,
+      modifier = Modifier
+        .fillMaxSize()
+        .statusBarsPadding()
+        .navigationBarsPadding()
+    ) {
+      val maxHeroSize = (maxHeight * 0.42f).coerceIn(210.dp, 310.dp)
+
       Column(
-        modifier = Modifier.fillMaxSize()
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+          .fillMaxSize()
+          .widthIn(max = 540.dp)
       ) {
-        // Top Hero Image Area (52% height with soft gradient fade to white)
-        Box(
+        // Top Bar: Back button (steps 2 & 3) and Skip button
+        Row(
           modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.52f)
-            .background(Color.Black)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          AsyncImage(
-            model = step.imageUrl,
-            contentDescription = step.imageAlt,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-          )
+          if (pagerState.currentPage > 0) {
+            AuthTopBackPillButton(
+              onClick = {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                }
+              },
+              testTag = "onboarding_back_button"
+            )
+          } else {
+            Spacer(modifier = Modifier.height(48.dp))
+          }
 
-          // Soft gradient overlays blending smoothly to white
           Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .clip(CircleShape)
+              .clickable(onClick = onSkipToSignUp)
+              .padding(horizontal = 16.dp, vertical = 10.dp)
+              .testTag("onboarding_skip_button")
+          ) {
+            Text(
+              text = "Skip",
+              fontFamily = AuthLightBlueTokens.FontFamily,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = AuthLightBlueTokens.TopActionNavy
+            )
+          }
+        }
+
+        // Swipeable Pager Content
+        HorizontalPager(
+          state = pagerState,
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+        ) { pageIndex ->
+          val page = onboardingPages[pageIndex]
+          val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).absoluteValue
+          val parallaxScale = (1f - (pageOffset * 0.14f)).coerceIn(0.86f, 1f)
+          val contentAlpha = (1f - (pageOffset * 0.45f)).coerceIn(0.4f, 1f)
+
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
               .fillMaxSize()
-              .background(
-                Brush.verticalGradient(
-                  0f to Color.Black.copy(alpha = 0.35f),
-                  0.35f to Color.Transparent,
-                  0.75f to Color.White.copy(alpha = 0.45f),
-                  1f to Color.White
-                )
-              )
-          )
-
-          // Top Header: Back button (if step > 0) and Skip to Browse button
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .statusBarsPadding()
-              .padding(horizontal = 20.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+              .padding(horizontal = 28.dp)
+              .graphicsLayer { alpha = contentAlpha }
           ) {
-            if (currentStepIndex > 0) {
-              Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.9f),
-                shadowElevation = 2.dp,
-                modifier = Modifier.size(38.dp)
-              ) {
-                IconButton(
-                  onClick = { currentStepIndex-- },
-                  modifier = Modifier.testTag("onboarding_back_button")
-                ) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Previous step",
-                    tint = TextOnSurface,
-                    modifier = Modifier.size(18.dp)
+            // Hero Dish Presentation with ambient radial light glow & soft drop shadow
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+            ) {
+              // Radial ambient white glow behind plate
+              Box(
+                modifier = Modifier
+                  .size(maxHeroSize * 0.96f)
+                  .graphicsLayer {
+                    scaleX = glowScale
+                    scaleY = glowScale
+                  }
+                  .background(
+                    brush = Brush.radialGradient(
+                      colors = listOf(
+                        Color.White.copy(alpha = 0.78f),
+                        Color.White.copy(alpha = 0.30f),
+                        Color.Transparent
+                      )
+                    ),
+                    shape = CircleShape
                   )
-                }
-              }
-            } else {
-              Spacer(modifier = Modifier.size(38.dp))
+              )
+
+              // Soft natural under-plate shadow
+              Box(
+                modifier = Modifier
+                  .padding(top = maxHeroSize * 0.56f)
+                  .width(maxHeroSize * 0.62f)
+                  .height(26.dp)
+                  .background(
+                    brush = Brush.radialGradient(
+                      colors = listOf(
+                        Color(0xFF0C4A6E).copy(alpha = 0.22f),
+                        Color.Transparent
+                      )
+                    ),
+                    shape = CircleShape
+                  )
+              )
+
+              Image(
+                painter = painterResource(id = page.imageRes),
+                contentDescription = page.imageContentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                  .size(maxHeroSize)
+                  .graphicsLayer {
+                    scaleX = parallaxScale
+                    scaleY = parallaxScale
+                  }
+                  .testTag("onboarding_hero_image_${page.stepNumber}")
+              )
             }
 
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = Color.White.copy(alpha = 0.92f),
-              shadowElevation = 1.dp,
-              modifier = Modifier.clickable(onClick = onSkipToHome)
+            // Headline & Subtitle
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp)
             ) {
               Text(
-                text = "Skip",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = RoyalBlue,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                text = page.title,
+                fontFamily = AuthLightBlueTokens.FontFamily,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = AuthLightBlueTokens.TitleSlate,
+                textAlign = TextAlign.Center,
+                letterSpacing = (-0.5).sp,
+                lineHeight = 34.sp
+              )
+              Spacer(modifier = Modifier.height(12.dp))
+              Text(
+                text = page.description,
+                fontFamily = AuthLightBlueTokens.FontFamily,
+                fontSize = 14.5.sp,
+                color = AuthLightBlueTokens.BodySlate,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp,
+                modifier = Modifier.widthIn(max = 280.dp)
               )
             }
           }
         }
 
-        // Bottom Content Area (48% height)
+        // Bottom Controls: Animated Pagination Dots & Pill CTA
         Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier
             .fillMaxWidth()
-            .weight(1f)
-            .background(Color.White)
-            .padding(horizontal = 28.dp, vertical = 12.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 24.dp)
+            .padding(top = 6.dp, bottom = 26.dp)
         ) {
-          // Title with stylized keyword and curved underline
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 8.dp)
-          ) {
-            Row(
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.Bottom,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              if (step.prefixText.isNotEmpty()) {
-                Text(
-                  text = step.prefixText,
-                  fontSize = 26.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = TextOnSurface,
-                  letterSpacing = (-0.5).sp
-                )
-              }
-
-              // Highlighted keyword with curved blue underline
-              Column(
-                horizontalAlignment = Alignment.CenterHorizontally
-              ) {
-                Text(
-                  text = step.highlightedWord,
-                  fontSize = 26.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = RoyalBlue,
-                  letterSpacing = (-0.5).sp
-                )
-                // Curved hand-drawn underline matching SVG
-                Canvas(
-                  modifier = Modifier
-                    .width(if (step.highlightedWord.length <= 4) 48.dp else 68.dp)
-                    .height(6.dp)
-                    .padding(top = 1.dp)
-                ) {
-                  val path = Path().apply {
-                    moveTo(2.dp.toPx(), 4.dp.toPx())
-                    cubicTo(
-                      size.width * 0.25f, 1.dp.toPx(),
-                      size.width * 0.75f, 1.dp.toPx(),
-                      size.width - 2.dp.toPx(), 4.dp.toPx()
-                    )
-                  }
-                  drawPath(
-                    path = path,
-                    color = RoyalBlue,
-                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                  )
-                }
-              }
-
-              if (step.suffixText.isNotEmpty()) {
-                Text(
-                  text = step.suffixText,
-                  fontSize = 26.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = TextOnSurface,
-                  letterSpacing = (-0.5).sp
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Subtitle
-            Text(
-              text = step.subtitle,
-              fontSize = 14.5.sp,
-              color = Color(0xFF6B7280),
-              textAlign = TextAlign.Center,
-              lineHeight = 22.sp,
-              modifier = Modifier.padding(horizontal = 12.dp)
-            )
-          }
-
-          // Bottom Action Section: Pagination Dots & Blue CTA Button
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-              .fillMaxWidth()
-              .navigationBarsPadding()
-              .padding(bottom = 16.dp)
+              .padding(bottom = 24.dp)
+              .testTag("onboarding_pagination_dots")
           ) {
-            // 3-dot pagination indicator
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier
-                .padding(bottom = 26.dp)
-                .testTag("onboarding_pagination_dots")
-            ) {
-              onboardingSteps.forEachIndexed { index, _ ->
-                val isActive = index == currentStepIndex
+            onboardingPages.forEachIndexed { index, _ ->
+              val isSelected = index == pagerState.currentPage
+              val dotWidth by animateDpAsState(
+                targetValue = if (isSelected) 28.dp else 8.dp,
+                animationSpec = tween(durationMillis = 240),
+                label = "dot_width_$index"
+              )
+              val dotColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                  AuthLightBlueTokens.PrimaryBlueDark
+                } else {
+                  AuthLightBlueTokens.DotInactive
+                },
+                animationSpec = tween(durationMillis = 240),
+                label = "dot_color_$index"
+              )
+
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .size(width = if (isSelected) 36.dp else 20.dp, height = 28.dp)
+                  .clip(CircleShape)
+                  .clickable {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage(index)
+                    }
+                  }
+                  .testTag("onboarding_dot_$index")
+              ) {
                 Box(
                   modifier = Modifier
-                    .size(if (isActive) 10.dp else 7.dp)
+                    .width(dotWidth)
+                    .height(8.dp)
                     .clip(CircleShape)
-                    .background(if (isActive) RoyalBlue else NeutralDotInactive)
+                    .background(dotColor)
                 )
               }
             }
-
-            // Primary Action Button (Blue #2563EB for all screens!)
-            Button(
-              onClick = {
-                if (currentStepIndex < onboardingSteps.size - 1) {
-                  currentStepIndex++
-                } else {
-                  // Screen 3 "Create account" leads to Sign Up
-                  onFinishOnboardingToSignUp()
-                }
-              },
-              shape = RoundedCornerShape(16.dp),
-              colors = ButtonDefaults.buttonColors(
-                containerColor = RoyalBlue,
-                contentColor = Color.White
-              ),
-              elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("onboarding_cta_button_${step.stepNumber}")
-            ) {
-              Text(
-                text = step.buttonText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-              )
-            }
           }
+
+          val activePage = onboardingPages[pagerState.currentPage]
+          AuthPillCtaButton(
+            text = activePage.ctaText,
+            onClick = {
+              if (pagerState.currentPage < onboardingPages.lastIndex) {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                }
+              } else {
+                onFinishOnboardingToSignUp()
+              }
+            },
+            showArrow = true,
+            modifier = Modifier.testTag("onboarding_cta_button_${activePage.stepNumber}")
+          )
         }
       }
     }

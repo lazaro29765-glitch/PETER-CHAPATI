@@ -196,5 +196,135 @@ service cloud.firestore {
       allow get, list: if true;
       allow write: if isAdmin();
     }
+
+    function isValidQrTokenId(tokenId) {
+      return tokenId is string &&
+        tokenId.size() >= 32 &&
+        tokenId.size() <= 128 &&
+        tokenId.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isValidQrTokenDoc(d, tokenId) {
+      return d.keys().hasAll([
+        'token',
+        'orderId',
+        'orderNumber',
+        'userId',
+        'status',
+        'expiresAtMillis',
+        'createdByAdminUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'token',
+        'orderId',
+        'orderNumber',
+        'userId',
+        'status',
+        'expiresAtMillis',
+        'createdByAdminUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.token == tokenId &&
+      isValidId(d.orderId) &&
+      d.orderNumber is string && d.orderNumber.size() > 0 && d.orderNumber.size() <= 64 &&
+      d.userId is string && d.userId.size() > 0 && d.userId.size() <= 128 &&
+      d.status in ['ACTIVE', 'REVOKED'] &&
+      d.expiresAtMillis is int && d.expiresAtMillis > 0 &&
+      d.createdByAdminUid is string && d.createdByAdminUid.size() > 0 && d.createdByAdminUid.size() <= 128 &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp;
+    }
+
+    function isValidOrderVerificationDoc(d, orderId) {
+      return d.keys().hasAll([
+        'orderId',
+        'orderNumber',
+        'tokenId',
+        'verifiedByAdminUid',
+        'verificationResult',
+        'paymentStatusAtVerification',
+        'orderStatusAtVerification',
+        'scanCount',
+        'verifiedAt',
+        'lastVerifiedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'orderId',
+        'orderNumber',
+        'tokenId',
+        'verifiedByAdminUid',
+        'verificationResult',
+        'paymentStatusAtVerification',
+        'orderStatusAtVerification',
+        'scanCount',
+        'verifiedAt',
+        'lastVerifiedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.orderId == orderId &&
+      d.orderNumber is string && d.orderNumber.size() > 0 && d.orderNumber.size() <= 64 &&
+      isValidQrTokenId(d.tokenId) &&
+      d.verifiedByAdminUid is string && d.verifiedByAdminUid.size() > 0 && d.verifiedByAdminUid.size() <= 128 &&
+      d.verificationResult == 'VERIFIED' &&
+      isValidPaymentStatus(d.paymentStatusAtVerification) &&
+      isValidOrderStatus(d.orderStatusAtVerification) &&
+      d.scanCount is int && d.scanCount >= 1 &&
+      d.verifiedAt is timestamp &&
+      d.lastVerifiedAt is timestamp &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp;
+    }
+
+    match /order_qr_tokens/{tokenId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidQrTokenId(tokenId) &&
+        isValidQrTokenDoc(incoming(), tokenId) &&
+        incoming().createdByAdminUid == request.auth.uid &&
+        incoming().createdAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow update: if isAdmin() &&
+        isValidQrTokenId(tokenId) &&
+        isValidQrTokenDoc(incoming(), tokenId) &&
+        incoming().token == existing().token &&
+        incoming().orderId == existing().orderId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().userId == existing().userId &&
+        incoming().createdByAdminUid == existing().createdByAdminUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /order_verifications/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderVerificationDoc(incoming(), orderId) &&
+        incoming().verifiedByAdminUid == request.auth.uid &&
+        incoming().scanCount == 1 &&
+        incoming().verifiedAt <= request.time &&
+        incoming().lastVerifiedAt <= request.time &&
+        incoming().createdAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        isValidOrderVerificationDoc(incoming(), orderId) &&
+        incoming().verifiedByAdminUid == request.auth.uid &&
+        incoming().orderId == existing().orderId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().verifiedAt == existing().verifiedAt &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().scanCount >= existing().scanCount &&
+        incoming().lastVerifiedAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
   }
 }

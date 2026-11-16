@@ -1,16 +1,35 @@
 package com.example.data
 
 import android.content.Context
+import android.net.Uri
+import android.util.Log
 import com.example.R
+import com.example.data.firebase.FirebaseClient
+import com.example.data.firebase.FirebaseStorageRepository
 import com.example.data.firebase.FirestoreMenuRepository
+import com.example.ui.components.MenuImageProcessor
 import com.example.ui.home.CategoryItem
 import com.example.ui.home.MenuItem
+import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Repository for PETER CHAPATI menu items and options.
- * Synchronizes menu items from Cloud Firestore (menu_items collection).
+ * Synchronizes menu items in real time from Cloud Firestore (menu_items collection)
+ * so Admin Product Settings updates immediately reflect in the Customer app.
  */
 object MenuRepository {
+  private const val TAG = "MenuRepository"
+  private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   val DEFAULT_APPROVED_MENU: List<MenuItem> = listOf(
     MenuItem(
@@ -18,40 +37,56 @@ object MenuRepository {
       name = "Chapati",
       subtitle = "Fresh handmade flaky chapati",
       priceTzs = 600,
-      imageRes = R.drawable.food_chapati
+      imageRes = R.drawable.food_chapati,
+      displayOrder = 1
     ),
     MenuItem(
       id = "beans",
       name = "Beans",
       subtitle = "Slow-cooked spiced yellow beans",
       priceTzs = 500,
-      imageRes = R.drawable.food_beans
+      imageRes = R.drawable.food_beans,
+      displayOrder = 2
     ),
     MenuItem(
       id = "milk",
       name = "Hot Milk",
       subtitle = "Steaming hot fresh whole milk",
       priceTzs = 1000,
-      imageRes = R.drawable.cat_milk
+      imageRes = R.drawable.cat_milk,
+      displayOrder = 3
     ),
     MenuItem(
       id = "juice",
       name = "Fresh Juice",
       subtitle = "100% pure cold-pressed fruit juice",
       priceTzs = 1000,
-      imageRes = R.drawable.cat_juice
+      imageRes = R.drawable.cat_juice,
+      displayOrder = 4
     ),
     MenuItem(
       id = "maini",
       name = "Maini Roast",
       subtitle = "Pan-roasted tender spiced liver",
       priceTzs = 1500,
-      imageRes = R.drawable.cat_maini
+      imageRes = R.drawable.cat_maini,
+      displayOrder = 5
     )
   )
 
+  private val DEFAULT_IDS: Set<String> = DEFAULT_APPROVED_MENU.map { it.id.lowercase() }.toSet()
+
+  private val _menuItemsFlow = MutableStateFlow<List<MenuItem>>(DEFAULT_APPROVED_MENU)
+  val menuItemsFlow: StateFlow<List<MenuItem>> = _menuItemsFlow.asStateFlow()
+
+  private val _menuSyncError = MutableStateFlow<String?>(null)
+  val menuSyncError: StateFlow<String?> = _menuSyncError.asStateFlow()
+
   @Volatile
   private var cachedMenuItems: List<MenuItem> = DEFAULT_APPROVED_MENU
+
+  @Volatile
+  private var realtimeSyncJob: Job? = null
 
   fun getCategories(): List<CategoryItem> = listOf(
     CategoryItem("chapati", "Chapati", R.drawable.cat_chapati, isBold = true),
@@ -65,22 +100,232 @@ object MenuRepository {
     return if (cachedMenuItems.isEmpty()) DEFAULT_APPROVED_MENU else cachedMenuItems
   }
 
-  suspend fun refreshMenuFromFirestore(context: Context): Result<List<MenuItem>> {
-    val result = FirestoreMenuRepository(context).getMenuItems()
-    if (result.isSuccess) {
-      val remoteItems = result.getOrNull().orEmpty()
-      if (remoteItems.isNotEmpty()) {
-        cachedMenuItems = remoteItems
+  fun findMenuItemById(id: String): MenuItem? {
+    return _menuItemsFlow.value.find { it.id.equals(id, ignoreCase = true) }
+      ?: DEFAULT_APPROVED_MENU.find { it.id.equals(id, ignoreCase = true) }
+  }
+
+  fun isBuiltInMenuItem(id: String): Boolean {
+    return DEFAULT_IDS.contains(id.lowercase())
+  }
+
+  fun getImageUrlForCode(code: String): String? {
+    return _menuItemsFlow.value.find { it.id.equals(code, ignoreCase = true) }?.imageUrl
+  }
+
+  fun startRealtimeSync(context: Context) {
+    if (realtimeSyncJob?.isActive == true) return
+    val appContext = context.applicationContext
+    if (!isFirebaseInitialized(appContext)) return
+
+    realtimeSyncJob = repoScope.launch {
+      try {
+        FirestoreMenuRepository(appContext)
+          .observeMenuItems()
+          .catch { error ->
+            Log.d(TAG, "Realtime menu listener error: ${error.message}")
+            _menuSyncError.value = error.message
+          }
+          .collect { remoteItems ->
+            _menuSyncError.value = null
+            if (remoteItems.isNotEmpty()) {
+              setCachedMenuItems(mergeRemoteWithDefaults(remoteItems))
+            }
+          }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.d(TAG, "Unable to attach realtime menu sync: ${e.message}")
       }
-      return Result.success(if (remoteItems.isNotEmpty()) remoteItems else cachedMenuItems)
     }
-    return Result.failure(
-      result.exceptionOrNull() ?: IllegalStateException("Unable to load menu from Cloud Firestore.")
+  }
+
+  suspend fun refreshMenuFromFirestore(context: Context): Result<List<MenuItem>> {
+    startRealtimeSync(context)
+    if (!isFirebaseInitialized(context)) {
+      return Result.success(getSignatureKitchenMenu())
+    }
+    return try {
+      val result = FirestoreMenuRepository(context).getMenuItems()
+      if (result.isSuccess) {
+        val remoteItems = result.getOrNull().orEmpty()
+        val merged = if (remoteItems.isNotEmpty()) mergeRemoteWithDefaults(remoteItems) else getSignatureKitchenMenu()
+        setCachedMenuItems(merged)
+        Result.success(merged)
+      } else {
+        Result.failure(
+          result.exceptionOrNull() ?: IllegalStateException("Unable to load menu from Cloud Firestore.")
+        )
+      }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(e)
+    }
+  }
+
+  /**
+   * Saves a new menu product or updates an existing product's image, title, subtitle, and price.
+   * Immediately updates local reactive state AND persists to Cloud Firestore for live customer sync.
+   */
+  suspend fun saveAdminMenuProduct(
+    context: Context,
+    existingId: String? = null,
+    name: String,
+    subtitle: String,
+    priceTzs: Int,
+    pickedImageUri: Uri? = null,
+    existingImageUrl: String? = null
+  ): Result<MenuItem> {
+    val cleanName = name.trim()
+    val cleanSubtitle = subtitle.trim().ifBlank { "Freshly prepared at PETER CHAPATI" }
+    if (cleanName.isBlank()) {
+      return Result.failure(IllegalArgumentException("Please enter a product name."))
+    }
+    if (priceTzs <= 0) {
+      return Result.failure(IllegalArgumentException("Please enter a valid price in TZS."))
+    }
+
+    val currentList = _menuItemsFlow.value
+    val existingItem = existingId?.let { id -> currentList.find { it.id.equals(id, ignoreCase = true) } }
+    val resolvedId = existingItem?.id ?: generateUniqueProductCode(cleanName, currentList)
+    val resolvedOrder = existingItem?.displayOrder ?: ((currentList.maxOfOrNull { it.displayOrder } ?: 0) + 1)
+
+    // Process picked image (upload to Storage if available, else store compact compressed JPEG data URI)
+    var resolvedImageUrl: String? = existingImageUrl?.takeIf { it.isNotBlank() }
+    if (pickedImageUri != null) {
+      val compressedBytes = MenuImageProcessor.compressUriToJpegBytes(context, pickedImageUri)
+        ?: return Result.failure(IllegalStateException("We couldn't read the selected image. Please choose another photo."))
+      val uploadedUrl = if (isFirebaseSignedIn(context)) {
+        withTimeoutOrNull(4500L) {
+          try {
+            FirebaseStorageRepository()
+              .uploadMenuImageBytes(
+                itemCode = resolvedId,
+                fileName = "product_${System.currentTimeMillis()}.jpg",
+                bytes = compressedBytes
+              )
+              .getOrNull()
+          } catch (_: Exception) {
+            null
+          }
+        }
+      } else {
+        null
+      }
+      resolvedImageUrl = uploadedUrl ?: MenuImageProcessor.toDataUri(compressedBytes)
+    }
+
+    val newItem = MenuItem(
+      id = resolvedId,
+      name = cleanName,
+      subtitle = cleanSubtitle,
+      priceTzs = priceTzs,
+      imageRes = getImageResForCode(resolvedId),
+      imageUrl = resolvedImageUrl,
+      displayOrder = resolvedOrder,
+      isAvailable = true
     )
+
+    if (isFirebaseSignedIn(context)) {
+      val remoteResult = FirestoreMenuRepository(context).upsertMenuItem(newItem)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Could not sync product to menu.")
+        )
+      }
+    }
+
+    val updatedList = if (existingItem != null) {
+      currentList.map { if (it.id.equals(resolvedId, ignoreCase = true)) newItem else it }
+    } else {
+      currentList + newItem
+    }
+    setCachedMenuItems(updatedList)
+    return Result.success(newItem)
+  }
+
+  suspend fun removeAdminMenuProduct(context: Context, itemId: String): Result<Unit> {
+    if (isBuiltInMenuItem(itemId)) {
+      return Result.failure(IllegalArgumentException("Default signature dishes cannot be deleted."))
+    }
+    if (isFirebaseSignedIn(context)) {
+      val remoteResult = FirestoreMenuRepository(context).deleteMenuItem(itemId)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Could not remove product from menu.")
+        )
+      }
+    }
+    setCachedMenuItems(_menuItemsFlow.value.filterNot { it.id.equals(itemId, ignoreCase = true) })
+    return Result.success(Unit)
+  }
+
+  fun mergeRemoteWithDefaults(remoteItems: List<MenuItem>): List<MenuItem> {
+    if (remoteItems.isEmpty()) return DEFAULT_APPROVED_MENU
+    val remoteById = remoteItems.associateBy { it.id.lowercase() }
+
+    val mergedDefaults = DEFAULT_APPROVED_MENU.mapNotNull { def ->
+      val remote = remoteById[def.id.lowercase()]
+      when {
+        remote == null -> def
+        !remote.isAvailable -> null
+        else -> remote
+      }
+    }
+
+    val customRemoteItems = remoteItems
+      .filter { !DEFAULT_IDS.contains(it.id.lowercase()) && it.isAvailable }
+      .sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
+
+    return mergedDefaults + customRemoteItems
+  }
+
+  private fun generateUniqueProductCode(name: String, existing: List<MenuItem>): String {
+    val baseSlug = name.lowercase()
+      .replace(Regex("[^a-z0-9]+"), "_")
+      .trim('_')
+      .take(28)
+      .ifBlank { "menu_item" }
+    val existingIds = existing.map { it.id.lowercase() }.toSet()
+    if (!existingIds.contains(baseSlug)) return baseSlug
+    var suffix = 2
+    while (existingIds.contains("${baseSlug}_$suffix")) {
+      suffix++
+    }
+    return "${baseSlug}_$suffix"
+  }
+
+  private fun isFirebaseInitialized(context: Context): Boolean {
+    return try {
+      FirebaseApp.getApps(context).isNotEmpty()
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun isFirebaseSignedIn(context: Context): Boolean {
+    return try {
+      if (FirebaseApp.getApps(context).isNotEmpty()) {
+        FirebaseClient.getAuth().currentUser != null
+      } else {
+        false
+      }
+    } catch (_: Exception) {
+      false
+    }
   }
 
   fun setCachedMenuItems(items: List<MenuItem>) {
     cachedMenuItems = items
+    _menuItemsFlow.value = items
+  }
+
+  fun resetForTest() {
+    realtimeSyncJob?.cancel()
+    realtimeSyncJob = null
+    _menuSyncError.value = null
+    setCachedMenuItems(DEFAULT_APPROVED_MENU)
   }
 
   fun getImageResForCode(code: String): Int {
