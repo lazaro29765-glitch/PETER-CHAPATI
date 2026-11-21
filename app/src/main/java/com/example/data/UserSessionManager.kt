@@ -17,6 +17,7 @@ object UserSessionManager {
   private const val KEY_USER_ROLE = "user_role"
   private const val KEY_PORTAL_SELECTED = "portal_selected"
   private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
+  private const val KEY_PROFIT_MARGIN_PERCENT = "profit_margin_percent"
   private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
@@ -162,6 +163,14 @@ object UserSessionManager {
 
   fun setDeliveryFeePref(context: Context, feeTzs: Int) {
     getPrefs(context).edit().putInt(KEY_FIXED_DELIVERY_FEE, if (feeTzs < 0) 0 else feeTzs).apply()
+  }
+
+  fun getProfitMarginPercentPref(context: Context): Int {
+    return getPrefs(context).getInt(KEY_PROFIT_MARGIN_PERCENT, 35).coerceIn(1, 95)
+  }
+
+  fun setProfitMarginPercentPref(context: Context, marginPercent: Int) {
+    getPrefs(context).edit().putInt(KEY_PROFIT_MARGIN_PERCENT, marginPercent.coerceIn(1, 95)).apply()
   }
 
   fun clearSession(context: Context) {

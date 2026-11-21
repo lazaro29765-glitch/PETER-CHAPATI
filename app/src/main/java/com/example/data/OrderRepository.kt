@@ -280,11 +280,16 @@ object OrderRepository {
     context: Context,
     order: ActiveOrder
   ): Result<OrderSubmissionResult> {
-    val result = FirestoreOrderRepository(context).createOrder(order)
+    val timestampedOrder = if (order.createdAtMillis != null) {
+      order
+    } else {
+      order.copy(createdAtMillis = System.currentTimeMillis())
+    }
+    val result = FirestoreOrderRepository(context).createOrder(timestampedOrder)
     if (result.isSuccess) {
       val current = _activeOrdersFlow.value.toMutableList()
-      current.removeAll { it.orderNumber == order.orderNumber }
-      current.add(0, order)
+      current.removeAll { it.orderNumber == timestampedOrder.orderNumber }
+      current.add(0, timestampedOrder)
       _activeOrdersFlow.value = current
       _ordersUiState.value = UiState.Success(current)
     }
@@ -292,15 +297,20 @@ object OrderRepository {
   }
 
   fun addActiveOrder(context: Context, order: ActiveOrder) {
+    val timestampedOrder = if (order.createdAtMillis != null) {
+      order
+    } else {
+      order.copy(createdAtMillis = System.currentTimeMillis())
+    }
     val current = _activeOrdersFlow.value.toMutableList()
-    current.removeAll { it.orderNumber == order.orderNumber || (it.orderId.isNotBlank() && it.orderId == order.orderId) }
-    current.add(0, order)
+    current.removeAll { it.orderNumber == timestampedOrder.orderNumber || (it.orderId.isNotBlank() && it.orderId == timestampedOrder.orderId) }
+    current.add(0, timestampedOrder)
     _activeOrdersFlow.value = current
     _ordersUiState.value = UiState.Success(current)
 
     repoScope.launch {
       try {
-        FirestoreOrderRepository(context).createOrder(order)
+        FirestoreOrderRepository(context).createOrder(timestampedOrder)
       } catch (e: Exception) {
         Log.e(TAG, "Firestore order write failed: ${e.message}", e)
       }
@@ -489,7 +499,8 @@ object OrderRepository {
       paymentInfo = paymentInfoStr,
       fulfillmentSummary = if (order.isDineIn) "Dine-in (${order.partySize ?: 1} guests)" else "Delivery: ${order.deliveryAddress ?: "Current Location"}",
       itemsSummary = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
-      dateCompletedMillis = System.currentTimeMillis()
+      dateCompletedMillis = System.currentTimeMillis(),
+      totalAmountTzs = order.totalSpent
     )
     val pastList = _pastOrdersFlow.value.toMutableList()
     pastList.removeAll { it.orderNumber == order.orderNumber }
@@ -524,6 +535,22 @@ object OrderRepository {
     }
   }
 
+  fun getProfitMarginPercent(context: Context): Int {
+    return UserSessionManager.getProfitMarginPercentPref(context)
+  }
+
+  fun setProfitMarginPercent(context: Context, marginPercent: Int) {
+    val sanitized = marginPercent.coerceIn(1, 95)
+    UserSessionManager.setProfitMarginPercentPref(context, sanitized)
+    repoScope.launch {
+      try {
+        BusinessSettingsRepository(context).updateProfitMarginPercent(sanitized)
+      } catch (e: Exception) {
+        Log.d(TAG, "Firestore profit margin sync notice: ${e.message}")
+      }
+    }
+  }
+
   fun clearInMemoryOrdersForTest() {
     authListener?.let { listener ->
       try {
@@ -539,5 +566,9 @@ object OrderRepository {
     _ordersAppError.value = null
     _activeOrdersFlow.value = orders
     _ordersUiState.value = if (orders.isEmpty()) UiState.Empty else UiState.Success(orders)
+  }
+
+  fun setInMemoryPastOrdersForTest(orders: List<PastOrder>) {
+    _pastOrdersFlow.value = orders.sortedByDescending { it.dateCompletedMillis }
   }
 }

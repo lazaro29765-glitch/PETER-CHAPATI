@@ -53,6 +53,7 @@ data class ActiveOrder(
   val estimatedPrepMinutes: Int = 20,
   val rejectionReason: String? = null,
   val readyTimestamp: Long? = null, // Timestamp (epoch millis) when status became READY
+  val createdAtMillis: Long? = null, // Timestamp (epoch millis) when the order was created
   val userId: String = ""
 ) {
   // Backward compatibility helpers for UI
@@ -76,5 +77,9 @@ data class PastOrder(
   val paymentInfo: String = "Manual Mobile Money",
   val fulfillmentSummary: String = "Delivery",
   val itemsSummary: String = "",
-  val dateCompletedMillis: Long = System.currentTimeMillis()
-)
+  val dateCompletedMillis: Long = System.currentTimeMillis(),
+  val totalAmountTzs: Int = 0
+) {
+  val resolvedTotalAmountTzs: Int
+    get() = if (totalAmountTzs > 0) totalAmountTzs else priceTzs.filter { it.isDigit() }.toIntOrNull() ?: 0
+}

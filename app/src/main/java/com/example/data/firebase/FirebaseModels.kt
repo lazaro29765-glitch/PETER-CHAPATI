@@ -38,7 +38,8 @@ data class BusinessSettings(
   val isPaymentConfigured: Boolean = false,
   val paymentProviders: Map<String, PaymentInstructionDetails> = emptyMap(),
   val serviceFeeEnabled: Boolean = false,
-  val serviceFeeAmount: Long = 0L
+  val serviceFeeAmount: Long = 0L,
+  val profitMarginPercent: Int = 35
 )
 
 @IgnoreExtraProperties
@@ -149,6 +150,7 @@ data class FirestoreOrder(
       estimatedPrepMinutes = estimatedPrepMinutes,
       rejectionReason = rejectionReason?.takeIf { it.isNotBlank() },
       readyTimestamp = readyTimestamp?.takeIf { it > 0L },
+      createdAtMillis = createdAt?.toDate()?.time ?: readyTimestamp ?: updatedAt?.toDate()?.time,
       userId = userId
     )
   }
@@ -174,7 +176,8 @@ data class FirestoreOrder(
         "Delivery: ${deliveryAddress ?: "Current Location"}"
       },
       itemsSummary = parsedItemsSummary,
-      dateCompletedMillis = dateCompletedMillis ?: updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+      dateCompletedMillis = dateCompletedMillis ?: updatedAt?.toDate()?.time ?: createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+      totalAmountTzs = totalSpent
     )
   }
 }

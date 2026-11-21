@@ -822,7 +822,9 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithText("ADMIN").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Refresh").fetchSemanticsNodes().size)
 
-    // Only 2 tabs in Admin Orders section: Pending and Ready
+    // Switch to Orders tab and verify only 2 tabs: Pending and Ready
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_orders_pipeline_bar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("pipeline_tab_pending").assertIsDisplayed()
     composeTestRule.onNodeWithTag("pipeline_tab_ready").assertIsDisplayed()
@@ -872,6 +874,8 @@ class AuthUiRobolectricTest {
         )
       }
     }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("pending_card_ORD-PC-201").assertIsDisplayed()

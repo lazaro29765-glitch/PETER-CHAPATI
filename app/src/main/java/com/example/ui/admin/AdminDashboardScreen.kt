@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableRestaurant
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Fastfood
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Restaurant
@@ -116,8 +117,9 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
-// Navigation tabs for Admin App (Orders pipeline, Registered Customers, Scan & Lookup, Settings)
+// Navigation tabs for Admin App (Home analytics, Orders pipeline, Registered Customers, Scan & Lookup, Settings)
 enum class AdminNavTab(val label: String, val icon: ImageVector) {
+  HOME("Home", Icons.Outlined.Home),
   ORDERS("Orders", Icons.Outlined.CheckCircle),
   CUSTOMERS("Customers", Icons.Outlined.People),
   SCAN("Scan", Icons.Outlined.QrCodeScanner),
@@ -135,13 +137,15 @@ fun AdminDashboardScreen(
   verifyQrTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
   skipCameraPreviewForTest: Boolean = false,
   skipRepositoryInitForTest: Boolean = false,
+  initialTab: AdminNavTab = AdminNavTab.HOME,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  var selectedTab by remember { mutableStateOf(AdminNavTab.ORDERS) }
+  var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
   var showQrScanner by remember { mutableStateOf(false) }
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
+  val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
   var actionError by remember { mutableStateOf<AppError?>(null) }
@@ -232,6 +236,15 @@ fun AdminDashboardScreen(
           .weight(1f)
       ) {
         when (selectedTab) {
+          AdminNavTab.HOME -> {
+            AdminHomeSection(
+              activeOrders = liveOrders,
+              pastOrders = pastOrders,
+              onOpenOrdersTab = { selectedTab = AdminNavTab.ORDERS },
+              onOpenQrScanner = { showQrScanner = true }
+            )
+          }
+
           AdminNavTab.ORDERS -> {
             AdminOrdersPipelineTab(
               allOrders = liveOrders,
@@ -310,7 +323,7 @@ fun AdminDashboardScreen(
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .navigationBarsPadding()
-        .padding(horizontal = 20.dp, vertical = 12.dp)
+        .padding(horizontal = 14.dp, vertical = 12.dp)
     )
   }
 }
@@ -386,16 +399,16 @@ private fun AdminFloatingBottomBar(
             modifier = Modifier.testTag("admin_nav_${tab.name.lowercase()}_active")
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp)
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
               Box(contentAlignment = Alignment.Center) {
                 Icon(
                   imageVector = tab.icon,
                   contentDescription = tab.label,
                   tint = SurfacePure,
-                  modifier = Modifier.size(18.dp)
+                  modifier = Modifier.size(17.dp)
                 )
                 if (badge > 0) {
                   Box(
@@ -412,9 +425,11 @@ private fun AdminFloatingBottomBar(
               }
               Text(
                 text = tab.label,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = SurfacePure
+                color = SurfacePure,
+                maxLines = 1,
+                softWrap = false
               )
             }
           }
@@ -425,7 +440,7 @@ private fun AdminFloatingBottomBar(
             modifier = Modifier
               .clip(RoundedCornerShape(12.dp))
               .clickable { onSelectTab(tab) }
-              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .padding(horizontal = 5.dp, vertical = 6.dp)
               .testTag("admin_nav_${tab.name.lowercase()}")
           ) {
             Box(contentAlignment = Alignment.Center) {
@@ -433,7 +448,7 @@ private fun AdminFloatingBottomBar(
                 imageVector = tab.icon,
                 contentDescription = tab.label,
                 tint = TextSubdued,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
               )
               if (badge > 0) {
                 Box(
@@ -451,9 +466,11 @@ private fun AdminFloatingBottomBar(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = tab.label,
-              fontSize = 10.sp,
+              fontSize = 9.5.sp,
               fontWeight = FontWeight.Medium,
-              color = TextSubdued
+              color = TextSubdued,
+              maxLines = 1,
+              softWrap = false
             )
           }
         }

@@ -18,6 +18,7 @@ class BusinessSettingsRepository(
     private const val DOC_DELIVERY_PRICING = "delivery_pricing"
     private const val DOC_PAYMENT_INSTRUCTIONS = "payment_instructions"
     private const val DOC_SERVICE_FEE = "service_fee"
+    private const val DOC_PROFIT_SETTINGS = "profit_settings"
   }
 
   suspend fun getBusinessSettings(): Result<BusinessSettings> {
@@ -28,6 +29,7 @@ class BusinessSettingsRepository(
       val providers = mutableMapOf<String, PaymentInstructionDetails>()
       var serviceFeeEnabled = false
       var serviceFeeAmount = 0L
+      var profitMarginPercent = 35
 
       for (doc in snapshot.documents) {
         when (doc.id) {
@@ -59,6 +61,12 @@ class BusinessSettingsRepository(
             serviceFeeEnabled = doc.getBoolean("enabled") ?: false
             serviceFeeAmount = (doc.get("fee") as? Number)?.toLong() ?: 0L
           }
+          DOC_PROFIT_SETTINGS -> {
+            val rawMargin = (doc.get("profitMarginPercent") as? Number)?.toInt()
+            if (rawMargin != null) {
+              profitMarginPercent = rawMargin.coerceIn(1, 95)
+            }
+          }
         }
       }
 
@@ -68,7 +76,8 @@ class BusinessSettingsRepository(
           isPaymentConfigured = isPaymentConfigured,
           paymentProviders = providers,
           serviceFeeEnabled = serviceFeeEnabled,
-          serviceFeeAmount = serviceFeeAmount
+          serviceFeeAmount = serviceFeeAmount,
+          profitMarginPercent = profitMarginPercent
         )
       )
     } catch (e: Exception) {
@@ -92,6 +101,24 @@ class BusinessSettingsRepository(
       Result.success(Unit)
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_SETTINGS/$DOC_DELIVERY_PRICING")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun updateProfitMarginPercent(marginPercent: Int): Result<Unit> {
+    val sanitized = marginPercent.coerceIn(1, 95)
+    return try {
+      val payload = mapOf(
+        "profitMarginPercent" to sanitized,
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      db.collection(COLLECTION_SETTINGS)
+        .document(DOC_PROFIT_SETTINGS)
+        .set(payload, SetOptions.merge())
+        .awaitResult()
+      Result.success(Unit)
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_SETTINGS/$DOC_PROFIT_SETTINGS")
       Result.failure(e)
     }
   }
