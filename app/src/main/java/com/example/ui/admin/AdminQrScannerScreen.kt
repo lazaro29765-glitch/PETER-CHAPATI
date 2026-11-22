@@ -480,6 +480,7 @@ private fun CameraQrAnalyzerPreview(
   var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
   DisposableEffect(lifecycleOwner) {
+    var isDisposed = false
     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
     val mainExecutor = ContextCompat.getMainExecutor(context)
 
@@ -487,6 +488,10 @@ private fun CameraQrAnalyzerPreview(
       {
         try {
           val cameraProvider = cameraProviderFuture.get()
+          if (isDisposed || analysisExecutor.isShutdown) {
+            cameraProvider.unbindAll()
+            return@addListener
+          }
           boundProvider = cameraProvider
 
           val preview = Preview.Builder().build().apply {
@@ -499,7 +504,7 @@ private fun CameraQrAnalyzerPreview(
 
           imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
             val mediaImage = imageProxy.image
-            if (mediaImage == null || hasTriggeredScan.get()) {
+            if (mediaImage == null || isDisposed || hasTriggeredScan.get()) {
               imageProxy.close()
               return@setAnalyzer
             }
@@ -513,7 +518,7 @@ private fun CameraQrAnalyzerPreview(
               .addOnSuccessListener { barcodes ->
                 val rawValue = barcodes.firstNotNullOfOrNull { it.rawValue?.trim() }
                   ?.takeIf { it.isNotBlank() }
-                if (rawValue != null && hasTriggeredScan.compareAndSet(false, true)) {
+                if (rawValue != null && !isDisposed && hasTriggeredScan.compareAndSet(false, true)) {
                   onQrDetected(rawValue)
                 }
               }
@@ -530,27 +535,36 @@ private fun CameraQrAnalyzerPreview(
             imageAnalysis
           )
         } catch (_: Exception) {
-          onCameraFailure(
-            AppError(
-              title = "Camera Unavailable",
-              message = "We couldn't start the camera right now. Please check camera access and try again.",
-              category = ErrorCategory.CAMERA,
-              actionLabel = "Try Again",
-              canRetry = true
+          if (!isDisposed) {
+            onCameraFailure(
+              AppError(
+                title = "Camera Unavailable",
+                message = "We couldn't start the camera right now. Please check camera access and try again.",
+                category = ErrorCategory.CAMERA,
+                actionLabel = "Try Again",
+                canRetry = true
+              )
             )
-          )
+          }
         }
       },
       mainExecutor
     )
 
     onDispose {
+      isDisposed = true
       try {
         boundProvider?.unbindAll()
       } catch (_: Exception) {
       }
-      scanner.close()
-      analysisExecutor.shutdown()
+      try {
+        scanner.close()
+      } catch (_: Exception) {
+      }
+      try {
+        analysisExecutor.shutdownNow()
+      } catch (_: Exception) {
+      }
     }
   }
 

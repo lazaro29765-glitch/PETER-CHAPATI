@@ -93,6 +93,8 @@ fun AccountScreen(
   onLogout: () -> Unit = {},
   onProfileUpdated: (name: String, phone: String) -> Unit = { _, _ -> },
   cartItemCount: Int = 0,
+  currentAddress: String = "Masaki, Dar es Salaam",
+  onAddressUpdated: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -100,7 +102,7 @@ fun AccountScreen(
   var notificationsEnabled by remember { mutableStateOf(true) }
   var profileName by remember(userName) { mutableStateOf(userName) }
   var profilePhone by remember(userPhone) { mutableStateOf(userPhone) }
-  var userAddress by remember { mutableStateOf("Masaki, Dar es Salaam") }
+  var userAddress by remember(currentAddress) { mutableStateOf(currentAddress) }
 
   var showHelpDialog by remember { mutableStateOf(false) }
   var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -204,10 +206,17 @@ fun AccountScreen(
         ?: "Valued Customer"
       val displayPhone = profilePhone.ifBlank { savedPaymentPhone }
 
-      val resolvedPhotoUrl = remember(userPhotoUrl, isLoggedIn) {
-        userPhotoUrl?.takeIf { it.isNotBlank() }
-          ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
-          ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      val hasActiveSession = isLoggedIn ||
+        com.example.data.UserSessionManager.isLoggedIn(context) ||
+        com.example.data.AuthRepository.isFirebaseSignedIn()
+      val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession) {
+        if (!hasActiveSession) {
+          null
+        } else {
+          userPhotoUrl?.takeIf { it.isNotBlank() }
+            ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
+            ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+        }
       }
 
       Surface(
@@ -540,7 +549,10 @@ fun AccountScreen(
             onClick = {
               if (editName.isNotBlank()) profileName = editName.trim()
               if (editPhone.isNotBlank()) profilePhone = editPhone.trim()
-              if (editAddress.isNotBlank()) userAddress = editAddress.trim()
+              if (editAddress.isNotBlank()) {
+                userAddress = editAddress.trim()
+                onAddressUpdated(userAddress)
+              }
               com.example.data.UserSessionManager.saveSession(
                 context = context,
                 email = userEmail,

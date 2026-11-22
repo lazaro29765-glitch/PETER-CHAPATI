@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -122,7 +124,7 @@ fun CartScreen(
   modifier: Modifier = Modifier,
 ) {
   val isEmpty = cartItems.isEmpty()
-  val totalItemCount = remember(cartItems.size, cartItems.toList()) { cartItems.sumOf { it.quantity } }
+  val totalItemCount by remember(cartItems) { derivedStateOf { cartItems.sumOf { it.quantity } } }
 
   Box(
     modifier = modifier
@@ -288,7 +290,9 @@ fun FilledCartView(
   var fulfillmentType by remember { mutableStateOf(OrderFulfillmentType.DELIVERY) }
 
   // Delivery Form State
-  var deliveryAddress by remember { mutableStateOf("Current Location") }
+  var deliveryAddress by remember(defaultAddress) {
+    mutableStateOf(defaultAddress.trim().ifBlank { "Current Location" })
+  }
   var deliveryDirections by remember { mutableStateOf("") }
   var customerPhone by remember { mutableStateOf(UserSessionManager.getCustomerPhone(context, "+255 ")) }
   var customerName by remember { mutableStateOf(UserSessionManager.getCustomerName(context, "Valued Customer")) }
@@ -702,10 +706,12 @@ fun FilledCartView(
                     color = TextSubdued
                   )
                   Text(
-                    text = "Current Location",
+                    text = deliveryAddress,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BrandBlue
+                    color = BrandBlue,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
               }

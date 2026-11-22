@@ -299,21 +299,26 @@ fun MainAppNavHost(
     }
   }
 
-  LaunchedEffect(Unit) {
+  var hasRequestedRuntimePermissions by remember { mutableStateOf(false) }
+  LaunchedEffect(appFlowState) {
+    if (hasRequestedRuntimePermissions) return@LaunchedEffect
+    if (appFlowState != AppFlowState.MAIN && appFlowState != AppFlowState.ADMIN) return@LaunchedEffect
+    hasRequestedRuntimePermissions = true
+
     val neededPermissions = mutableListOf<String>()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       if (!LocationHelper.hasNotificationPermission(context)) {
         neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
-    if (!LocationHelper.hasLocationPermission(context)) {
+    if (appFlowState == AppFlowState.MAIN && !LocationHelper.hasLocationPermission(context)) {
       neededPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
       neededPermissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     if (neededPermissions.isNotEmpty()) {
       permissionLauncher.launch(neededPermissions.toTypedArray())
-    } else {
+    } else if (appFlowState == AppFlowState.MAIN) {
       refreshLocation()
     }
   }
@@ -589,6 +594,10 @@ fun MainAppNavHost(
                   userPhone = customerPhone,
                   userPhotoUrl = customerPhotoUrl,
                   cartItemCount = cartItemCount,
+                  currentAddress = currentLocationAddress,
+                  onAddressUpdated = { updatedAddress ->
+                    if (updatedAddress.isNotBlank()) currentLocationAddress = updatedAddress
+                  },
                   onProfileUpdated = { updatedName, updatedPhone ->
                     if (updatedName.isNotBlank()) customerName = updatedName
                     if (updatedPhone.isNotBlank()) customerPhone = updatedPhone
@@ -612,8 +621,23 @@ fun MainAppNavHost(
                     OrderRepository.completeOrder(context, completedOrder)
                     activeOrders = OrderRepository.getActiveOrders(context)
                   },
-                  onReorder = { _ ->
-                    currentTab = NavigationTab.HOME
+                  onReorder = { orderId ->
+                    val pastOrder = OrderRepository.getPastOrders(context).find { it.id == orderId || it.orderNumber == orderId }
+                    val itemsToRestore = pastOrder?.items.orEmpty()
+                    if (itemsToRestore.isNotEmpty()) {
+                      itemsToRestore.forEach { pastItem ->
+                        val existingIndex = cartItems.indexOfFirst { it.id == pastItem.id }
+                        if (existingIndex >= 0) {
+                          val current = cartItems[existingIndex]
+                          cartItems[existingIndex] = current.copy(quantity = current.quantity + pastItem.quantity)
+                        } else {
+                          cartItems.add(pastItem)
+                        }
+                      }
+                      currentTab = NavigationTab.CART
+                    } else {
+                      currentTab = NavigationTab.HOME
+                    }
                   },
                   cartItemCount = cartItemCount
                 )

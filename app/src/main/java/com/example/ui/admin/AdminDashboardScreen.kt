@@ -944,7 +944,7 @@ private fun AdminPendingCustomerCard(
               ) {
                 Icon(Icons.Default.DeliveryDining, contentDescription = null, tint = TextSubdued, modifier = Modifier.size(14.dp))
                 Text(
-                  text = "Delivery to: Current Location",
+                  text = "Delivery to: ${order.deliveryAddress}",
                   fontSize = 11.5.sp,
                   color = TextSubdued
                 )
@@ -1183,7 +1183,7 @@ private fun AdminReadyStageList(
               )
             } else if (!order.deliveryAddress.isNullOrBlank()) {
               Text(
-                text = "Delivery: Current Location",
+                text = "Delivery: ${order.deliveryAddress}",
                 fontSize = 11.5.sp,
                 color = TextSubdued
               )

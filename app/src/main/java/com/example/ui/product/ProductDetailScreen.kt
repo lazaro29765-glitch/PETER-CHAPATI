@@ -91,7 +91,7 @@ fun ProductDetailScreen(
   var quantity by remember(productId) {
     mutableIntStateOf(if (productId in listOf("chapati", "beans", "milk")) 6 else 1)
   }
-  var servingPreference by remember { mutableStateOf(ServingPreference.DINE_IN) }
+  var servingPreference by remember(productId) { mutableStateOf(ServingPreference.DINE_IN) }
 
   // Specific flavors for juice (Mango, Passion, Avocado at TZS 1,000)
   val juiceFlavors = remember {
@@ -101,7 +101,7 @@ fun ProductDetailScreen(
       JuiceFlavor("avocado", "Avocado", "Thick & creamy avocado with a hint of lime", 1000)
     )
   }
-  var selectedFlavor by remember { mutableStateOf(juiceFlavors[0]) }
+  var selectedFlavor by remember(productId) { mutableStateOf(juiceFlavors[0]) }
 
   val isJuice = productId == "juice"
 
@@ -153,7 +153,7 @@ fun ProductDetailScreen(
   val heroImageUrl = matchedMenuItem?.imageUrl
 
   val context = androidx.compose.ui.platform.LocalContext.current
-  val totalPrice = if (isJuice) selectedFlavor.price * quantity else basePrice * quantity
+  val totalPrice = basePrice * quantity
 
   Box(
     modifier = modifier
@@ -166,7 +166,8 @@ fun ProductDetailScreen(
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
         .statusBarsPadding()
-        .padding(bottom = 100.dp) // Clearance for fixed bottom checkout bar
+        .navigationBarsPadding()
+        .padding(bottom = 112.dp) // Clearance for fixed bottom checkout bar
     ) {
       // 1. Top Header
       Row(
@@ -458,7 +459,7 @@ fun ProductDetailScreen(
                 }
 
                 Text(
-                  text = "TZS ${formatNumber(flavor.price)}",
+                  text = "TZS ${formatNumber(basePrice)}",
                   fontSize = 14.sp,
                   fontWeight = FontWeight.Bold,
                   color = TextOnSurface
@@ -703,7 +704,10 @@ fun ProductDetailScreen(
                   shape = RoundedCornerShape(12.dp),
                   color = if (isDineIn) SurfacePure else Color.Transparent,
                   shadowElevation = if (isDineIn) 2.dp else 0.dp,
-                  modifier = Modifier.weight(1f).height(42.dp)
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("serving_option_dine_in")
                 ) {
                   Row(
                     modifier = Modifier.fillMaxSize(),
@@ -733,7 +737,10 @@ fun ProductDetailScreen(
                   shape = RoundedCornerShape(12.dp),
                   color = if (isTakeaway) SurfacePure else Color.Transparent,
                   shadowElevation = if (isTakeaway) 2.dp else 0.dp,
-                  modifier = Modifier.weight(1f).height(42.dp)
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("serving_option_takeaway")
                 ) {
                   Row(
                     modifier = Modifier.fillMaxSize(),
@@ -802,7 +809,7 @@ fun ProductDetailScreen(
           onClick = {
             val optionStr = if (isJuice) {
               selectedFlavor.name
-            } else if (productId == "beans") {
+            } else if (productId == "beans" || productId == "maini") {
               if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"
             } else {
               null
@@ -810,8 +817,8 @@ fun ProductDetailScreen(
 
             val finalId = if (isJuice) {
               "juice_${selectedFlavor.id}"
-            } else if (productId == "beans") {
-              "beans_${if (servingPreference == ServingPreference.DINE_IN) "served" else "packaged"}"
+            } else if (productId == "beans" || productId == "maini") {
+              "${productId}_${if (servingPreference == ServingPreference.DINE_IN) "served" else "packaged"}"
             } else {
               productId
             }
@@ -820,6 +827,8 @@ fun ProductDetailScreen(
               "Fresh Juice (${selectedFlavor.name})"
             } else if (productId == "beans") {
               "Beans (${if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"})"
+            } else if (productId == "maini") {
+              "$title (${if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"})"
             } else {
               title
             }

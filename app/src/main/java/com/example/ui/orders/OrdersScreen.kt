@@ -616,7 +616,7 @@ fun ActiveOrderCardView(
                   modifier = Modifier.padding(top = 4.dp)
                 ) {
                   Text(
-                    text = "Delivery to: Current Location",
+                    text = "Delivery to: ${activeOrder.deliveryAddress?.takeIf { it.isNotBlank() } ?: "Current Location"}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = BrandBlue,
@@ -949,6 +949,9 @@ fun RecentOrdersView(
     val calNow = Calendar.getInstance()
     val nowYear = calNow.get(Calendar.YEAR)
     val nowDay = calNow.get(Calendar.DAY_OF_YEAR)
+    val calYesterday = (calNow.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val yesterdayYear = calYesterday.get(Calendar.YEAR)
+    val yesterdayDay = calYesterday.get(Calendar.DAY_OF_YEAR)
     val calOrder = Calendar.getInstance()
     val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", Locale.US)
 
@@ -957,12 +960,10 @@ fun RecentOrdersView(
       val orderYear = calOrder.get(Calendar.YEAR)
       val orderDay = calOrder.get(Calendar.DAY_OF_YEAR)
 
-      if (nowYear == orderYear && nowDay == orderDay) {
-        "Today"
-      } else if (nowYear == orderYear && nowDay - orderDay == 1) {
-        "Yesterday"
-      } else {
-        dateFormat.format(Date(order.dateCompletedMillis))
+      when {
+        nowYear == orderYear && nowDay == orderDay -> "Today"
+        yesterdayYear == orderYear && yesterdayDay == orderDay -> "Yesterday"
+        else -> dateFormat.format(Date(order.dateCompletedMillis))
       }
     }
   }

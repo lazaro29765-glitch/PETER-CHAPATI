@@ -500,7 +500,8 @@ object OrderRepository {
       fulfillmentSummary = if (order.isDineIn) "Dine-in (${order.partySize ?: 1} guests)" else "Delivery: ${order.deliveryAddress ?: "Current Location"}",
       itemsSummary = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
       dateCompletedMillis = System.currentTimeMillis(),
-      totalAmountTzs = order.totalSpent
+      totalAmountTzs = order.totalSpent,
+      items = order.items
     )
     val pastList = _pastOrdersFlow.value.toMutableList()
     pastList.removeAll { it.orderNumber == order.orderNumber }

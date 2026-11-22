@@ -344,10 +344,17 @@ fun HomeTopHeader(
       ?: com.example.data.AuthRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
       ?: "Customer"
   }
-  val resolvedPhotoUrl = remember(userPhotoUrl, isLoggedIn) {
-    userPhotoUrl?.takeIf { it.isNotBlank() }
-      ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
-      ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+  val hasActiveSession = isLoggedIn ||
+    com.example.data.UserSessionManager.isLoggedIn(context) ||
+    com.example.data.AuthRepository.isFirebaseSignedIn()
+  val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession) {
+    if (!hasActiveSession) {
+      null
+    } else {
+      userPhotoUrl?.takeIf { it.isNotBlank() }
+        ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
+        ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+    }
   }
 
   Column(

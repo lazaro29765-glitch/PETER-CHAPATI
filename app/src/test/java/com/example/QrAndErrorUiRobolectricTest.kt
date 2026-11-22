@@ -530,4 +530,118 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(1, verifiedBellCount)
   }
+
+  @Test
+  fun mainActivity_coldLaunchRendersSplashWithoutCrash() {
+    val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    assertNotNull(activity)
+    assertFalse(activity.isFinishing)
+    controller.pause().stop().destroy()
+  }
+
+  @Test
+  fun cartScreen_displaysSelectedDeliveryAddressInsteadOfHardcodedCurrentLocation() {
+    val selectedAddress = "Masaki, Chole Road"
+    val cartItem = CartItem(
+      id = "chapati",
+      menuItemCode = "chapati",
+      name = "Chapati",
+      description = "Flaky chapati",
+      unitPrice = 600,
+      quantity = 2,
+      imageRes = R.drawable.food_chapati
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        com.example.ui.cart.FilledCartView(
+          cartItems = listOf(cartItem),
+          onUpdateQuantity = { _, _ -> },
+          onClearCart = {},
+          onOrderCreated = {},
+          onBack = {},
+          defaultAddress = selectedAddress
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText(selectedAddress).performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun ordersScreen_displaysOrderDeliveryAddressInsteadOfHardcodedCurrentLocation() {
+    val selectedAddress = "Masaki, Chole Road"
+    val order = ActiveOrder(
+      orderId = "ord_addr_1",
+      orderNumber = "ORD-ADDR-1",
+      refNumber = "ORD-ADDR-1",
+      orderedTime = "12:15 PM",
+      status = "PAYMENT_SUBMITTED",
+      items = listOf(
+        CartItem(
+          id = "chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Flaky chapati",
+          unitPrice = 600,
+          quantity = 2,
+          imageRes = R.drawable.food_chapati
+        )
+      ),
+      itemsSubtotal = 1200,
+      totalSpent = 1200,
+      fulfillmentType = "DELIVERY",
+      deliveryAddress = selectedAddress,
+      paymentStatus = "PENDING_VERIFICATION"
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        OrdersScreen(
+          activeOrders = listOf(order),
+          onNavigateTab = {},
+          onBack = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Delivery to: $selectedAddress").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun productDetailScreen_mainiPreservesServingOptionAndJuiceUsesLiveMenuPrice() {
+    MenuRepository.setCachedMenuItems(
+      MenuRepository.DEFAULT_APPROVED_MENU.map {
+        if (it.id == "juice") it.copy(priceTzs = 1500) else it
+      }
+    )
+
+    val addedItems = mutableListOf<CartItem>()
+    var activeProduct by mutableStateOf("maini")
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        ProductDetailScreen(
+          productId = activeProduct,
+          onBack = {},
+          onAddToCart = { addedItems.add(it) }
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("serving_option_takeaway").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("add_to_cart_cta").performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(1, addedItems.size)
+    assertEquals("maini_packaged", addedItems[0].id)
+    assertEquals("Packaged", addedItems[0].selectedOption)
+
+    activeProduct = "juice"
+    composeTestRule.waitForIdle()
+    composeTestRule.onAllNodesWithText("TZS 1,500")[0].assertIsDisplayed()
+  }
 }

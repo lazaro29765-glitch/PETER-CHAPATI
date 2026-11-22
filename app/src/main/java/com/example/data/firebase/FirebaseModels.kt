@@ -157,11 +157,8 @@ data class FirestoreOrder(
 
   fun toPastOrder(): PastOrder {
     val resolvedOrderNum = orderNumber.ifBlank { id }
-    val parsedItemsSummary = items.joinToString(", ") {
-      val name = it["name"] as? String ?: "Item"
-      val qty = (it["quantity"] as? Number)?.toInt() ?: 1
-      "$name x$qty"
-    }
+    val parsedItems = items.map { FirestoreOrderItem.fromMap(it, com.example.data.MenuRepository::getImageResForCode) }
+    val parsedItemsSummary = parsedItems.joinToString(", ") { "${it.name} x${it.quantity}" }
     return PastOrder(
       id = orderId.ifBlank { id.ifBlank { resolvedOrderNum } },
       orderNumber = resolvedOrderNum,
@@ -177,7 +174,8 @@ data class FirestoreOrder(
       },
       itemsSummary = parsedItemsSummary,
       dateCompletedMillis = dateCompletedMillis ?: updatedAt?.toDate()?.time ?: createdAt?.toDate()?.time ?: System.currentTimeMillis(),
-      totalAmountTzs = totalSpent
+      totalAmountTzs = totalSpent,
+      items = parsedItems
     )
   }
 }
