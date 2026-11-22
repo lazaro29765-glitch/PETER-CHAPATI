@@ -65,19 +65,26 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Create temporary debug keystore
+      - name: Prepare debug keystore
         run: |
           set -euo pipefail
+          KEYTOOL_BIN="${JAVA_HOME:+${JAVA_HOME}/bin/keytool}"
+          if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
+            KEYTOOL_BIN="$(command -v keytool || true)"
+          fi
+
+          if [ ! -f "./debug.keystore" ] && [ -f "./debug.keystore.base64" ]; then
+            echo "Decoding ./debug.keystore from ./debug.keystore.base64..."
+            base64 -d "./debug.keystore.base64" > "./debug.keystore"
+          fi
+
           if [ ! -f "./debug.keystore" ]; then
-            KEYTOOL_BIN="${JAVA_HOME:+${JAVA_HOME}/bin/keytool}"
-            if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
-              KEYTOOL_BIN="$(command -v keytool || true)"
-            fi
             if [ -z "$KEYTOOL_BIN" ]; then
               echo "::error::keytool was not found in the configured Java installation."
               exit 1
             fi
 
+            echo "Generating temporary ./debug.keystore..."
             if ! "$KEYTOOL_BIN" -genkeypair \
               -keystore "./debug.keystore" \
               -storepass "android" \
@@ -92,11 +99,15 @@ jobs:
             fi
           fi
 
-          if [ ! -f "./debug.keystore" ]; then
-            echo "::error::Temporary ./debug.keystore does not exist after generation step."
+          if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
+            echo "::error::./debug.keystore does not exist or is empty."
             exit 1
           fi
-          echo "Temporary ./debug.keystore is ready."
+
+          if [ -n "$KEYTOOL_BIN" ]; then
+            "$KEYTOOL_BIN" -list -v -keystore "./debug.keystore" -storepass "android" -alias "androiddebugkey" | grep -E "Alias name:|SHA1:|SHA256:" || true
+          fi
+          echo "./debug.keystore is ready."
 
       - name: Build debug APK
         id: build_apk

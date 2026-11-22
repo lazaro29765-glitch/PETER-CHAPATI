@@ -1,15 +1,21 @@
 package com.example.data
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,6 +25,7 @@ import kotlinx.coroutines.withContext
  * via resource lookup so builds remain resilient even in missing-passthrough configurations.
  */
 object GoogleAuthHelper {
+  private const val TAG = "GoogleAuthHelper"
 
   sealed class GoogleAuthResult {
     data class Success(
@@ -47,29 +54,51 @@ object GoogleAuthHelper {
     }
   }
 
+  private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+  }
+
   suspend fun signInWithGoogle(
     context: Context,
     serverClientId: String? = null
-  ): GoogleAuthResult = withContext(Dispatchers.IO) {
+  ): GoogleAuthResult = withContext(Dispatchers.Main.immediate) {
     val effectiveClientId = serverClientId?.takeIf { it.isNotBlank() }
       ?: resolveDefaultWebClientId(context)
       ?: return@withContext GoogleAuthResult.ConfigurationRequired(
-        "Firebase has not been provisioned for this app yet. Please connect Firebase first."
+        "Firebase has not been provisioned for this app yet. Please verify google-services.json is configured."
       )
 
-    val credentialManager = CredentialManager.create(context)
-    val googleIdOption = GetSignInWithGoogleOption.Builder(effectiveClientId)
-      .build()
+    val hostContext: Context = context.findActivity() ?: context
+    val credentialManager = CredentialManager.create(hostContext)
 
-    val request = GetCredentialRequest.Builder()
-      .addCredentialOption(googleIdOption)
+    // Use a single credential option per GetCredentialRequest (required for API 36 stability).
+    val signInRequest = GetCredentialRequest.Builder()
+      .addCredentialOption(GetSignInWithGoogleOption.Builder(effectiveClientId).build())
       .build()
 
     try {
-      val response: GetCredentialResponse = credentialManager.getCredential(
-        request = request,
-        context = context
-      )
+      val response: GetCredentialResponse = try {
+        credentialManager.getCredential(
+          request = signInRequest,
+          context = hostContext
+        )
+      } catch (noCred: NoCredentialException) {
+        Log.w(TAG, "Primary SignInWithGoogle returned NoCredentialException; trying GetGoogleIdOption fallback: ${noCred.message}")
+        val fallbackOption = GetGoogleIdOption.Builder()
+          .setFilterByAuthorizedAccounts(false)
+          .setServerClientId(effectiveClientId)
+          .setAutoSelectEnabled(false)
+          .build()
+        val fallbackRequest = GetCredentialRequest.Builder()
+          .addCredentialOption(fallbackOption)
+          .build()
+        credentialManager.getCredential(
+          request = fallbackRequest,
+          context = hostContext
+        )
+      }
 
       val credential = response.credential
       if (credential is CustomCredential &&
@@ -83,19 +112,25 @@ object GoogleAuthHelper {
           profilePictureUri = googleIdTokenCredential.profilePictureUri?.toString()
         )
       } else {
-        android.util.Log.w("GoogleAuthHelper", "Unsupported credential type: ${credential.type}")
+        Log.w(TAG, "Unsupported credential type: ${credential.type}")
         GoogleAuthResult.Error("Google sign-in couldn't be completed with the selected account. Please try again.")
       }
-    } catch (_: GetCredentialCancellationException) {
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: GetCredentialCancellationException) {
+      Log.w(TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
       GoogleAuthResult.Cancelled
     } catch (e: NoCredentialException) {
-      android.util.Log.w("GoogleAuthHelper", "No Google credentials available: ${e.javaClass.simpleName}")
+      Log.w(TAG, "No Google credentials available: ${e.message}", e)
       GoogleAuthResult.Error("No Google account was found on this device. Please add a Google account or sign in with email.")
+    } catch (e: GetCredentialProviderConfigurationException) {
+      Log.e(TAG, "Credential provider configuration error: ${e.type} / ${e.message}", e)
+      GoogleAuthResult.Error("Google Play Services Credential Manager is unavailable or needs updating on this device.")
     } catch (e: GetCredentialException) {
-      android.util.Log.w("GoogleAuthHelper", "Google sign-in error: ${e.javaClass.simpleName}")
-      GoogleAuthResult.Error("Google sign-in couldn't be completed right now. Please try again.")
+      Log.w(TAG, "Google sign-in error (${e.type}): ${e.message}", e)
+      GoogleAuthResult.Error("Google sign-in couldn't be completed right now. Please try again or use email & password.")
     } catch (e: Exception) {
-      android.util.Log.w("GoogleAuthHelper", "Unexpected Google sign-in error: ${e.javaClass.simpleName}")
+      Log.w(TAG, "Unexpected Google sign-in error: ${e.javaClass.simpleName}: ${e.message}", e)
       GoogleAuthResult.Error("We couldn't complete Google sign-in right now. Please try again.")
     }
   }

@@ -361,6 +361,7 @@ object AuthRepository {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      Log.w(TAG, "Google Firebase sign-in failed: ${e.javaClass.simpleName}: ${e.message}", e)
       FirebaseAuthResult.Error(mapAuthException(e))
     }
   }
@@ -537,7 +538,7 @@ object AuthRepository {
         "Too many authentication attempts. Please wait a moment and try again."
       is FirebaseAuthException -> when (error.errorCode) {
         "ERROR_OPERATION_NOT_ALLOWED", "OPERATION_NOT_ALLOWED" ->
-          "Email and password sign-in is temporarily unavailable. Please try another sign-in option."
+          "This sign-in method is currently unavailable. Please try another sign-in option."
         "ERROR_USER_DISABLED" ->
           "This account has been disabled. Please contact support."
         "ERROR_EMAIL_ALREADY_IN_USE" ->
