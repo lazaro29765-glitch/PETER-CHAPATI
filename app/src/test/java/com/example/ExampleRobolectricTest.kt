@@ -42,6 +42,14 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `verify GoogleAuthHelper resolves default web client id from google services`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val clientId = com.example.data.GoogleAuthHelper.resolveDefaultWebClientId(context)
+    assertTrue(!clientId.isNullOrBlank())
+    assertTrue(clientId!!.endsWith(".apps.googleusercontent.com"))
+  }
+
+  @Test
   fun `verify approved menu initial prices`() {
     val sampleBackendMenu = listOf(
       com.example.ui.home.MenuItem("chapati", "Chapati", "Flaky layered flatbread", 600, R.drawable.food_chapati),
