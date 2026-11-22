@@ -119,7 +119,13 @@ jobs:
             exit 1
           fi
 
-          echo "Verified APK: $APK_PATH ($(wc -c < "$APK_PATH") bytes)"
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -tq "$APK_PATH"
+          fi
+
+          APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"
+          echo "apk_bytes=${APK_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "Verified APK: $APK_PATH (${APK_BYTES} bytes)"
 
       - name: Upload debug APK artifact
         id: upload_artifact
@@ -127,6 +133,8 @@ jobs:
         with:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          compression-level: 0
+          retention-days: 30
           if-no-files-found: error
 
       - name: Prepare APK release asset
@@ -150,6 +158,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ASSET_PATH: ${{ steps.prepare_asset.outputs.asset_path }}
+          EXPECTED_BYTES: ${{ steps.verify_apk.outputs.apk_bytes }}
         run: |
           set -euo pipefail
           if ! command -v gh >/dev/null 2>&1; then
@@ -179,17 +188,51 @@ jobs:
           - GitHub Actions run number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions run attempt: ${GITHUB_RUN_ATTEMPT}
           - Source commit SHA: ${GITHUB_SHA}
+          - File size: ${EXPECTED_BYTES} bytes
           - Intended use: This APK is intended for testing and is not a Play Store production release.
           - Signing: This APK is signed only with a temporary debug keystore.
           EOF
           )
 
-          gh release create "$RELEASE_TAG" \
-            "$ASSET_PATH" \
-            --target "$GITHUB_SHA" \
-            --title "$RELEASE_TITLE" \
-            --notes "$NOTES" \
-            --latest
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi
+
+          UPLOAD_OK=false
+          for attempt in 1 2 3; do
+            echo "Uploading app-debug.apk to release $RELEASE_TAG (attempt ${attempt}/3)..."
+            if gh release upload "$RELEASE_TAG" "$ASSET_PATH" --clobber; then
+              UPLOAD_OK=true
+              break
+            fi
+            sleep 5
+          done
+
+          if [ "$UPLOAD_OK" != "true" ]; then
+            echo "::error::Failed to upload app-debug.apk to release $RELEASE_TAG after 3 attempts."
+            exit 1
+          fi
+
+          # Ensure release is marked latest and verify uploaded asset size + downloadability
+          gh release edit "$RELEASE_TAG" --latest >/dev/null 2>&1 || true
+          REMOTE_BYTES="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug.apk") | .size' | head -n 1 || true)"
+          if [ -z "$REMOTE_BYTES" ] || [ "$REMOTE_BYTES" != "$EXPECTED_BYTES" ]; then
+            echo "::error::Uploaded release asset size mismatch (expected=${EXPECTED_BYTES}, remote=${REMOTE_BYTES:-missing})."
+            exit 1
+          fi
+
+          VERIFY_DL="$(mktemp "${RUNNER_TEMP}/verify-release-apk.XXXXXX.apk")"
+          trap 'rm -f "$VERIFY_DL"' EXIT
+          gh release download "$RELEASE_TAG" --pattern "app-debug.apk" --output "$VERIFY_DL" --clobber
+          if ! cmp -s "$ASSET_PATH" "$VERIFY_DL"; then
+            echo "::error::Downloaded release APK does not match built APK bytes."
+            exit 1
+          fi
+          echo "Verified GitHub Release asset app-debug.apk (${REMOTE_BYTES} bytes) downloads cleanly."
 
       - name: Report APK download result
         if: always()
@@ -204,14 +247,18 @@ jobs:
           RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
           DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
+          IS_PRIVATE="$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate --jq '.isPrivate' 2>/dev/null || echo "unknown")"
 
           if [ "$RELEASE_OUTCOME" = "success" ]; then
             RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
+            ASSET_DOWNLOAD_URL="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug.apk") | .url' 2>/dev/null | head -n 1 || true)"
             echo "Release Tag: $RELEASE_TAG"
             echo "Release Title: $RELEASE_TITLE"
             echo "Release Page URL: $RELEASE_URL"
+            echo "Asset Download URL: $ASSET_DOWNLOAD_URL"
             echo "APK Filename: app-debug.apk"
             echo "DIRECT APK DOWNLOAD: $DIRECT_URL"
+            echo "Repository Private: $IS_PRIVATE"
             echo "Backup Actions Artifact: app-debug-apk remains available."
 
             {
@@ -222,8 +269,13 @@ jobs:
               echo "- **Release Tag:** \`$RELEASE_TAG\`"
               echo "- **Release Title:** $RELEASE_TITLE"
               echo "- **Release Page:** $RELEASE_URL"
+              echo "- **Versioned Asset URL:** $ASSET_DOWNLOAD_URL"
               echo "- **APK Filename:** \`app-debug.apk\`"
               echo "- **Backup Artifact:** The GitHub Actions artifact \`app-debug-apk\` remains available as a backup."
+              if [ "$IS_PRIVATE" = "true" ]; then
+                echo ""
+                echo "> **Note (Private Repository):** Direct \`/releases/latest/download/app-debug.apk\` links require an authenticated GitHub browser session and often fail in Android's background Download Manager. Open the **Release Page** in a logged-in desktop browser, or switch the repository visibility to **Public** for one-tap mobile downloads."
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::warning::GitHub Release publishing failed for tag $RELEASE_TAG."
