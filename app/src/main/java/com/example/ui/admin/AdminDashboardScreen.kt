@@ -106,6 +106,7 @@ import com.example.model.CartItem
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.BrandedWelcomeHeader
+import com.example.ui.components.UserAvatar
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -113,9 +114,8 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.FormatUtils
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
 
 // Navigation tabs for Admin App (Home analytics, Orders pipeline, Registered Customers, Scan & Lookup, Settings)
 enum class AdminNavTab(val label: String, val icon: ImageVector) {
@@ -216,8 +216,8 @@ fun AdminDashboardScreen(
         .statusBarsPadding()
         .padding(bottom = 80.dp) // Clearance for floating bottom navigation bar
     ) {
-      // 1. Branded Welcome Top Header (Company logo + Welcome + Username + Blue verified badge)
-      AdminTopHeader()
+      // 1. Branded Welcome Top Header (Company logo + Welcome + Username + Blue verified badge + Admin avatar)
+      AdminTopHeader(onProfileClick = { selectedTab = AdminNavTab.SETTINGS })
 
       if (actionError != null) {
         AppInlineErrorBanner(
@@ -239,9 +239,7 @@ fun AdminDashboardScreen(
           AdminNavTab.HOME -> {
             AdminHomeSection(
               activeOrders = liveOrders,
-              pastOrders = pastOrders,
-              onOpenOrdersTab = { selectedTab = AdminNavTab.ORDERS },
-              onOpenQrScanner = { showQrScanner = true }
+              pastOrders = pastOrders
             )
           }
 
@@ -329,7 +327,9 @@ fun AdminDashboardScreen(
 }
 
 @Composable
-private fun AdminTopHeader() {
+private fun AdminTopHeader(
+  onProfileClick: () -> Unit = {}
+) {
   val context = LocalContext.current
   val currentUser = remember {
     try {
@@ -347,6 +347,10 @@ private fun AdminTopHeader() {
         .takeIf { it.isNotBlank() }
       ?: "LazaroMandele"
   }
+  val adminPhotoUrl = remember(currentUser) {
+    UserSessionManager.getUserPhotoUrl(context)
+      ?: currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+  }
 
   BrandedWelcomeHeader(
     userName = adminDisplayName,
@@ -354,7 +358,19 @@ private fun AdminTopHeader() {
     logoTestTag = "admin_company_logo",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
-    trailingActions = null,
+    trailingActions = {
+      IconButton(
+        onClick = onProfileClick,
+        modifier = Modifier.size(48.dp).testTag("admin_header_user_avatar")
+      ) {
+        UserAvatar(
+          name = adminDisplayName,
+          photoUrl = adminPhotoUrl,
+          size = 36.dp,
+          contentDescription = "$adminDisplayName profile"
+        )
+      }
+    },
     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
   )
 }
@@ -529,19 +545,12 @@ private fun AdminOrdersPipelineTab(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column {
-        Text(
-          text = "Orders Management",
-          fontSize = 18.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextOnSurface
-        )
-        Text(
-          text = "Review incoming orders and mark ready for pickup",
-          fontSize = 11.5.sp,
-          color = TextSubdued
-        )
-      }
+      Text(
+        text = "Orders",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextOnSurface
+      )
       Surface(
         shape = RoundedCornerShape(9999.dp),
         color = BrandBlue.copy(alpha = 0.1f)
@@ -728,7 +737,7 @@ private fun AdminPendingStageList(
       modifier = Modifier.fillMaxSize(),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      items(orders, key = { it.orderNumber }) { order ->
+      items(orders, key = { it.orderNumber }, contentType = { "admin_pending_order" }) { order ->
         AdminPendingCustomerCard(
           order = order,
           onAccept = { onAccept(order) },
@@ -827,7 +836,7 @@ private fun AdminPendingCustomerCard(
           color = BrandBlue.copy(alpha = 0.1f)
         ) {
           Text(
-            text = "TZS ${NumberFormat.getNumberInstance(Locale.US).format(order.totalSpent)}",
+            text = FormatUtils.formatTzs(order.totalSpent),
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
             color = BrandBlue,
@@ -905,7 +914,7 @@ private fun AdminPendingCustomerCard(
                   }
                 }
                 Text(
-                  text = "TZS ${NumberFormat.getNumberInstance(Locale.US).format(item.totalPrice)}",
+                  text = FormatUtils.formatTzs(item.totalPrice),
                   fontSize = 11.5.sp,
                   color = TextSubdued
                 )
@@ -1096,7 +1105,7 @@ private fun AdminReadyStageList(
       modifier = Modifier.fillMaxSize(),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      items(orders, key = { it.orderNumber }) { order ->
+      items(orders, key = { it.orderNumber }, contentType = { "admin_ready_order" }) { order ->
         val customerId = getAdminCustomerId(order)
         Surface(
           shape = RoundedCornerShape(16.dp),
@@ -1265,7 +1274,7 @@ private fun AdminScanCustomerTab(
         }
 
         Text(
-          text = "Scan the customer's Cooking Order QR code to verify payment & order details.",
+          text = "Scan order QR code to verify pickup.",
           fontSize = 12.5.sp,
           color = TextSubdued,
           textAlign = TextAlign.Center
@@ -1319,7 +1328,7 @@ private fun AdminScanCustomerTab(
 
     // Results Header
     Text(
-      text = "Live Matched Orders (${filteredOrders.size})",
+      text = "Orders (${filteredOrders.size})",
       fontSize = 13.sp,
       fontWeight = FontWeight.Bold,
       color = TextOnSurface
@@ -1346,7 +1355,7 @@ private fun AdminScanCustomerTab(
           }
         }
       } else {
-        items(filteredOrders, key = { it.orderNumber }) { order ->
+        items(filteredOrders, key = { it.orderNumber }, contentType = { "admin_lookup_order" }) { order ->
           CleanLookupResultCard(
             order = order,
             onMarkReady = { onMarkReady(order) },
@@ -1452,6 +1461,10 @@ private fun AdminSettingsTab(
   val context = LocalContext.current
   val currentEmail = UserSessionManager.getCustomerEmail(context, "admin@peterchapati.tz")
   val currentName = UserSessionManager.getCustomerName(context, "Peter Chapati Staff")
+  val currentPhotoUrl = remember {
+    UserSessionManager.getUserPhotoUrl(context)
+      ?: AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+  }
 
   Column(
     modifier = Modifier
@@ -1461,7 +1474,7 @@ private fun AdminSettingsTab(
     verticalArrangement = Arrangement.spacedBy(16.dp)
   ) {
     Text(
-      text = "Staff & Admin Settings",
+      text = "Settings",
       fontSize = 18.sp,
       fontWeight = FontWeight.Bold,
       color = TextOnSurface
@@ -1480,15 +1493,13 @@ private fun AdminSettingsTab(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        Surface(
-          shape = CircleShape,
-          color = BrandBlue.copy(alpha = 0.12f),
-          modifier = Modifier.size(52.dp)
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Settings, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(26.dp))
-          }
-        }
+        UserAvatar(
+          name = currentName,
+          photoUrl = currentPhotoUrl,
+          size = 52.dp,
+          contentDescription = "$currentName profile picture",
+          modifier = Modifier.testTag("admin_settings_user_avatar")
+        )
 
         Column {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1506,7 +1517,7 @@ private fun AdminSettingsTab(
             )
           }
           Text(text = currentEmail, fontSize = 12.sp, color = TextSubdued)
-          Text(text = "Whitelisted Staff Privileges Active", fontSize = 11.sp, color = Color(0xFF10B981), fontWeight = FontWeight.Medium)
+          Text(text = "Admin Account", fontSize = 11.sp, color = Color(0xFF059669), fontWeight = FontWeight.Medium)
         }
       }
     }
@@ -1557,13 +1568,6 @@ private fun AdminSettingsTab(
             )
           }
         }
-
-        Text(
-          text = "Delivery fee is 0 TZS by default unless you configure it as any fixed amount below:",
-          fontSize = 12.sp,
-          color = TextSubdued,
-          lineHeight = 17.sp
-        )
 
         // Quick Preset Chips (0 TZS, 1,000 TZS, 1,500 TZS, 2,000 TZS)
         Row(
@@ -1658,7 +1662,7 @@ private fun AdminSettingsTab(
       )
       Spacer(modifier = Modifier.width(8.dp))
       Text(
-        text = "Sign Out of Admin Portal",
+        text = "Sign Out",
         fontSize = 13.5.sp,
         fontWeight = FontWeight.Bold,
         color = Color.White

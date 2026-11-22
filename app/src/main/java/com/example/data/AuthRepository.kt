@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -34,7 +35,8 @@ sealed class FirebaseAuthResult {
     val phone: String?,
     val role: String = "CUSTOMER",
     val profileSynced: Boolean = true,
-    val isAuthorizedAdmin: Boolean = false
+    val isAuthorizedAdmin: Boolean = false,
+    val photoUrl: String? = null
   ) : FirebaseAuthResult()
 
   data class Error(val message: String) : FirebaseAuthResult()
@@ -47,7 +49,8 @@ sealed class SessionRestoreResult {
     val fullName: String,
     val phone: String,
     val role: String,
-    val isAuthorizedAdmin: Boolean = false
+    val isAuthorizedAdmin: Boolean = false,
+    val photoUrl: String? = null
   ) : SessionRestoreResult()
 
   data object Unauthenticated : SessionRestoreResult()
@@ -144,7 +147,9 @@ object AuthRepository {
         fullName = result.fullName,
         phone = result.phone,
         userId = result.userId,
-        role = result.role
+        role = result.role,
+        photoUrl = result.photoUrl,
+        clearPhotoUrl = result.photoUrl.isNullOrBlank()
       )
     }
     return result
@@ -206,7 +211,8 @@ object AuthRepository {
         phone = resolvedPhone,
         role = resolvedRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        photoUrl = firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       )
     } catch (e: CancellationException) {
       throw e
@@ -233,7 +239,9 @@ object AuthRepository {
         fullName = result.fullName,
         phone = result.phone,
         userId = result.userId,
-        role = result.role
+        role = result.role,
+        photoUrl = result.photoUrl,
+        clearPhotoUrl = result.photoUrl.isNullOrBlank()
       )
     }
     return result
@@ -278,7 +286,8 @@ object AuthRepository {
         phone = resolvedPhone,
         role = resolvedRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        photoUrl = firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       )
     } catch (e: CancellationException) {
       throw e
@@ -295,14 +304,16 @@ object AuthRepository {
     context: Context,
     idToken: String,
     fallbackEmail: String,
-    fallbackName: String?
+    fallbackName: String?,
+    fallbackPhotoUrl: String? = null
   ): FirebaseAuthResult {
     val result = signInWithGoogleIdToken(
       auth = FirebaseClient.getAuth(),
       userRepository = FirestoreUserRepository(context),
       idToken = idToken,
       fallbackEmail = fallbackEmail,
-      fallbackName = fallbackName
+      fallbackName = fallbackName,
+      fallbackPhotoUrl = fallbackPhotoUrl
     )
     if (result is FirebaseAuthResult.Success) {
       UserSessionManager.saveSession(
@@ -311,7 +322,9 @@ object AuthRepository {
         fullName = result.fullName,
         phone = result.phone,
         userId = result.userId,
-        role = result.role
+        role = result.role,
+        photoUrl = result.photoUrl,
+        clearPhotoUrl = result.photoUrl.isNullOrBlank()
       )
     }
     return result
@@ -322,7 +335,8 @@ object AuthRepository {
     userRepository: FirestoreUserRepository,
     idToken: String,
     fallbackEmail: String,
-    fallbackName: String?
+    fallbackName: String?,
+    fallbackPhotoUrl: String? = null
   ): FirebaseAuthResult {
     if (idToken.isBlank()) {
       return FirebaseAuthResult.Error("Google sign-in returned an empty ID token.")
@@ -332,6 +346,22 @@ object AuthRepository {
       val authResult = auth.signInWithCredential(credential).awaitResult()
       val firebaseUser = authResult.user
         ?: return FirebaseAuthResult.Error("Firebase authentication returned no user.")
+
+      val resolvedPhotoUrl = firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+        ?: fallbackPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
+
+      if (firebaseUser.photoUrl == null && resolvedPhotoUrl != null) {
+        try {
+          val profileUpdates = UserProfileChangeRequest.Builder()
+            .setPhotoUri(Uri.parse(resolvedPhotoUrl))
+            .build()
+          firebaseUser.updateProfile(profileUpdates).awaitResult()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.w(TAG, "Best-effort photoUri sync skipped: ${e.message}")
+        }
+      }
 
       val profileResult = userRepository.getOrCreateCustomerProfile(
         user = firebaseUser,
@@ -356,7 +386,8 @@ object AuthRepository {
         phone = finalPhone,
         role = finalRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser)
+        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        photoUrl = resolvedPhotoUrl
       )
     } catch (e: CancellationException) {
       throw e
@@ -450,13 +481,19 @@ object AuthRepository {
     val role = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" }
       ?: if (isAuthorizedAdmin(refreshedUser)) "ADMIN" else "CUSTOMER"
 
+    val isGoogleAccount = refreshedUser.providerData.any { it.providerId == "google.com" }
+    val photoUrl = refreshedUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      ?: if (isGoogleAccount) UserSessionManager.getUserPhotoUrl(context) else null
+
     UserSessionManager.saveSession(
       context = context,
       email = email,
       fullName = fullName,
       phone = phone,
       userId = refreshedUser.uid,
-      role = role
+      role = role,
+      photoUrl = photoUrl,
+      clearPhotoUrl = photoUrl.isNullOrBlank()
     )
 
     return SessionRestoreResult.Authenticated(
@@ -465,7 +502,8 @@ object AuthRepository {
       fullName = fullName,
       phone = phone,
       role = role,
-      isAuthorizedAdmin = isAuthorizedAdmin(refreshedUser)
+      isAuthorizedAdmin = isAuthorizedAdmin(refreshedUser),
+      photoUrl = photoUrl
     )
   }
 

@@ -5,26 +5,42 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private object DataUriBitmapCache {
+  private val cache = LruCache<String, ImageBitmap>(24)
+
+  fun get(key: String): ImageBitmap? = cache.get(key)
+
+  fun put(key: String, bitmap: ImageBitmap) {
+    cache.put(key, bitmap)
+  }
+}
+
 /**
  * Renders a menu or cart product image from:
- * 1) Inline compressed data URI (`data:image/jpeg;base64,...`)
- * 2) Remote HTTPS / local content URI via Coil AsyncImage (with drawable fallback)
+ * 1) Inline compressed data URI (`data:image/jpeg;base64,...`) decoded asynchronously off the UI thread & LRU-cached
+ * 2) Remote HTTPS / local content URI via Coil AsyncImage (with crossfade, memory/disk cache, and drawable fallback)
  * 3) Built-in drawable resource ID
  */
 @Composable
@@ -35,7 +51,8 @@ fun MenuFoodImage(
   modifier: Modifier = Modifier,
   contentScale: ContentScale = ContentScale.Crop
 ) {
-  val trimmedUrl = imageUrl?.trim().orEmpty()
+  val context = LocalContext.current
+  val trimmedUrl = remember(imageUrl) { imageUrl?.trim().orEmpty() }
   if (trimmedUrl.isBlank()) {
     Image(
       painter = painterResource(id = imageRes),
@@ -47,12 +64,21 @@ fun MenuFoodImage(
   }
 
   if (trimmedUrl.startsWith("data:image/", ignoreCase = true)) {
-    val decodedBitmap: ImageBitmap? = remember(trimmedUrl) {
-      decodeDataUriToBitmap(trimmedUrl)
+    val cachedBitmap = remember(trimmedUrl) { DataUriBitmapCache.get(trimmedUrl) }
+    val decodedBitmap by produceState(initialValue = cachedBitmap, key1 = trimmedUrl) {
+      if (value == null) {
+        val decoded = withContext(Dispatchers.Default) {
+          decodeDataUriToBitmap(trimmedUrl)
+        }
+        if (decoded != null) {
+          DataUriBitmapCache.put(trimmedUrl, decoded)
+          value = decoded
+        }
+      }
     }
     if (decodedBitmap != null) {
       Image(
-        bitmap = decodedBitmap,
+        bitmap = decodedBitmap!!,
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier
@@ -68,8 +94,17 @@ fun MenuFoodImage(
     return
   }
 
+  val imageRequest = remember(trimmedUrl, context) {
+    ImageRequest.Builder(context)
+      .data(trimmedUrl)
+      .crossfade(true)
+      .memoryCachePolicy(CachePolicy.ENABLED)
+      .diskCachePolicy(CachePolicy.ENABLED)
+      .build()
+  }
+
   AsyncImage(
-    model = trimmedUrl,
+    model = imageRequest,
     contentDescription = contentDescription,
     contentScale = contentScale,
     placeholder = painterResource(id = imageRes),

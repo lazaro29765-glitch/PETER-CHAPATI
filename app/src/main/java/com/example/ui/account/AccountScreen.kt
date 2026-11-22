@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.LocalDining
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import com.example.ui.components.AppFloatingBottomBar
+import com.example.ui.components.UserAvatar
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -88,6 +89,7 @@ fun AccountScreen(
   userName: String = "Valued Customer",
   userEmail: String = "",
   userPhone: String = "",
+  userPhotoUrl: String? = null,
   onLogout: () -> Unit = {},
   onProfileUpdated: (name: String, phone: String) -> Unit = { _, _ -> },
   cartItemCount: Int = 0,
@@ -202,6 +204,12 @@ fun AccountScreen(
         ?: "Valued Customer"
       val displayPhone = profilePhone.ifBlank { savedPaymentPhone }
 
+      val resolvedPhotoUrl = remember(userPhotoUrl, isLoggedIn) {
+        userPhotoUrl?.takeIf { it.isNotBlank() }
+          ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
+          ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      }
+
       Surface(
         shape = RoundedCornerShape(20.dp),
         color = SurfacePure,
@@ -224,24 +232,13 @@ fun AccountScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.weight(1f)
           ) {
-            // Circular User Icon
-            Surface(
-              shape = CircleShape,
-              color = BrandBlue.copy(alpha = 0.12f),
-              border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
-              modifier = Modifier
-                .size(52.dp)
-                .testTag("settings_user_icon")
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(
-                  imageVector = Icons.Default.Person,
-                  contentDescription = "$displayName icon",
-                  tint = BrandBlue,
-                  modifier = Modifier.size(28.dp)
-                )
-              }
-            }
+            UserAvatar(
+              name = displayName,
+              photoUrl = resolvedPhotoUrl,
+              size = 52.dp,
+              contentDescription = "$displayName profile picture",
+              modifier = Modifier.testTag("settings_user_icon")
+            )
 
             // Name + Mobile Number directly below it
             Column(modifier = Modifier.weight(1f)) {

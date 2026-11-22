@@ -2,7 +2,7 @@ package com.example.ui.admin
 
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
-import java.text.NumberFormat
+import com.example.util.FormatUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -189,9 +189,7 @@ object AdminHomeAnalytics {
     )
   }
 
-  fun formatTzs(amount: Long): String {
-    return "TZS ${NumberFormat.getNumberInstance(Locale.US).format(amount)}"
-  }
+  fun formatTzs(amount: Long): String = FormatUtils.formatTzs(amount)
 
   fun formatCompactTzs(amount: Long): String {
     return when {

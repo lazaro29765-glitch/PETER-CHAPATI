@@ -62,8 +62,7 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
-import java.text.NumberFormat
-import java.util.Locale
+import com.example.util.FormatUtils
 
 enum class ServingPreference {
   DINE_IN,
@@ -869,6 +868,4 @@ fun ProductDetailScreen(
   }
 }
 
-private fun formatNumber(number: Int): String {
-  return NumberFormat.getNumberInstance(Locale.US).format(number)
-}
+private fun formatNumber(number: Int): String = FormatUtils.formatNumber(number)

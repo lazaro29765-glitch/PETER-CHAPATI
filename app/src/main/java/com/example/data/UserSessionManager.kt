@@ -15,6 +15,7 @@ object UserSessionManager {
   private const val KEY_CUSTOMER_PHONE = "customer_phone"
   private const val KEY_USER_ID = "customer_user_id"
   private const val KEY_USER_ROLE = "user_role"
+  private const val KEY_USER_PHOTO_URL = "customer_photo_url"
   private const val KEY_PORTAL_SELECTED = "portal_selected"
   private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
   private const val KEY_PROFIT_MARGIN_PERCENT = "profit_margin_percent"
@@ -83,7 +84,9 @@ object UserSessionManager {
     fullName: String? = null,
     phone: String? = null,
     userId: String? = null,
-    role: String? = null
+    role: String? = null,
+    photoUrl: String? = null,
+    clearPhotoUrl: Boolean = false
   ) {
     val resolvedRole = role?.uppercase()
       ?: if (isWhitelistedAdminEmail(email)) "ADMIN" else "CUSTOMER"
@@ -100,6 +103,12 @@ object UserSessionManager {
       }
       if (!resolvedUid.isNullOrBlank()) {
         putString(KEY_USER_ID, resolvedUid.trim())
+      }
+      val cleanPhoto = photoUrl?.trim()?.takeIf { it.isNotBlank() }
+      if (cleanPhoto != null) {
+        putString(KEY_USER_PHOTO_URL, cleanPhoto)
+      } else if (clearPhotoUrl) {
+        remove(KEY_USER_PHOTO_URL)
       }
       putString(KEY_USER_ROLE, resolvedRole)
       apply()
@@ -120,6 +129,22 @@ object UserSessionManager {
 
   fun getUserId(context: Context): String? {
     return getPrefs(context).getString(KEY_USER_ID, null)
+  }
+
+  fun getUserPhotoUrl(context: Context): String? {
+    return getPrefs(context).getString(KEY_USER_PHOTO_URL, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun setUserPhotoUrl(context: Context, photoUrl: String?) {
+    val clean = photoUrl?.trim()?.takeIf { it.isNotBlank() }
+    getPrefs(context).edit().apply {
+      if (clean != null) {
+        putString(KEY_USER_PHOTO_URL, clean)
+      } else {
+        remove(KEY_USER_PHOTO_URL)
+      }
+      apply()
+    }
   }
 
   fun getSavedPaymentPhone(context: Context): String {
@@ -181,6 +206,7 @@ object UserSessionManager {
       remove(KEY_CUSTOMER_PHONE)
       remove(KEY_USER_ID)
       remove(KEY_USER_ROLE)
+      remove(KEY_USER_PHOTO_URL)
       remove(KEY_PORTAL_SELECTED)
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)

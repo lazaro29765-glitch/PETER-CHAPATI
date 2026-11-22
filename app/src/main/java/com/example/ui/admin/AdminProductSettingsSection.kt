@@ -84,9 +84,8 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.FormatUtils
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
 
 private sealed class ProductCatalogSlot {
   data class Existing(val item: MenuItem) : ProductCatalogSlot()
@@ -131,7 +130,7 @@ fun AdminProductSettingsSection(
             modifier = Modifier.size(22.dp)
           )
           Text(
-            text = "Product Settings",
+            text = "Menu Products",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface
@@ -140,24 +139,17 @@ fun AdminProductSettingsSection(
 
         Surface(
           shape = RoundedCornerShape(9999.dp),
-          color = Color(0xFFECFDF5)
+          color = SecondaryContainer
         ) {
           Text(
-            text = "${menuItems.size} items • Live Sync",
+            text = "${menuItems.size} items",
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF047857),
+            fontWeight = FontWeight.SemiBold,
+            color = TextSubdued,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
           )
         }
       }
-
-      Text(
-        text = "Add product photos and prices below, or tap the + frame to publish a new dish directly to the customer menu.",
-        fontSize = 12.sp,
-        color = TextSubdued,
-        lineHeight = 17.sp
-      )
 
       // 2-column grid of current products + empty '+' frame slot at the end
       val slots = remember(menuItems) {
@@ -177,14 +169,16 @@ fun AdminProductSettingsSection(
             rowSlots.forEach { slot ->
               when (slot) {
                 is ProductCatalogSlot.Existing -> {
-                  AdminProductThumbnailCard(
-                    item = slot.item,
-                    onClick = {
-                      editingItem = slot.item
-                      isEditorOpen = true
-                    },
-                    modifier = Modifier.weight(1f)
-                  )
+                  androidx.compose.runtime.key(slot.item.id) {
+                    AdminProductThumbnailCard(
+                      item = slot.item,
+                      onClick = {
+                        editingItem = slot.item
+                        isEditorOpen = true
+                      },
+                      modifier = Modifier.weight(1f)
+                    )
+                  }
                 }
                 ProductCatalogSlot.AddNew -> {
                   AdminAddProductEmptyFrame(
@@ -275,7 +269,7 @@ private fun AdminProductThumbnailCard(
         overflow = TextOverflow.Ellipsis
       )
       Text(
-        text = "TZS ${NumberFormat.getNumberInstance(Locale.US).format(item.priceTzs)}",
+        text = FormatUtils.formatTzs(item.priceTzs),
         fontSize = 11.5.sp,
         fontWeight = FontWeight.SemiBold,
         color = BrandBlue,

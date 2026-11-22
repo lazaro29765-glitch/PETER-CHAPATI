@@ -23,6 +23,7 @@ import com.example.data.SessionRestoreResult
 import com.example.data.UserSessionManager
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
+import com.example.ui.account.AccountScreen
 import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.SignUpScreen
@@ -1006,5 +1007,69 @@ class AuthUiRobolectricTest {
     val custNotifTitle = shadowManager.allNotifications.first().extras
       .getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
     assertEquals("Order Ready", custNotifTitle)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun accountScreen_andHomeScreen_renderInitialsMonogramWhenNoGooglePhoto() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UserSessionManager.clearSession(context)
+    UserSessionManager.saveSession(
+      context = context,
+      email = "lazaro@chapati.tz",
+      fullName = "lazaro benitho",
+      phone = "+255712345678",
+      userId = "uid_initials_test",
+      photoUrl = null,
+      clearPhotoUrl = true
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AccountScreen(
+          onNavigateTab = {},
+          onBack = {},
+          isLoggedIn = true,
+          userName = "lazaro benitho",
+          userEmail = "lazaro@chapati.tz",
+          userPhone = "+255712345678",
+          userPhotoUrl = null
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("settings_user_icon", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("LB", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("lazaro benitho", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun homeScreen_rendersUserAvatarWithInitialsMonogram() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UserSessionManager.clearSession(context)
+    UserSessionManager.saveSession(
+      context = context,
+      email = "lazaro@chapati.tz",
+      fullName = "lazaro benitho",
+      userId = "uid_home_initials_test",
+      photoUrl = null,
+      clearPhotoUrl = true
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        HomeScreen(
+          userName = "lazaro benitho",
+          userPhotoUrl = null,
+          isLoggedIn = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("home_user_avatar", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("LB", useUnmergedTree = true).assertIsDisplayed()
   }
 }

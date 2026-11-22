@@ -135,6 +135,7 @@ fun HomeScreen(
   onUpdateLocation: (String) -> Unit = {},
   cartItemCount: Int = 0,
   userName: String = "Valued Customer",
+  userPhotoUrl: String? = null,
   isLoggedIn: Boolean = false,
   activeOrder: com.example.model.ActiveOrder? = null,
   activeOrders: List<com.example.model.ActiveOrder> = emptyList(),
@@ -159,7 +160,10 @@ fun HomeScreen(
 
   LaunchedEffect(retryMenuTrigger) {
     isLoadingMenu = menuItems.isEmpty()
-    val result = com.example.data.MenuRepository.refreshMenuFromFirestore(context)
+    val result = com.example.data.MenuRepository.refreshMenuFromFirestore(
+      context = context,
+      force = retryMenuTrigger > 0
+    )
     if (result.isSuccess) {
       menuError = null
     } else if (menuItems.isEmpty()) {
@@ -214,6 +218,7 @@ fun HomeScreen(
       HomeTopHeader(
         currentLocation = currentLocationAddress,
         userName = userName,
+        userPhotoUrl = userPhotoUrl,
         isLoggedIn = isLoggedIn,
         onOpenLocationPicker = { showLocationPicker = true },
         onOpenNotifications = { showNotificationsDialog = true },
@@ -323,6 +328,7 @@ fun HomeScreen(
 fun HomeTopHeader(
   currentLocation: String = "Prinsengracht 512, Dar es Salaam",
   userName: String = "Valued Customer",
+  userPhotoUrl: String? = null,
   isLoggedIn: Boolean = false,
   onOpenLocationPicker: () -> Unit = {},
   onOpenNotifications: () -> Unit = {},
@@ -338,13 +344,18 @@ fun HomeTopHeader(
       ?: com.example.data.AuthRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
       ?: "Customer"
   }
+  val resolvedPhotoUrl = remember(userPhotoUrl, isLoggedIn) {
+    userPhotoUrl?.takeIf { it.isNotBlank() }
+      ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
+      ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+  }
 
   Column(
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 20.dp, vertical = 8.dp)
   ) {
-    // 1. Top row: Branded Company Logo + Welcome + Username + Blue Verified Badge, and Search/Notification actions
+    // 1. Top row: Branded Company Logo + Welcome + Username + Blue Verified Badge, and Search/Notification/Profile actions
     com.example.ui.components.BrandedWelcomeHeader(
       userName = displayName,
       onIdentityClick = onProfileClick,
@@ -374,6 +385,18 @@ fun HomeTopHeader(
             contentDescription = "Notifications",
             tint = TextOnSurface,
             modifier = Modifier.size(22.dp)
+          )
+        }
+
+        IconButton(
+          onClick = { onProfileClick() },
+          modifier = Modifier.size(48.dp).testTag("home_user_avatar")
+        ) {
+          com.example.ui.components.UserAvatar(
+            name = displayName,
+            photoUrl = resolvedPhotoUrl,
+            size = 36.dp,
+            contentDescription = "$displayName profile"
           )
         }
       }
@@ -763,27 +786,31 @@ fun MenuSection(
       )
     } else {
       // 2 cards in 1 line; viewers can scroll down to view remaining cards
-      val rows = menuItems.chunked(2)
+      val rows = remember(menuItems) { menuItems.chunked(2) }
       Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxWidth()
       ) {
         rows.forEach { rowItems ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-          ) {
-            rowItems.forEach { item ->
-              ProductCard(
-                item = item,
-                onAdd = { onAddItem(item) },
-                onCardClick = { onSelectItem(item.id) },
-                modifier = Modifier.weight(1f)
-              )
-            }
-            // If odd number of items, maintain 50% width balance
-            if (rowItems.size == 1) {
-              Spacer(modifier = Modifier.weight(1f))
+          androidx.compose.runtime.key(rowItems.first().id) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              rowItems.forEach { item ->
+                androidx.compose.runtime.key(item.id) {
+                  ProductCard(
+                    item = item,
+                    onAdd = { onAddItem(item) },
+                    onCardClick = { onSelectItem(item.id) },
+                    modifier = Modifier.weight(1f)
+                  )
+                }
+              }
+              // If odd number of items, maintain 50% width balance
+              if (rowItems.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
+              }
             }
           }
         }

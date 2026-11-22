@@ -70,6 +70,7 @@ import com.example.data.firebase.UiState
 import com.example.ui.auth.GoogleSignInButton
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.UserAvatar
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -188,19 +189,12 @@ fun AdminCustomersTab(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column {
-        Text(
-          text = "Registered Customers",
-          fontSize = 18.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextOnSurface
-        )
-        Text(
-          text = "Customer accounts & total orders since registration",
-          fontSize = 11.5.sp,
-          color = TextSubdued
-        )
-      }
+      Text(
+        text = "Customers",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextOnSurface
+      )
 
       if (customersState is UiState.Success) {
         val list = (customersState as UiState.Success<List<RegisteredCustomerSummary>>).data
@@ -287,7 +281,8 @@ fun AdminCustomersTab(
                         context = context,
                         idToken = result.idToken,
                         fallbackEmail = result.email,
-                        fallbackName = result.displayName
+                        fallbackName = result.displayName,
+                        fallbackPhotoUrl = result.profilePictureUri
                       )
                     ) {
                       is FirebaseAuthResult.Success -> {
@@ -480,7 +475,8 @@ fun AdminCustomersTab(
           ) {
             items(
               items = filtered,
-              key = { it.profile.uid.ifBlank { it.profile.id } }
+              key = { it.profile.uid.ifBlank { it.profile.id } },
+              contentType = { "registered_customer" }
             ) { summary ->
               RegisteredCustomerRowCard(summary = summary)
             }
@@ -527,20 +523,12 @@ private fun RegisteredCustomerRowCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        Surface(
-          shape = CircleShape,
-          color = BrandBlue.copy(alpha = 0.12f),
-          modifier = Modifier.size(44.dp)
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Default.Person,
-              contentDescription = user.fullName,
-              tint = BrandBlue,
-              modifier = Modifier.size(22.dp)
-            )
-          }
-        }
+        UserAvatar(
+          name = user.fullName.ifBlank { "Registered Customer" },
+          photoUrl = null,
+          size = 44.dp,
+          contentDescription = user.fullName.ifBlank { "Registered Customer" }
+        )
 
         Column(modifier = Modifier.weight(1f)) {
           Text(

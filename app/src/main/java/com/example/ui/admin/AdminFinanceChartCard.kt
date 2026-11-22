@@ -1,7 +1,6 @@
 package com.example.ui.admin
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,23 +15,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,17 +39,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.PrimaryGreen
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 
 internal val AdminProfitEmerald = Color(0xFF059669)
-internal val AdminProfitEmeraldSoft = Color(0xFFECFDF5)
 
 @Composable
 internal fun AdminIncomeProfitChartCard(
@@ -66,35 +60,28 @@ internal fun AdminIncomeProfitChartCard(
   Surface(
     shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
+    shadowElevation = 1.dp,
+    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
     modifier = Modifier
       .fillMaxWidth()
       .testTag("admin_income_profit_chart_card")
   ) {
     Column(
-      modifier = Modifier.padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
+      modifier = Modifier.padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      // Header + Range Switcher
+      // Minimal header + segmented range selector
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Income & Daily Profit Trend",
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-          Text(
-            text = "Tap any day to inspect income vs profit",
-            fontSize = 11.sp,
-            color = TextSubdued
-          )
-        }
+        Text(
+          text = "Income & Profit",
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = TextOnSurface
+        )
 
         Row(
           modifier = Modifier
@@ -108,14 +95,15 @@ internal fun AdminIncomeProfitChartCard(
             Surface(
               onClick = { onSelectRange(range) },
               shape = RoundedCornerShape(9999.dp),
-              color = if (isSelected) BrandBlue else Color.Transparent,
+              color = if (isSelected) SurfacePure else Color.Transparent,
+              shadowElevation = if (isSelected) 1.dp else 0.dp,
               modifier = Modifier.testTag("chart_range_${range.label.lowercase()}")
             ) {
               Text(
                 text = range.label,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.White else TextSubdued,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) TextOnSurface else TextSubdued,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
               )
             }
@@ -123,132 +111,68 @@ internal fun AdminIncomeProfitChartCard(
         }
       }
 
-      // Series Legend
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .width(14.dp)
-              .height(3.dp)
-              .clip(RoundedCornerShape(9999.dp))
-              .background(BrandBlue)
-          )
-          Text(
-            text = "Income Trend",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface
-          )
-        }
-
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .size(10.dp)
-              .clip(RoundedCornerShape(3.dp))
-              .background(AdminProfitEmerald)
-          )
-          Text(
-            text = "Profit Gained / Day",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface
-          )
-        }
-      }
-
-      // Selected Day Callout Strip
+      // Single-line selected day readout + color legend
       if (inspectedDay != null) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = BackgroundCream,
-          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.8f)),
+        Row(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("chart_selected_day_callout")
+            .testTag("chart_selected_day_callout"),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
+          Text(
+            text = "${inspectedDay.fullDateLabel} · ${inspectedDay.orderCount} order${if (inspectedDay.orderCount == 1) "" else "s"}",
+            fontSize = 11.5.sp,
+            color = TextSubdued,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+          )
+
           Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              modifier = Modifier.weight(1f)
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-              Icon(
-                imageVector = Icons.Default.CalendarToday,
-                contentDescription = null,
-                tint = BrandBlue,
-                modifier = Modifier.size(14.dp)
+              Box(
+                modifier = Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(BrandBlue)
               )
-              Column {
-                Text(
-                  text = inspectedDay.fullDateLabel,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = TextOnSurface,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                  text = "${inspectedDay.orderCount} order${if (inspectedDay.orderCount == 1) "" else "s"}",
-                  fontSize = 10.sp,
-                  color = TextSubdued
-                )
-              }
+              Text(
+                text = AdminHomeAnalytics.formatTzs(inspectedDay.incomeTzs),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextOnSurface
+              )
             }
 
             Row(
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-              verticalAlignment = Alignment.CenterVertically
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-              Column(horizontalAlignment = Alignment.End) {
-                Text(
-                  text = "Income",
-                  fontSize = 9.5.sp,
-                  color = TextSubdued
-                )
-                Text(
-                  text = AdminHomeAnalytics.formatTzs(inspectedDay.incomeTzs),
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = BrandBlue
-                )
-              }
-
-              Column(horizontalAlignment = Alignment.End) {
-                Text(
-                  text = "Profit",
-                  fontSize = 9.5.sp,
-                  color = TextSubdued
-                )
-                Text(
-                  text = AdminHomeAnalytics.formatTzs(inspectedDay.profitTzs),
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = AdminProfitEmerald
-                )
-              }
+              Box(
+                modifier = Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(AdminProfitEmerald)
+              )
+              Text(
+                text = AdminHomeAnalytics.formatTzs(inspectedDay.profitTzs),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AdminProfitEmerald
+              )
             }
           }
         }
       }
 
-      // Canvas Chart (Y-axis labels + Dual Income Curve & Daily Profit Bars)
+      // Clean dual-series Canvas chart
       val points = summary.dailyPoints
       val maxIncome = (points.maxOfOrNull { it.incomeTzs } ?: 0L).coerceAtLeast(1L)
       val yAxisTopValue = if (summary.periodIncomeTzs == 0L) 10_000L else maxIncome
@@ -256,14 +180,13 @@ internal fun AdminIncomeProfitChartCard(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(190.dp),
+          .height(184.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Y-Axis Labels Column
         Column(
           modifier = Modifier
-            .width(38.dp)
-            .height(176.dp)
+            .width(34.dp)
+            .height(170.dp)
             .padding(vertical = 4.dp),
           verticalArrangement = Arrangement.SpaceBetween,
           horizontalAlignment = Alignment.End
@@ -285,10 +208,9 @@ internal fun AdminIncomeProfitChartCard(
           )
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        // Interactive Canvas Plot
-        Canvas(
+        Spacer(
           modifier = Modifier
             .weight(1f)
             .fillMaxSize()
@@ -302,159 +224,114 @@ internal fun AdminIncomeProfitChartCard(
                 }
               }
             }
-        ) {
-          val chartTop = 10.dp.toPx()
-          val chartBottom = size.height - 12.dp.toPx()
-          val chartHeight = (chartBottom - chartTop).coerceAtLeast(1f)
-          val n = points.size
-          if (n == 0) return@Canvas
-
-          val slotWidth = size.width / n.toFloat()
-
-          // Horizontal dashed gridlines (Top, Middle, Bottom)
-          val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-          listOf(0f, 0.5f, 1f).forEach { fraction ->
-            val y = chartTop + chartHeight * fraction
-            drawLine(
-              color = BorderMuted.copy(alpha = if (fraction == 1f) 0.9f else 0.55f),
-              start = Offset(0f, y),
-              end = Offset(size.width, y),
-              strokeWidth = if (fraction == 1f) 1.5.dp.toPx() else 1.dp.toPx(),
-              pathEffect = if (fraction == 1f) null else dashEffect
-            )
-          }
-
-          // Vertical guide line for selected day
-          if (selectedDayIndex in points.indices) {
-            val selectedX = slotWidth * selectedDayIndex + slotWidth / 2f
-            drawLine(
-              color = BrandBlue.copy(alpha = 0.25f),
-              start = Offset(selectedX, chartTop),
-              end = Offset(selectedX, chartBottom),
-              strokeWidth = 1.5.dp.toPx(),
-              pathEffect = dashEffect
-            )
-          }
-
-          // 1. Daily Profit Bars (Emerald) + subtle Income column backdrop
-          val barWidth = (slotWidth * 0.44f).coerceIn(5.dp.toPx(), 24.dp.toPx())
-          val incomeOffsets = ArrayList<Offset>(n)
-
-          points.forEachIndexed { index, pt ->
-            val centerX = slotWidth * index + slotWidth / 2f
-            val isSelected = index == selectedDayIndex
-
-            val incomeFraction = if (summary.periodIncomeTzs == 0L) 0f else (pt.incomeTzs.toFloat() / maxIncome.toFloat()).coerceIn(0f, 1f)
-            val profitFraction = if (summary.periodIncomeTzs == 0L) 0f else (pt.profitTzs.toFloat() / maxIncome.toFloat()).coerceIn(0f, 1f)
-
-            val incomeY = chartBottom - (incomeFraction * chartHeight)
-            incomeOffsets.add(Offset(centerX, incomeY))
-
-            // Faint income shadow bar behind profit bar
-            if (incomeFraction > 0f) {
-              val incBarHeight = (incomeFraction * chartHeight).coerceAtLeast(3.dp.toPx())
-              drawRoundRect(
-                color = BrandBlue.copy(alpha = if (isSelected) 0.16f else 0.08f),
-                topLeft = Offset(centerX - barWidth / 2f, chartBottom - incBarHeight),
-                size = Size(barWidth, incBarHeight),
-                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            .drawWithCache {
+              val chartTop = 10.dp.toPx()
+              val chartBottom = size.height - 10.dp.toPx()
+              val chartHeight = (chartBottom - chartTop).coerceAtLeast(1f)
+              val n = points.size
+              val slotWidth = if (n > 0) size.width / n.toFloat() else 0f
+              val barWidth = (slotWidth * 0.36f).coerceIn(4.dp.toPx(), 18.dp.toPx())
+              val barCorner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+              val minBarHeight = 4.dp.toPx()
+              val hairlineStrokeWidth = 1.dp.toPx()
+              val lineStroke = Stroke(
+                width = 2.2.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
               )
-            }
-
-            // Solid Profit Gained emerald bar
-            if (profitFraction > 0f) {
-              val profitBarHeight = (profitFraction * chartHeight).coerceAtLeast(4.dp.toPx())
-              drawRoundRect(
-                color = if (isSelected) AdminProfitEmerald else AdminProfitEmerald.copy(alpha = 0.78f),
-                topLeft = Offset(centerX - barWidth / 2f, chartBottom - profitBarHeight),
-                size = Size(barWidth, profitBarHeight),
-                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-              )
-            } else {
-              // Flat zero baseline marker so empty days remain legible
-              drawRoundRect(
-                color = BorderMuted.copy(alpha = 0.65f),
-                topLeft = Offset(centerX - barWidth / 2f, chartBottom - 2.dp.toPx()),
-                size = Size(barWidth, 2.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-              )
-            }
-          }
-
-          // 2. Smooth Income Trend Line & Gradient Area Fill
-          if (incomeOffsets.size >= 2 && summary.periodIncomeTzs > 0L) {
-            val linePath = Path().apply {
-              moveTo(incomeOffsets[0].x, incomeOffsets[0].y)
-              for (i in 0 until incomeOffsets.lastIndex) {
-                val p0 = incomeOffsets[i]
-                val p1 = incomeOffsets[i + 1]
-                val midX = (p0.x + p1.x) / 2f
-                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-              }
-            }
-
-            val areaPath = Path().apply {
-              addPath(linePath)
-              lineTo(incomeOffsets.last().x, chartBottom)
-              lineTo(incomeOffsets.first().x, chartBottom)
-              close()
-            }
-
-            drawPath(
-              path = areaPath,
-              brush = Brush.verticalGradient(
+              val pointRingStroke = Stroke(width = 2.dp.toPx())
+              val areaBrush = Brush.verticalGradient(
                 colors = listOf(
-                  BrandBlue.copy(alpha = 0.22f),
-                  BrandBlue.copy(alpha = 0.01f)
+                  BrandBlue.copy(alpha = 0.14f),
+                  BrandBlue.copy(alpha = 0.0f)
                 ),
                 startY = chartTop,
                 endY = chartBottom
               )
-            )
 
-            drawPath(
-              path = linePath,
-              color = BrandBlue,
-              style = Stroke(
-                width = 2.6.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-              )
-            )
-          }
-
-          // 3. Income Trend Circular Nodes (always highlight selected point)
-          incomeOffsets.forEachIndexed { index, center ->
-            val isSelected = index == selectedDayIndex
-            if (isSelected || summary.periodIncomeTzs > 0L) {
-              if (isSelected) {
-                drawCircle(
-                  color = BrandBlue.copy(alpha = 0.22f),
-                  radius = 8.dp.toPx(),
-                  center = center
-                )
+              val incomeOffsets = ArrayList<Offset>(n)
+              val profitBarHeights = FloatArray(n)
+              if (n > 0) {
+                points.forEachIndexed { index, pt ->
+                  val centerX = slotWidth * index + slotWidth / 2f
+                  val incomeFraction = if (summary.periodIncomeTzs == 0L) 0f else (pt.incomeTzs.toFloat() / maxIncome.toFloat()).coerceIn(0f, 1f)
+                  val profitFraction = if (summary.periodIncomeTzs == 0L) 0f else (pt.profitTzs.toFloat() / maxIncome.toFloat()).coerceIn(0f, 1f)
+                  incomeOffsets.add(Offset(centerX, chartBottom - (incomeFraction * chartHeight)))
+                  profitBarHeights[index] = if (profitFraction > 0f) {
+                    (profitFraction * chartHeight).coerceAtLeast(minBarHeight)
+                  } else {
+                    0f
+                  }
+                }
               }
-              drawCircle(
-                color = SurfacePure,
-                radius = if (isSelected) 4.8.dp.toPx() else 3.2.dp.toPx(),
-                center = center
-              )
-              drawCircle(
-                color = BrandBlue,
-                radius = if (isSelected) 4.8.dp.toPx() else 3.2.dp.toPx(),
-                center = center,
-                style = Stroke(width = if (isSelected) 2.5.dp.toPx() else 1.8.dp.toPx())
-              )
+
+              val linePath = Path()
+              val areaPath = Path()
+              if (incomeOffsets.size >= 2 && summary.periodIncomeTzs > 0L) {
+                linePath.moveTo(incomeOffsets[0].x, incomeOffsets[0].y)
+                for (i in 0 until incomeOffsets.lastIndex) {
+                  val p0 = incomeOffsets[i]
+                  val p1 = incomeOffsets[i + 1]
+                  val midX = (p0.x + p1.x) / 2f
+                  linePath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+                areaPath.addPath(linePath)
+                areaPath.lineTo(incomeOffsets.last().x, chartBottom)
+                areaPath.lineTo(incomeOffsets.first().x, chartBottom)
+                areaPath.close()
+              }
+
+              val gridYTop = chartTop
+              val gridYMid = chartTop + chartHeight * 0.5f
+              val gridYBottom = chartBottom
+              val gridLineColorLight = BorderMuted.copy(alpha = 0.30f)
+              val gridLineColorBase = BorderMuted.copy(alpha = 0.65f)
+              val mutedBarColor = AdminProfitEmerald.copy(alpha = 0.68f)
+              val haloRadius = 8.dp.toPx()
+              val dotRadius = 4.2.dp.toPx()
+              val haloColor = BrandBlue.copy(alpha = 0.16f)
+
+              onDrawBehind {
+                if (n == 0) return@onDrawBehind
+
+                drawLine(gridLineColorLight, Offset(0f, gridYTop), Offset(size.width, gridYTop), hairlineStrokeWidth)
+                drawLine(gridLineColorLight, Offset(0f, gridYMid), Offset(size.width, gridYMid), hairlineStrokeWidth)
+                drawLine(gridLineColorBase, Offset(0f, gridYBottom), Offset(size.width, gridYBottom), hairlineStrokeWidth)
+
+                for (index in 0 until n) {
+                  val profitBarHeight = profitBarHeights[index]
+                  if (profitBarHeight > 0f) {
+                    val centerX = incomeOffsets[index].x
+                    drawRoundRect(
+                      color = if (index == selectedDayIndex) AdminProfitEmerald else mutedBarColor,
+                      topLeft = Offset(centerX - barWidth / 2f, chartBottom - profitBarHeight),
+                      size = Size(barWidth, profitBarHeight),
+                      cornerRadius = barCorner
+                    )
+                  }
+                }
+
+                if (incomeOffsets.size >= 2 && summary.periodIncomeTzs > 0L) {
+                  drawPath(path = areaPath, brush = areaBrush)
+                  drawPath(path = linePath, color = BrandBlue, style = lineStroke)
+                }
+
+                if (selectedDayIndex in incomeOffsets.indices) {
+                  val center = incomeOffsets[selectedDayIndex]
+                  drawCircle(color = haloColor, radius = haloRadius, center = center)
+                  drawCircle(color = SurfacePure, radius = dotRadius, center = center)
+                  drawCircle(color = BrandBlue, radius = dotRadius, center = center, style = pointRingStroke)
+                }
+              }
             }
-          }
-        }
+        )
       }
 
-      // X-Axis Day Labels Row
+      // X-axis date labels
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(start = 44.dp),
+          .padding(start = 42.dp),
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
         val labelStep = when (selectedRange) {
@@ -474,7 +351,7 @@ internal fun AdminIncomeProfitChartCard(
             Text(
               text = if (showLabel) pt.dayShortLabel else "",
               fontSize = 9.5.sp,
-              fontWeight = if (isSelected || pt.isToday) FontWeight.Bold else FontWeight.Medium,
+              fontWeight = if (isSelected || pt.isToday) FontWeight.SemiBold else FontWeight.Normal,
               color = if (isSelected) BrandBlue else TextSubdued,
               maxLines = 1
             )
@@ -483,21 +360,12 @@ internal fun AdminIncomeProfitChartCard(
       }
 
       if (summary.periodIncomeTzs == 0L) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = AdminProfitEmeraldSoft,
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chart_empty_notice")
-        ) {
-          Text(
-            text = "No verified or completed orders in this window yet. New paid orders automatically populate your daily income & profit chart.",
-            fontSize = 11.5.sp,
-            color = PrimaryGreen,
-            lineHeight = 16.sp,
-            modifier = Modifier.padding(11.dp)
-          )
-        }
+        Text(
+          text = "No completed orders in this period yet.",
+          fontSize = 11.5.sp,
+          color = TextSubdued,
+          modifier = Modifier.testTag("chart_empty_notice")
+        )
       }
     }
   }

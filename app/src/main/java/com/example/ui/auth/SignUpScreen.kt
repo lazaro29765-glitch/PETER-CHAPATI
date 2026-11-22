@@ -191,7 +191,8 @@ fun SignUpScreen(
             context = context,
             idToken = result.idToken,
             fallbackEmail = result.email,
-            fallbackName = result.displayName
+            fallbackName = result.displayName,
+            fallbackPhotoUrl = result.profilePictureUri
           )) {
             is FirebaseAuthResult.Success -> {
               isGoogleLoading = false

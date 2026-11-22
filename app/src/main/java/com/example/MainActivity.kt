@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,9 +134,19 @@ fun MainAppNavHost(
       }
     )
   }
+  var customerPhotoUrl by remember {
+    mutableStateOf(
+      if (isSignedInProvider()) {
+        UserSessionManager.getUserPhotoUrl(context)
+          ?: AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      } else {
+        null
+      }
+    )
+  }
 
   val cartItems = remember { mutableStateListOf<CartItem>() }
-  val cartItemCount = cartItems.sumOf { it.quantity }
+  val cartItemCount by remember { derivedStateOf { cartItems.sumOf { it.quantity } } }
 
   // Live reactive active orders synced immediately across Customer & Admin workflows
   val liveActiveOrders by OrderRepository.activeOrdersFlow.collectAsState()
@@ -156,6 +167,7 @@ fun MainAppNavHost(
     customerName = "Valued Customer"
     customerEmail = ""
     customerPhone = ""
+    customerPhotoUrl = null
     cartItems.clear()
     activeOrders = emptyList()
     selectedProductCategory = null
@@ -178,7 +190,8 @@ fun MainAppNavHost(
     email: String,
     name: String?,
     phone: String?,
-    isAuthorizedAdmin: Boolean
+    isAuthorizedAdmin: Boolean,
+    photoUrl: String? = null
   ) {
     UserSessionManager.setOnboardingCompleted(context, true)
     cameFromOnboarding = false
@@ -186,6 +199,9 @@ fun MainAppNavHost(
     customerEmail = email
     if (!name.isNullOrBlank()) customerName = name
     if (!phone.isNullOrBlank()) customerPhone = phone
+    customerPhotoUrl = photoUrl?.takeIf { it.isNotBlank() }
+      ?: UserSessionManager.getUserPhotoUrl(context)
+      ?: AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
     authNotice = null
     currentAuthDestination = null
 
@@ -360,7 +376,8 @@ fun MainAppNavHost(
                     email = restore.email,
                     name = restore.fullName,
                     phone = restore.phone,
-                    isAuthorizedAdmin = restore.isAuthorizedAdmin
+                    isAuthorizedAdmin = restore.isAuthorizedAdmin,
+                    photoUrl = restore.photoUrl
                   )
                 }
                 is SessionRestoreResult.SessionExpired -> {
@@ -512,6 +529,7 @@ fun MainAppNavHost(
                   onUpdateLocation = { newAddress -> currentLocationAddress = newAddress },
                   cartItemCount = cartItemCount,
                   userName = customerName,
+                  userPhotoUrl = customerPhotoUrl,
                   isLoggedIn = isLoggedIn,
                   activeOrder = activeOrders.firstOrNull(),
                   activeOrders = activeOrders
@@ -569,6 +587,7 @@ fun MainAppNavHost(
                   userName = customerName,
                   userEmail = customerEmail,
                   userPhone = customerPhone,
+                  userPhotoUrl = customerPhotoUrl,
                   cartItemCount = cartItemCount,
                   onProfileUpdated = { updatedName, updatedPhone ->
                     if (updatedName.isNotBlank()) customerName = updatedName

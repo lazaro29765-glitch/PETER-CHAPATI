@@ -16,36 +16,41 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(
   onSplashFinished: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val scaleAnim = remember { Animatable(0.85f) }
+  val scaleAnim = remember { Animatable(0.88f) }
   val alphaAnim = remember { Animatable(0f) }
 
   LaunchedEffect(Unit) {
-    // Smooth entry animation
-    alphaAnim.animateTo(
-      targetValue = 1f,
-      animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
-    )
-    scaleAnim.animateTo(
-      targetValue = 1f,
-      animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
-    )
-    // Display splash longer then advance to main app
-    delay(3400)
+    coroutineScope {
+      launch {
+        alphaAnim.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+      }
+      launch {
+        scaleAnim.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+      }
+    }
+    delay(650L)
     onSplashFinished()
   }
 
@@ -65,8 +70,12 @@ fun SplashScreen(
       contentScale = ContentScale.Fit,
       modifier = Modifier
         .size(280.dp)
-        .scale(scaleAnim.value)
-        .alpha(alphaAnim.value)
+        .graphicsLayer {
+          val s = scaleAnim.value
+          scaleX = s
+          scaleY = s
+          alpha = alphaAnim.value
+        }
         .testTag("splash_peter_chapati_logo")
     )
   }

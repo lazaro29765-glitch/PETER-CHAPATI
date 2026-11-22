@@ -251,4 +251,66 @@ class ExampleRobolectricTest {
     val completedOrder = placedOrder.copy(status = "COMPLETED")
     assertEquals(3, completedOrder.statusStep)
   }
+
+  @Test
+  fun `verify UserAvatarUtils extractInitials formats multiword and singleword names`() {
+    assertEquals("LB", com.example.ui.components.UserAvatarUtils.extractInitials("lazaro benitho"))
+    assertEquals("LB", com.example.ui.components.UserAvatarUtils.extractInitials("Lazaro Benitho"))
+    assertEquals("PC", com.example.ui.components.UserAvatarUtils.extractInitials("  Peter   John  Chapati "))
+    assertEquals("L", com.example.ui.components.UserAvatarUtils.extractInitials("Lazaro"))
+    assertEquals("U", com.example.ui.components.UserAvatarUtils.extractInitials("   "))
+    assertEquals("U", com.example.ui.components.UserAvatarUtils.extractInitials(null))
+  }
+
+  @Test
+  fun `verify UserSessionManager persists preserves and clears photoUrl`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UserSessionManager.clearSession(context)
+    assertEquals(null, UserSessionManager.getUserPhotoUrl(context))
+
+    // Google login stores photoUrl
+    UserSessionManager.saveSession(
+      context = context,
+      email = "lazaro@gmail.com",
+      fullName = "Lazaro Benitho",
+      userId = "uid_google_1",
+      photoUrl = "https://lh3.googleusercontent.com/a/avatar.jpg"
+    )
+    assertEquals(
+      "https://lh3.googleusercontent.com/a/avatar.jpg",
+      UserSessionManager.getUserPhotoUrl(context)
+    )
+
+    // Profile edit without clearPhotoUrl preserves existing Google photoUrl
+    UserSessionManager.saveSession(
+      context = context,
+      email = "lazaro@gmail.com",
+      fullName = "Lazaro Benitho",
+      phone = "+255712000111"
+    )
+    assertEquals(
+      "https://lh3.googleusercontent.com/a/avatar.jpg",
+      UserSessionManager.getUserPhotoUrl(context)
+    )
+
+    // Email/password login without photo clears previous Google photoUrl
+    UserSessionManager.saveSession(
+      context = context,
+      email = "emailuser@example.com",
+      fullName = "Email User",
+      userId = "uid_email_2",
+      photoUrl = null,
+      clearPhotoUrl = true
+    )
+    assertEquals(null, UserSessionManager.getUserPhotoUrl(context))
+  }
+
+  @Test
+  fun `verify custom adaptive and legacy launcher icons are present and decodable`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    assertTrue(context.resources.getDrawable(R.mipmap.ic_launcher, null) != null)
+    assertTrue(context.resources.getDrawable(R.mipmap.ic_launcher_round, null) != null)
+    assertTrue(context.resources.getDrawable(R.drawable.ic_launcher_logo_foreground, null) != null)
+  }
 }
+

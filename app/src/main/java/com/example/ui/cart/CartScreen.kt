@@ -91,9 +91,9 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.FormatUtils
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -122,7 +122,7 @@ fun CartScreen(
   modifier: Modifier = Modifier,
 ) {
   val isEmpty = cartItems.isEmpty()
-  val totalItemCount = cartItems.sumOf { it.quantity }
+  val totalItemCount = remember(cartItems.size, cartItems.toList()) { cartItems.sumOf { it.quantity } }
 
   Box(
     modifier = modifier
@@ -554,13 +554,15 @@ fun FilledCartView(
           .padding(horizontal = 20.dp)
       ) {
         cartItems.forEachIndexed { index, item ->
-          CartItemRow(
-            item = item,
-            onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
-            onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
-          )
-          if (index < cartItems.size - 1) {
-            HorizontalDivider(color = Color.Black.copy(alpha = 0.05f), thickness = 1.dp)
+          androidx.compose.runtime.key(item.id) {
+            CartItemRow(
+              item = item,
+              onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
+              onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
+            )
+            if (index < cartItems.size - 1) {
+              HorizontalDivider(color = Color.Black.copy(alpha = 0.05f), thickness = 1.dp)
+            }
           }
         }
       }
@@ -1353,6 +1355,4 @@ fun CartItemRow(
   }
 }
 
-private fun formatCurrency(amount: Int): String {
-  return NumberFormat.getNumberInstance(Locale.US).format(amount)
-}
+private fun formatCurrency(amount: Int): String = FormatUtils.formatNumber(amount)

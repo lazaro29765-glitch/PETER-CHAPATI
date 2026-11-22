@@ -49,13 +49,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,8 +84,9 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.FormatUtils
 import kotlinx.coroutines.flow.Flow
-import java.text.NumberFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -123,12 +125,15 @@ fun OrdersScreen(
     localActiveOrders = OrderRepository.syncFromStorage(context)
   }
 
-  // Periodic timer checking every 10 seconds for 5-minute ready expiration
+  // Periodic timer checking every 10 seconds for 5-minute ready expiration (updates state only on change)
   LaunchedEffect(Unit) {
     while (true) {
       kotlinx.coroutines.delay(10_000L)
       OrderRepository.checkAndExpireReadyOrders(context)
-      localActiveOrders = OrderRepository.getActiveOrders(context)
+      val latest = OrderRepository.getActiveOrders(context)
+      if (latest != localActiveOrders) {
+        localActiveOrders = latest
+      }
     }
   }
 
@@ -361,14 +366,16 @@ fun OrdersScreen(
                     )
                   }
                   currentActiveOrders.forEach { order ->
-                    ActiveOrderCardView(
-                      activeOrder = order,
-                      onShowOrderQr = if (OrderQrEligibility.isEligibleForCustomerQr(order)) {
-                        { selectedQrOrder = order }
-                      } else {
-                        null
-                      }
-                    )
+                    key(order.orderNumber) {
+                      ActiveOrderCardView(
+                        activeOrder = order,
+                        onShowOrderQr = if (OrderQrEligibility.isEligibleForCustomerQr(order)) {
+                          { selectedQrOrder = order }
+                        } else {
+                          null
+                        }
+                      )
+                    }
                   }
                 }
               }
@@ -564,8 +571,15 @@ fun ActiveOrderCardView(
           modifier = Modifier
             .size(120.dp)
             .align(Alignment.TopEnd)
-            .blur(32.dp)
-            .background(BrandBlue.copy(alpha = 0.12f), CircleShape)
+            .background(
+              Brush.radialGradient(
+                colors = listOf(
+                  BrandBlue.copy(alpha = 0.14f),
+                  BrandBlue.copy(alpha = 0.0f)
+                )
+              ),
+              CircleShape
+            )
         )
 
         Column(modifier = Modifier.padding(20.dp)) {
@@ -932,18 +946,16 @@ fun RecentOrdersView(
 ) {
   // Group past orders by date: Today, Yesterday, or actual date (e.g. "12 Oct 2026")
   val groupedOrders = remember(pastOrders) {
-    val calNow = java.util.Calendar.getInstance()
-    val nowYear = calNow.get(java.util.Calendar.YEAR)
-    val nowDay = calNow.get(java.util.Calendar.DAY_OF_YEAR)
-
+    val calNow = Calendar.getInstance()
+    val nowYear = calNow.get(Calendar.YEAR)
+    val nowDay = calNow.get(Calendar.DAY_OF_YEAR)
+    val calOrder = Calendar.getInstance()
     val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", Locale.US)
 
     pastOrders.groupBy { order ->
-      val calOrder = java.util.Calendar.getInstance().apply {
-        timeInMillis = order.dateCompletedMillis
-      }
-      val orderYear = calOrder.get(java.util.Calendar.YEAR)
-      val orderDay = calOrder.get(java.util.Calendar.DAY_OF_YEAR)
+      calOrder.timeInMillis = order.dateCompletedMillis
+      val orderYear = calOrder.get(Calendar.YEAR)
+      val orderDay = calOrder.get(Calendar.DAY_OF_YEAR)
 
       if (nowYear == orderYear && nowDay == orderDay) {
         "Today"
@@ -1016,13 +1028,14 @@ fun RecentOrdersView(
 
             // Orders list in this date bucket
             ordersInGroup.forEach { order ->
-              Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = SurfacePure,
-                shadowElevation = 1.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().clickable { onViewReceipt(order) }
-              ) {
+              key(order.id) {
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = SurfacePure,
+                  shadowElevation = 1.dp,
+                  border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+                  modifier = Modifier.fillMaxWidth().clickable { onViewReceipt(order) }
+                ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                   // Order Number on left, Price on far right
                   Row(
@@ -1094,7 +1107,6 @@ fun RecentOrdersView(
     }
   }
 }
-
-private fun formatNumber(number: Int): String {
-  return NumberFormat.getNumberInstance(Locale.US).format(number)
 }
+
+private fun formatNumber(number: Int): String = FormatUtils.formatNumber(number)

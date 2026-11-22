@@ -88,6 +88,10 @@ object MenuRepository {
   @Volatile
   private var realtimeSyncJob: Job? = null
 
+  @Volatile
+  private var lastRefreshMillis: Long = 0L
+  private const val REFRESH_COOLDOWN_MS = 60_000L
+
   fun getCategories(): List<CategoryItem> = listOf(
     CategoryItem("chapati", "Chapati", R.drawable.cat_chapati, isBold = true),
     CategoryItem("beans", "Beans", R.drawable.cat_beans),
@@ -140,14 +144,26 @@ object MenuRepository {
     }
   }
 
-  suspend fun refreshMenuFromFirestore(context: Context): Result<List<MenuItem>> {
+  suspend fun refreshMenuFromFirestore(
+    context: Context,
+    force: Boolean = false
+  ): Result<List<MenuItem>> {
     startRealtimeSync(context)
     if (!isFirebaseInitialized(context)) {
       return Result.success(getSignatureKitchenMenu())
     }
+    val now = System.currentTimeMillis()
+    if (!force &&
+      realtimeSyncJob?.isActive == true &&
+      cachedMenuItems.isNotEmpty() &&
+      now - lastRefreshMillis < REFRESH_COOLDOWN_MS
+    ) {
+      return Result.success(cachedMenuItems)
+    }
     return try {
       val result = FirestoreMenuRepository(context).getMenuItems()
       if (result.isSuccess) {
+        lastRefreshMillis = System.currentTimeMillis()
         val remoteItems = result.getOrNull().orEmpty()
         val merged = if (remoteItems.isNotEmpty()) mergeRemoteWithDefaults(remoteItems) else getSignatureKitchenMenu()
         setCachedMenuItems(merged)
@@ -324,6 +340,7 @@ object MenuRepository {
   fun resetForTest() {
     realtimeSyncJob?.cancel()
     realtimeSyncJob = null
+    lastRefreshMillis = 0L
     _menuSyncError.value = null
     setCachedMenuItems(DEFAULT_APPROVED_MENU)
   }
