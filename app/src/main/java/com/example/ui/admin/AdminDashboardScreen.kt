@@ -97,6 +97,7 @@ import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.BusinessSettingsRepository
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
@@ -105,8 +106,8 @@ import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.BrandedWelcomeHeader
-import com.example.ui.components.UserAvatar
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -115,6 +116,7 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Navigation tabs for Admin App (Home analytics, Orders pipeline, Registered Customers, Scan & Lookup, Settings)
@@ -144,17 +146,18 @@ fun AdminDashboardScreen(
   val coroutineScope = rememberCoroutineScope()
   var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
   var showQrScanner by remember { mutableStateOf(false) }
+  var isRefreshing by remember { mutableStateOf(false) }
+  var customerRefreshTrigger by remember { mutableIntStateOf(0) }
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
   var actionError by remember { mutableStateOf<AppError?>(null) }
 
-  // Load real customer orders, menu catalog sync, and purge any lingering mock items
+  // Load real customer orders and sync live menu catalog
   LaunchedEffect(skipRepositoryInitForTest) {
     if (!skipRepositoryInitForTest) {
       OrderRepository.initIfNeeded(context)
-      OrderRepository.purgeMockSampleOrders(context)
       MenuRepository.startRealtimeSync(context)
     }
   }
@@ -204,108 +207,155 @@ fun AdminDashboardScreen(
     return
   }
 
+  fun triggerAdminRefresh() {
+    if (isRefreshing) return
+    isRefreshing = true
+    coroutineScope.launch {
+      val startMs = System.currentTimeMillis()
+      try {
+        when (selectedTab) {
+          AdminNavTab.HOME, AdminNavTab.ORDERS, AdminNavTab.SCAN -> {
+            if (!skipRepositoryInitForTest) {
+              OrderRepository.refreshFromServer(context)
+            }
+          }
+          AdminNavTab.CUSTOMERS -> {
+            customerRefreshTrigger++
+            if (!skipRepositoryInitForTest) {
+              OrderRepository.refreshFromServer(context)
+            }
+          }
+          AdminNavTab.SETTINGS -> {
+            if (!skipRepositoryInitForTest) {
+              MenuRepository.refreshMenuFromFirestore(context, force = true)
+              BusinessSettingsRepository(context).getBusinessSettings(forceRefresh = true)
+            }
+          }
+        }
+        val elapsed = System.currentTimeMillis() - startMs
+        if (elapsed < 380L) {
+          delay(380L - elapsed)
+        }
+      } finally {
+        isRefreshing = false
+      }
+    }
+  }
+
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(BackgroundCream)
       .testTag("admin_dashboard_root")
   ) {
-    Column(
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = ::triggerAdminRefresh,
+      testTag = "admin_pull_to_refresh",
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .padding(bottom = 80.dp) // Clearance for floating bottom navigation bar
     ) {
-      // 1. Branded Welcome Top Header (Company logo + Welcome + Username + Blue verified badge + Admin avatar)
-      AdminTopHeader(onProfileClick = { selectedTab = AdminNavTab.SETTINGS })
+      Column(modifier = Modifier.fillMaxSize()) {
+        // 1. Branded Welcome Top Header (scrollable wrapper lets top-edge pull trigger refresh)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+        ) {
+          AdminTopHeader(onProfileClick = { selectedTab = AdminNavTab.SETTINGS })
+        }
 
-      if (actionError != null) {
-        AppInlineErrorBanner(
-          title = actionError!!.title,
-          message = actionError!!.message,
-          onDismiss = { actionError = null },
-          testTag = "admin_action_error_banner",
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-        )
-      }
+        if (actionError != null) {
+          AppInlineErrorBanner(
+            title = actionError!!.title,
+            message = actionError!!.message,
+            onDismiss = { actionError = null },
+            testTag = "admin_action_error_banner",
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+          )
+        }
 
-      // 2. Tab Content View
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-      ) {
-        when (selectedTab) {
-          AdminNavTab.HOME -> {
-            AdminHomeSection(
-              activeOrders = liveOrders,
-              pastOrders = pastOrders
-            )
-          }
+        // 2. Tab Content View
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+        ) {
+          when (selectedTab) {
+            AdminNavTab.HOME -> {
+              AdminHomeSection(
+                activeOrders = liveOrders,
+                pastOrders = pastOrders,
+                onOpenPendingOrders = { selectedTab = AdminNavTab.ORDERS }
+              )
+            }
 
-          AdminNavTab.ORDERS -> {
-            AdminOrdersPipelineTab(
-              allOrders = liveOrders,
-              ordersUiState = ordersUiState,
-              ordersAppError = ordersAppError,
-              onRetrySync = { OrderRepository.retrySync(context) },
-              onAcceptOrder = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "PREPARING",
-                  newPaymentStatus = "VERIFIED"
-                ) { }
-              },
-              onRejectOrder = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "REJECTED",
-                  newPaymentStatus = "REJECTED",
-                  rejectionReason = "Payment mismatch / Declined by Owner"
-                ) { }
-              },
-              onMarkReady = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "READY"
-                ) { }
-              },
-              onCompleteOrder = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "COMPLETED"
-                ) { }
-              }
-            )
-          }
+            AdminNavTab.ORDERS -> {
+              AdminOrdersPipelineTab(
+                allOrders = liveOrders,
+                ordersUiState = ordersUiState,
+                ordersAppError = ordersAppError,
+                onRetrySync = { OrderRepository.retrySync(context) },
+                onAcceptOrder = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "PREPARING",
+                    newPaymentStatus = "VERIFIED"
+                  ) { }
+                },
+                onRejectOrder = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "REJECTED",
+                    newPaymentStatus = "REJECTED",
+                    rejectionReason = "Payment mismatch / Declined by Owner"
+                  ) { }
+                },
+                onMarkReady = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "READY"
+                  ) { }
+                },
+                onCompleteOrder = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "COMPLETED"
+                  ) { }
+                }
+              )
+            }
 
-          AdminNavTab.CUSTOMERS -> {
-            AdminCustomersTab()
-          }
+            AdminNavTab.CUSTOMERS -> {
+              AdminCustomersTab(externalRefreshTrigger = customerRefreshTrigger)
+            }
 
-          AdminNavTab.SCAN -> {
-            AdminScanCustomerTab(
-              allOrders = liveOrders,
-              onOpenQrScanner = { showQrScanner = true },
-              onMarkReady = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "READY"
-                ) { }
-              },
-              onMarkCompleted = { order ->
-                performOrderUpdate(
-                  order = order,
-                  newStatus = "COMPLETED"
-                ) { }
-              }
-            )
-          }
+            AdminNavTab.SCAN -> {
+              AdminScanCustomerTab(
+                allOrders = liveOrders,
+                onOpenQrScanner = { showQrScanner = true },
+                onMarkReady = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "READY"
+                  ) { }
+                },
+                onMarkCompleted = { order ->
+                  performOrderUpdate(
+                    order = order,
+                    newStatus = "COMPLETED"
+                  ) { }
+                }
+              )
+            }
 
-          AdminNavTab.SETTINGS -> {
-            AdminSettingsTab(
-              onSignOut = onSignOut
-            )
+            AdminNavTab.SETTINGS -> {
+              AdminSettingsTab(
+                onSignOut = onSignOut
+              )
+            }
           }
         }
       }
@@ -345,7 +395,7 @@ private fun AdminTopHeader(
       ?: UserSessionManager.getCustomerEmail(context, "")
         .substringBefore("@")
         .takeIf { it.isNotBlank() }
-      ?: "LazaroMandele"
+      ?: "Admin"
   }
   val adminPhotoUrl = remember(currentUser) {
     UserSessionManager.getUserPhotoUrl(context)
@@ -354,23 +404,12 @@ private fun AdminTopHeader(
 
   BrandedWelcomeHeader(
     userName = adminDisplayName,
+    userPhotoUrl = adminPhotoUrl,
+    onAvatarClick = onProfileClick,
     cardTestTag = "admin_profile_header",
-    logoTestTag = "admin_company_logo",
+    avatarTestTag = "admin_header_user_avatar",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
-    trailingActions = {
-      IconButton(
-        onClick = onProfileClick,
-        modifier = Modifier.size(48.dp).testTag("admin_header_user_avatar")
-      ) {
-        UserAvatar(
-          name = adminDisplayName,
-          photoUrl = adminPhotoUrl,
-          size = 36.dp,
-          contentDescription = "$adminDisplayName profile"
-        )
-      }
-    },
     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
   )
 }
@@ -503,11 +542,24 @@ enum class AdminPipelineStage(val label: String) {
   READY("Ready")
 }
 
-private fun getAdminCustomerId(order: ActiveOrder): String {
+private fun getAdminCustomerId(order: ActiveOrder): String? {
   return when {
-    order.orderId.isNotBlank() && !order.orderId.startsWith("pc_ord_") -> "CID-${order.orderId.takeLast(6).uppercase()}"
+    order.userId.isNotBlank() -> "CID-${order.userId.takeLast(6).uppercase()}"
+    order.orderId.isNotBlank() -> "CID-${order.orderId.takeLast(6).uppercase()}"
     !order.senderPhone.isNullOrBlank() -> "CID-${order.senderPhone.filter { it.isDigit() }.takeLast(4).padStart(4, '0')}"
-    else -> "CID-${order.orderNumber.filter { it.isDigit() }.ifEmpty { "1001" }}"
+    order.orderNumber.any { it.isLetterOrDigit() } -> "CID-${order.orderNumber.filter { it.isLetterOrDigit() }.takeLast(6).uppercase()}"
+    else -> null
+  }
+}
+
+private fun formatAdminCustomerSummary(order: ActiveOrder, compact: Boolean = false): String? {
+  val name = order.senderName?.trim()?.takeIf { it.isNotBlank() }
+  val phone = order.senderPhone?.trim()?.takeIf { it.isNotBlank() }
+  return when {
+    name != null && phone != null -> if (compact) "$name ($phone)" else "$name • $phone"
+    name != null -> name
+    phone != null -> phone
+    else -> null
   }
 }
 
@@ -539,114 +591,126 @@ private fun AdminOrdersPipelineTab(
       .fillMaxSize()
       .padding(horizontal = 20.dp, vertical = 8.dp)
   ) {
-    // Top Section Header
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Text(
-        text = "Orders",
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextOnSurface
-      )
-      Surface(
-        shape = RoundedCornerShape(9999.dp),
-        color = BrandBlue.copy(alpha = 0.1f)
-      ) {
-        Text(
-          text = "${pendingOrders.size + readyOrders.size} Active",
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          color = BrandBlue,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-        )
-      }
-    }
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    // Exact 2-Option Segmented Bar: Pending | Ready
-    Box(
+    Column(
       modifier = Modifier
         .fillMaxWidth()
-        .height(46.dp)
-        .clip(RoundedCornerShape(9999.dp))
-        .background(SecondaryContainer)
-        .padding(4.dp)
-        .testTag("admin_orders_pipeline_bar")
+        .verticalScroll(rememberScrollState())
     ) {
+      // Top Section Header
       Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        listOf(
-          AdminPipelineStage.PENDING to pendingOrders.size,
-          AdminPipelineStage.READY to readyOrders.size
-        ).forEach { (stage, count) ->
-          val isSelected = selectedStage == stage
-          Surface(
-            onClick = { selectedStage = stage },
-            shape = RoundedCornerShape(9999.dp),
-            color = if (isSelected) SurfacePure else Color.Transparent,
-            shadowElevation = if (isSelected) 2.dp else 0.dp,
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxSize()
-              .testTag("pipeline_tab_${stage.name.lowercase()}")
-          ) {
-            Row(
-              modifier = Modifier.fillMaxSize(),
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.CenterVertically
+        Text(
+          text = "Orders",
+          fontSize = 18.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface
+        )
+        Surface(
+          shape = RoundedCornerShape(9999.dp),
+          color = BrandBlue.copy(alpha = 0.1f)
+        ) {
+          Text(
+            text = "${pendingOrders.size + readyOrders.size} Active",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = BrandBlue,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      // Exact 2-Option Segmented Bar: Pending | Ready
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(46.dp)
+          .clip(RoundedCornerShape(9999.dp))
+          .background(SecondaryContainer)
+          .padding(4.dp)
+          .testTag("admin_orders_pipeline_bar")
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          listOf(
+            AdminPipelineStage.PENDING to pendingOrders.size,
+            AdminPipelineStage.READY to readyOrders.size
+          ).forEach { (stage, count) ->
+            val isSelected = selectedStage == stage
+            Surface(
+              onClick = { selectedStage = stage },
+              shape = RoundedCornerShape(9999.dp),
+              color = if (isSelected) SurfacePure else Color.Transparent,
+              shadowElevation = if (isSelected) 2.dp else 0.dp,
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxSize()
+                .testTag("pipeline_tab_${stage.name.lowercase()}")
             ) {
-              Text(
-                text = stage.label,
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) TextOnSurface else TextSubdued
-              )
-              if (count > 0) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                  modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                      if (isSelected) {
-                        if (stage == AdminPipelineStage.READY) Color(0xFF10B981) else BrandBlue
-                      } else {
-                        Color.Black.copy(alpha = 0.08f)
-                      }
+              Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = stage.label,
+                  fontSize = 13.sp,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  color = if (isSelected) TextOnSurface else TextSubdued
+                )
+                if (count > 0) {
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Box(
+                    modifier = Modifier
+                      .clip(CircleShape)
+                      .background(
+                        if (isSelected) {
+                          if (stage == AdminPipelineStage.READY) Color(0xFF10B981) else BrandBlue
+                        } else {
+                          Color.Black.copy(alpha = 0.08f)
+                        }
+                      )
+                      .padding(horizontal = 7.dp, vertical = 1.dp)
+                  ) {
+                    Text(
+                      text = "$count",
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isSelected) SurfacePure else TextSubdued
                     )
-                    .padding(horizontal = 7.dp, vertical = 1.dp)
-                ) {
-                  Text(
-                    text = "$count",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isSelected) SurfacePure else TextSubdued
-                  )
+                  }
                 }
               }
             }
           }
         }
       }
-    }
 
-    Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(12.dp))
+    }
 
     // Stage Content
     Box(modifier = Modifier.weight(1f)) {
       if (ordersUiState is UiState.Error && allOrders.isEmpty()) {
-        AppErrorCard(
-          error = ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ADMIN_ORDERS),
-          onPrimaryAction = onRetrySync,
-          showSupportOption = false,
-          cardTestTag = "admin_orders_error_card",
-          primaryActionTestTag = "admin_orders_retry_button"
-        )
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+        ) {
+          AppErrorCard(
+            error = ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ADMIN_ORDERS),
+            onPrimaryAction = onRetrySync,
+            showSupportOption = false,
+            cardTestTag = "admin_orders_error_card",
+            primaryActionTestTag = "admin_orders_retry_button"
+          )
+        }
       } else {
         Column(modifier = Modifier.fillMaxSize()) {
           if (ordersUiState is UiState.Error) {
@@ -696,6 +760,7 @@ private fun AdminPendingStageList(
     Box(
       modifier = Modifier
         .fillMaxSize()
+        .verticalScroll(rememberScrollState())
         .padding(24.dp),
       contentAlignment = Alignment.Center
     ) {
@@ -783,27 +848,29 @@ private fun AdminPendingCustomerCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             // Customer ID Pill
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = BrandBlue.copy(alpha = 0.12f)
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            if (customerId != null) {
+              Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = BrandBlue.copy(alpha = 0.12f)
               ) {
-                Icon(
-                  imageVector = Icons.Default.Person,
-                  contentDescription = null,
-                  tint = BrandBlue,
-                  modifier = Modifier.size(12.dp)
-                )
-                Text(
-                  text = customerId,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = BrandBlue
-                )
+                Row(
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = BrandBlue,
+                    modifier = Modifier.size(12.dp)
+                  )
+                  Text(
+                    text = customerId,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = BrandBlue
+                  )
+                }
               }
             }
 
@@ -815,14 +882,16 @@ private fun AdminPendingCustomerCard(
             )
           }
 
-          Spacer(modifier = Modifier.height(2.dp))
-
-          Text(
-            text = "${order.senderName ?: "Guest Customer"} • ${order.senderPhone ?: "No phone"}",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface
-          )
+          val customerSummary = formatAdminCustomerSummary(order)
+          if (customerSummary != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = customerSummary,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextOnSurface
+            )
+          }
           Text(
             text = "Ordered at ${order.orderedTime}",
             fontSize = 11.sp,
@@ -958,8 +1027,13 @@ private fun AdminPendingCustomerCard(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween
             ) {
+              val paymentText = if (!order.paymentProvider.isNullOrBlank()) {
+                "Payment: ${order.paymentProvider} (${order.paymentStatus})"
+              } else {
+                "Payment: ${order.paymentStatus}"
+              }
               Text(
-                text = "Payment: ${order.paymentProvider ?: "Mobile Money"} (${order.paymentStatus})",
+                text = paymentText,
                 fontSize = 11.sp,
                 color = TextSubdued
               )
@@ -1064,6 +1138,7 @@ private fun AdminReadyStageList(
     Box(
       modifier = Modifier
         .fillMaxSize()
+        .verticalScroll(rememberScrollState())
         .padding(24.dp),
       contentAlignment = Alignment.Center
     ) {
@@ -1124,17 +1199,19 @@ private fun AdminReadyStageList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Surface(
-                  shape = RoundedCornerShape(6.dp),
-                  color = BrandBlue.copy(alpha = 0.12f)
-                ) {
-                  Text(
-                    text = customerId,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = BrandBlue,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                  )
+                if (customerId != null) {
+                  Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = BrandBlue.copy(alpha = 0.12f)
+                  ) {
+                    Text(
+                      text = customerId,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = BrandBlue,
+                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                  }
                 }
                 Text(text = order.orderNumber, fontSize = 14.sp, fontWeight = FontWeight.Bold)
               }
@@ -1159,11 +1236,14 @@ private fun AdminReadyStageList(
               }
             }
 
-            Text(
-              text = "Customer: ${order.senderName ?: "Guest"} (${order.senderPhone ?: "No phone"})",
-              fontSize = 12.sp,
-              color = TextSubdued
-            )
+            val readyCustomerInfo = formatAdminCustomerSummary(order, compact = true)
+            if (readyCustomerInfo != null) {
+              Text(
+                text = "Customer: $readyCustomerInfo",
+                fontSize = 12.sp,
+                color = TextSubdued
+              )
+            }
 
             // Items Summary
             Text(
@@ -1238,101 +1318,108 @@ private fun AdminScanCustomerTab(
       .padding(horizontal = 20.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
-    Text(
-      text = "Order QR Verification & Lookup",
-      fontSize = 16.sp,
-      fontWeight = FontWeight.Bold,
-      color = TextOnSurface
-    )
-
-    // Scanner Viewfinder Card
-    Surface(
-      shape = RoundedCornerShape(18.dp),
-      color = SurfacePure,
-      shadowElevation = 1.dp,
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      Column(
-        modifier = Modifier.padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        Box(
-          modifier = Modifier
-            .size(104.dp)
-            .border(2.dp, BrandBlue, RoundedCornerShape(14.dp))
-            .background(BackgroundCream),
-          contentAlignment = Alignment.Center
-        ) {
-          Icon(
-            imageVector = Icons.Default.QrCodeScanner,
-            contentDescription = "Order QR Scanner",
-            tint = BrandBlue,
-            modifier = Modifier.size(48.dp)
-          )
-        }
-
-        Text(
-          text = "Scan order QR code to verify pickup.",
-          fontSize = 12.5.sp,
-          color = TextSubdued,
-          textAlign = TextAlign.Center
-        )
-
-        Button(
-          onClick = onOpenQrScanner,
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .testTag("admin_scan_order_qr_button")
-        ) {
-          Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "Scan Order QR",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-          )
-        }
-      }
-    }
-
-    // Search Input
-    OutlinedTextField(
-      value = searchQuery,
-      onValueChange = { searchQuery = it },
-      label = { Text("Search by Order #, Ref, or Phone") },
-      leadingIcon = {
-        Icon(Icons.Default.Search, contentDescription = null, tint = BrandBlue)
-      },
-      trailingIcon = {
-        if (searchQuery.isNotBlank()) {
-          IconButton(onClick = { searchQuery = "" }) {
-            Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSubdued)
-          }
-        }
-      },
-      shape = RoundedCornerShape(12.dp),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = BrandBlue,
-        unfocusedBorderColor = BorderMuted
-      ),
+    Column(
       modifier = Modifier
         .fillMaxWidth()
-        .testTag("scan_search_input")
-    )
+        .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      Text(
+        text = "Order QR Verification & Lookup",
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextOnSurface
+      )
 
-    // Results Header
-    Text(
-      text = "Orders (${filteredOrders.size})",
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Bold,
-      color = TextOnSurface
-    )
+      // Scanner Viewfinder Card
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = SurfacePure,
+        shadowElevation = 1.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(
+          modifier = Modifier.padding(18.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .size(104.dp)
+              .border(2.dp, BrandBlue, RoundedCornerShape(14.dp))
+              .background(BackgroundCream),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.QrCodeScanner,
+              contentDescription = "Order QR Scanner",
+              tint = BrandBlue,
+              modifier = Modifier.size(48.dp)
+            )
+          }
+
+          Text(
+            text = "Scan order QR code to verify pickup.",
+            fontSize = 12.5.sp,
+            color = TextSubdued,
+            textAlign = TextAlign.Center
+          )
+
+          Button(
+            onClick = onOpenQrScanner,
+            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("admin_scan_order_qr_button")
+          ) {
+            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Scan Order QR",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color.White
+            )
+          }
+        }
+      }
+
+      // Search Input
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { searchQuery = it },
+        label = { Text("Search by Order #, Ref, or Phone") },
+        leadingIcon = {
+          Icon(Icons.Default.Search, contentDescription = null, tint = BrandBlue)
+        },
+        trailingIcon = {
+          if (searchQuery.isNotBlank()) {
+            IconButton(onClick = { searchQuery = "" }) {
+              Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSubdued)
+            }
+          }
+        },
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = BrandBlue,
+          unfocusedBorderColor = BorderMuted
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("scan_search_input")
+      )
+
+      // Results Header
+      Text(
+        text = "Orders (${filteredOrders.size})",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextOnSurface
+      )
+    }
 
     // Orders List
     LazyColumn(
@@ -1388,11 +1475,14 @@ private fun CleanLookupResultCard(
       ) {
         Column {
           Text(text = order.orderNumber, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextOnSurface)
-          Text(
-            text = "Customer: ${order.senderName ?: "Guest"} (${order.senderPhone ?: "No phone"})",
-            fontSize = 11.5.sp,
-            color = BrandBlue
-          )
+          val lookupCustomerInfo = formatAdminCustomerSummary(order, compact = true)
+          if (lookupCustomerInfo != null) {
+            Text(
+              text = "Customer: $lookupCustomerInfo",
+              fontSize = 11.5.sp,
+              color = BrandBlue
+            )
+          }
         }
 
         Surface(
@@ -1459,12 +1549,6 @@ private fun AdminSettingsTab(
   onSignOut: () -> Unit
 ) {
   val context = LocalContext.current
-  val currentEmail = UserSessionManager.getCustomerEmail(context, "admin@peterchapati.tz")
-  val currentName = UserSessionManager.getCustomerName(context, "Peter Chapati Staff")
-  val currentPhotoUrl = remember {
-    UserSessionManager.getUserPhotoUrl(context)
-      ?: AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
-  }
 
   Column(
     modifier = Modifier
@@ -1479,48 +1563,6 @@ private fun AdminSettingsTab(
       fontWeight = FontWeight.Bold,
       color = TextOnSurface
     )
-
-    // Profile Card
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = SurfacePure,
-      shadowElevation = 2.dp,
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      Row(
-        modifier = Modifier.padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-      ) {
-        UserAvatar(
-          name = currentName,
-          photoUrl = currentPhotoUrl,
-          size = 52.dp,
-          contentDescription = "$currentName profile picture",
-          modifier = Modifier.testTag("admin_settings_user_avatar")
-        )
-
-        Column {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-              text = currentName,
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface
-            )
-            Image(
-              painter = painterResource(id = R.drawable.ic_verified_badge_blue),
-              contentDescription = "Verified badge",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.size(18.dp)
-            )
-          }
-          Text(text = currentEmail, fontSize = 12.sp, color = TextSubdued)
-          Text(text = "Admin Account", fontSize = 11.sp, color = Color(0xFF059669), fontWeight = FontWeight.Medium)
-        }
-      }
-    }
 
     // Product Settings Card (Add product photos, prices, & '+' empty frame synced live to Customer App)
     AdminProductSettingsSection()

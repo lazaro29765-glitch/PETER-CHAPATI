@@ -1,8 +1,6 @@
 package com.example.ui.admin
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,22 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
-import com.example.data.UserSessionManager
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.ErrorCategory
@@ -91,6 +79,7 @@ data class RegisteredCustomerSummary(
 
 @Composable
 fun AdminCustomersTab(
+  externalRefreshTrigger: Int = 0,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -108,7 +97,6 @@ fun AdminCustomersTab(
   var authError by remember { mutableStateOf<String?>(null) }
   var isSigningIn by remember { mutableStateOf(false) }
   var retryTrigger by remember { mutableIntStateOf(0) }
-  var searchQuery by remember { mutableStateOf("") }
   var customersState by remember {
     mutableStateOf<UiState<List<RegisteredCustomerSummary>>>(UiState.Loading)
   }
@@ -136,7 +124,7 @@ fun AdminCustomersTab(
     AuthRepository.isAuthorizedAdmin(currentUser)
   }
 
-  LaunchedEffect(currentUser?.uid, isAuthorizedAdmin, retryTrigger) {
+  LaunchedEffect(currentUser?.uid, isAuthorizedAdmin, retryTrigger, externalRefreshTrigger) {
     if (!isAuthorizedAdmin) {
       return@LaunchedEffect
     }
@@ -214,6 +202,12 @@ fun AdminCustomersTab(
     }
 
     if (!isAuthorizedAdmin) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .verticalScroll(rememberScrollState())
+      ) {
       Surface(
         shape = RoundedCornerShape(18.dp),
         color = SurfacePure,
@@ -318,42 +312,17 @@ fun AdminCustomersTab(
           )
         }
       }
+      }
       return@Column
     }
-
-    OutlinedTextField(
-      value = searchQuery,
-      onValueChange = { searchQuery = it },
-      placeholder = { Text("Search customer name, phone, or email", fontSize = 13.sp) },
-      leadingIcon = {
-        Icon(Icons.Default.Search, contentDescription = null, tint = BrandBlue)
-      },
-      trailingIcon = {
-        if (searchQuery.isNotBlank()) {
-          IconButton(onClick = { searchQuery = "" }) {
-            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSubdued)
-          }
-        }
-      },
-      singleLine = true,
-      shape = RoundedCornerShape(14.dp),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = SurfacePure,
-        unfocusedContainerColor = SurfacePure,
-        focusedBorderColor = BrandBlue,
-        unfocusedBorderColor = BorderMuted
-      ),
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("admin_customers_search_input")
-    )
 
     when (val state = customersState) {
       is UiState.Loading -> {
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .weight(1f),
+            .weight(1f)
+            .verticalScroll(rememberScrollState()),
           contentAlignment = Alignment.Center
         ) {
           Column(
@@ -374,7 +343,8 @@ fun AdminCustomersTab(
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .weight(1f),
+            .weight(1f)
+            .verticalScroll(rememberScrollState()),
           contentAlignment = Alignment.Center
         ) {
           AppErrorCard(
@@ -400,7 +370,8 @@ fun AdminCustomersTab(
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .weight(1f),
+            .weight(1f)
+            .verticalScroll(rememberScrollState()),
           contentAlignment = Alignment.Center
         ) {
           Surface(
@@ -427,7 +398,7 @@ fun AdminCustomersTab(
                 color = TextOnSurface
               )
               Text(
-                text = "When customers sign in and register on the app, their names and total order counts will appear here.",
+                text = "When customers sign in and register on the app, their names and order counts will appear here.",
                 fontSize = 12.sp,
                 color = TextSubdued,
                 textAlign = TextAlign.Center,
@@ -439,47 +410,19 @@ fun AdminCustomersTab(
       }
 
       is UiState.Success -> {
-        val query = searchQuery.trim().lowercase()
-        val filtered = remember(state.data, query) {
-          if (query.isBlank()) {
-            state.data
-          } else {
-            state.data.filter {
-              it.profile.fullName.lowercase().contains(query) ||
-                it.profile.phone.lowercase().contains(query) ||
-                it.profile.email.lowercase().contains(query)
-            }
-          }
-        }
-
-        if (filtered.isEmpty()) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .weight(1f),
-            contentAlignment = Alignment.Center
-          ) {
-            Text(
-              text = "No customers match \"$searchQuery\"",
-              fontSize = 13.sp,
-              color = TextSubdued
-            )
-          }
-        } else {
-          LazyColumn(
-            modifier = Modifier
-              .fillMaxWidth()
-              .weight(1f)
-              .testTag("admin_registered_customers_list"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            items(
-              items = filtered,
-              key = { it.profile.uid.ifBlank { it.profile.id } },
-              contentType = { "registered_customer" }
-            ) { summary ->
-              RegisteredCustomerRowCard(summary = summary)
-            }
+        LazyColumn(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .testTag("admin_registered_customers_list"),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          items(
+            items = state.data,
+            key = { it.profile.uid.ifBlank { it.profile.id } },
+            contentType = { "registered_customer" }
+          ) { summary ->
+            RegisteredCustomerRowCard(summary = summary)
           }
         }
       }
@@ -488,19 +431,11 @@ fun AdminCustomersTab(
 }
 
 @Composable
-private fun RegisteredCustomerRowCard(
+internal fun RegisteredCustomerRowCard(
   summary: RegisteredCustomerSummary
 ) {
   val user = summary.profile
   val uidKey = user.uid.ifBlank { user.id }
-  val registeredDateText = remember(user.createdAt) {
-    val millis = user.createdAt?.toDate()?.time
-    if (millis != null && millis > 0L) {
-      "Joined ${DateFormat.format("MMM d, yyyy", millis)}"
-    } else {
-      null
-    }
-  }
 
   Surface(
     shape = RoundedCornerShape(16.dp),
@@ -514,72 +449,35 @@ private fun RegisteredCustomerRowCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 12.dp),
+        .padding(horizontal = 16.dp, vertical = 12.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
+      val displayName = user.fullName.ifBlank {
+        user.email.substringBefore("@").ifBlank { "Registered Customer" }
+      }
       Row(
         modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
         UserAvatar(
-          name = user.fullName.ifBlank { "Registered Customer" },
-          photoUrl = null,
+          name = displayName,
+          photoUrl = user.photoUrl,
           size = 44.dp,
-          contentDescription = user.fullName.ifBlank { "Registered Customer" }
+          contentDescription = "$displayName user icon",
+          modifier = Modifier.testTag("customer_user_icon_$uidKey")
         )
 
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = user.fullName.ifBlank { "Registered Customer" },
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-
-          if (user.phone.isNotBlank()) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              modifier = Modifier.padding(top = 2.dp)
-            ) {
-              Icon(
-                imageVector = Icons.Default.Phone,
-                contentDescription = null,
-                tint = TextSubdued,
-                modifier = Modifier.size(12.dp)
-              )
-              Text(
-                text = user.phone,
-                fontSize = 12.sp,
-                color = TextSubdued,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-          } else if (user.email.isNotBlank()) {
-            Text(
-              text = user.email,
-              fontSize = 11.5.sp,
-              color = TextSubdued,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.padding(top = 2.dp)
-            )
-          }
-
-          if (registeredDateText != null) {
-            Text(
-              text = registeredDateText,
-              fontSize = 11.sp,
-              color = TextSubdued.copy(alpha = 0.85f),
-              modifier = Modifier.padding(top = 2.dp)
-            )
-          }
-        }
+        Text(
+          text = displayName,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = TextOnSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f)
+        )
       }
 
       Spacer(modifier = Modifier.width(10.dp))
@@ -590,9 +488,10 @@ private fun RegisteredCustomerRowCard(
         border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
         modifier = Modifier.testTag("customer_order_count_$uidKey")
       ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
           Text(
             text = "${summary.totalOrders}",
@@ -602,7 +501,7 @@ private fun RegisteredCustomerRowCard(
           )
           Text(
             text = if (summary.totalOrders == 1) "order" else "orders",
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextSubdued
           )

@@ -365,7 +365,8 @@ object AuthRepository {
 
       val profileResult = userRepository.getOrCreateCustomerProfile(
         user = firebaseUser,
-        fallbackFullName = fallbackName
+        fallbackFullName = fallbackName,
+        fallbackPhotoUrl = resolvedPhotoUrl
       )
       val profile = profileResult.getOrNull()
       if (profileResult.isFailure) {
@@ -470,7 +471,14 @@ object AuthRepository {
       return SessionRestoreResult.SessionExpired("Your session expired. Please sign in again.")
     }
 
-    val profile = userRepository.getOrCreateCustomerProfile(refreshedUser).getOrNull()
+    val isGoogleAccount = refreshedUser.providerData.any { it.providerId == "google.com" }
+    val preResolvedPhotoUrl = refreshedUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      ?: if (isGoogleAccount) UserSessionManager.getUserPhotoUrl(context) else null
+
+    val profile = userRepository.getOrCreateCustomerProfile(
+      user = refreshedUser,
+      fallbackPhotoUrl = preResolvedPhotoUrl
+    ).getOrNull()
     val email = (refreshedUser.email ?: profile?.email ?: "").trim()
     val fullName = profile?.fullName?.takeIf { it.isNotBlank() }
       ?: refreshedUser.displayName?.takeIf { it.isNotBlank() }
@@ -481,9 +489,8 @@ object AuthRepository {
     val role = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" }
       ?: if (isAuthorizedAdmin(refreshedUser)) "ADMIN" else "CUSTOMER"
 
-    val isGoogleAccount = refreshedUser.providerData.any { it.providerId == "google.com" }
-    val photoUrl = refreshedUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
-      ?: if (isGoogleAccount) UserSessionManager.getUserPhotoUrl(context) else null
+    val photoUrl = preResolvedPhotoUrl
+      ?: profile?.photoUrl?.takeIf { it.isNotBlank() }
 
     UserSessionManager.saveSession(
       context = context,

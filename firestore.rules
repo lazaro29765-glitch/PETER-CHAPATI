@@ -40,11 +40,12 @@ service cloud.firestore {
 
     function isValidUserProfile(d) {
       return d.keys().hasAll(['uid', 'email', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
-        d.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'role', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'role', 'photoUrl', 'createdAt', 'updatedAt']) &&
         d.uid is string && d.uid.size() > 0 && d.uid.size() <= 128 &&
         d.email is string && d.email.size() <= 200 &&
         d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 120 &&
         (!('phone' in d) || (d.phone is string && d.phone.size() <= 40)) &&
+        (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 1000)) &&
         d.role in ['CUSTOMER', 'ADMIN'] &&
         d.createdAt is timestamp &&
         d.updatedAt is timestamp;

@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,7 @@ import com.example.model.PastOrder
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -85,7 +87,9 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -109,9 +113,11 @@ fun OrdersScreen(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
   var selectedMode by remember { mutableStateOf(OrdersTabMode.ACTIVE) }
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
   var selectedQrOrder by remember { mutableStateOf<ActiveOrder?>(null) }
+  var isRefreshing by remember { mutableStateOf(false) }
 
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   val livePastOrders by OrderRepository.pastOrdersFlow.collectAsState()
@@ -171,6 +177,28 @@ fun OrdersScreen(
           .background(BackgroundCream)
           .testTag("orders_screen_root")
       ) {
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = {
+        if (isRefreshing) return@AppPullToRefreshBox
+        isRefreshing = true
+        coroutineScope.launch {
+          val startMs = System.currentTimeMillis()
+          try {
+            OrderRepository.refreshFromServer(context)
+            OrderRepository.checkAndExpireReadyOrders(context)
+            localActiveOrders = OrderRepository.syncFromStorage(context)
+            val elapsed = System.currentTimeMillis() - startMs
+            if (elapsed < 380L) delay(380L - elapsed)
+          } finally {
+            isRefreshing = false
+          }
+        }
+      },
+      indicatorModifier = Modifier.statusBarsPadding(),
+      testTag = "orders_pull_to_refresh",
+      modifier = Modifier.fillMaxSize()
+    ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -390,6 +418,7 @@ fun OrdersScreen(
           }
         }
       }
+    }
     }
 
     // Receipt Dialog for Past Orders (With genuine payment details!)

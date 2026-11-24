@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthRepository
 import com.example.data.MenuRepository
@@ -28,11 +30,13 @@ import com.example.data.firebase.OrderQrTokenDoc
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
+import com.example.ui.account.AccountScreen
 import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.admin.AdminQrScannerScreen
 import com.example.ui.admin.AdminQrVerifiedView
 import com.example.ui.admin.AdminScannerUiState
 import com.example.ui.auth.ForgotPasswordScreen
+import com.example.ui.cart.CartScreen
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.home.HomeScreen
@@ -643,5 +647,65 @@ class QrAndErrorUiRobolectricTest {
     activeProduct = "juice"
     composeTestRule.waitForIdle()
     composeTestRule.onAllNodesWithText("TZS 1,500")[0].assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun customerScreens_attachPullToRefreshAndRespondToSwipeDown() {
+    var activeScreen by mutableStateOf("home")
+    val sampleOrders = listOf(sampleOrder("ORD-CUST-PTR", status = "PREPARING"))
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        when (activeScreen) {
+          "home" -> HomeScreen(onSelectCategory = {})
+          "orders" -> OrdersScreen(activeOrders = sampleOrders, onNavigateTab = {}, onBack = {})
+          "account" -> AccountScreen(onNavigateTab = {}, onBack = {})
+          "cart_empty" -> CartScreen(
+            cartItems = emptyList(),
+            onUpdateQuantity = { _, _ -> },
+            onAddCrossSell = {},
+            onClearCart = {},
+            onOrderCreated = {},
+            onNavigateTab = {},
+            onBack = {},
+            onBrowseMenus = {}
+          )
+          "cart_filled" -> CartScreen(
+            cartItems = sampleOrders.first().items,
+            onUpdateQuantity = { _, _ -> },
+            onAddCrossSell = {},
+            onClearCart = {},
+            onOrderCreated = {},
+            onNavigateTab = {},
+            onBack = {},
+            onBrowseMenus = {}
+          )
+          "product" -> ProductDetailScreen(
+            productId = "chapati",
+            onBack = {},
+            onAddToCart = {}
+          )
+        }
+      }
+    }
+
+    listOf(
+      "home" to "home_pull_to_refresh",
+      "orders" to "orders_pull_to_refresh",
+      "account" to "account_pull_to_refresh",
+      "cart_empty" to "cart_pull_to_refresh",
+      "cart_filled" to "cart_pull_to_refresh",
+      "product" to "product_detail_pull_to_refresh"
+    ).forEach { (screenKey, tag) ->
+      activeScreen = screenKey
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+      composeTestRule.onNodeWithTag(tag).performTouchInput {
+        swipeDown(startY = top + 40f, endY = top + 360f)
+      }
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
   }
 }

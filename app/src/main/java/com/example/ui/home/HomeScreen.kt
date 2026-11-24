@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -93,6 +95,7 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import kotlinx.coroutines.launch
 
 enum class OrderMode {
   DELIVERY,
@@ -152,9 +155,11 @@ fun HomeScreen(
   var showSearchDialog by remember { mutableStateOf(false) }
 
   val context = androidx.compose.ui.platform.LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
   val categories = remember { com.example.data.MenuRepository.getCategories() }
   val menuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
   var isLoadingMenu by remember { mutableStateOf(false) }
+  var isRefreshing by remember { mutableStateOf(false) }
   var menuError by remember { mutableStateOf<String?>(null) }
   var retryMenuTrigger by remember { mutableIntStateOf(0) }
 
@@ -206,14 +211,41 @@ fun HomeScreen(
       .background(BackgroundCream)
       .testTag("home_screen_root")
   ) {
-    // Main Scrollable Body
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .statusBarsPadding()
-        .padding(bottom = 110.dp) // Clearance for floating navigation bar
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = {
+        if (isRefreshing) return@AppPullToRefreshBox
+        isRefreshing = true
+        coroutineScope.launch {
+          val startMs = System.currentTimeMillis()
+          try {
+            val result = com.example.data.MenuRepository.refreshMenuFromFirestore(
+              context = context,
+              force = true
+            )
+            if (result.isSuccess) {
+              menuError = null
+            }
+            com.example.data.OrderRepository.refreshFromServer(context)
+            val elapsed = System.currentTimeMillis() - startMs
+            if (elapsed < 380L) delay(380L - elapsed)
+          } finally {
+            isRefreshing = false
+          }
+        }
+      },
+      indicatorModifier = Modifier.statusBarsPadding(),
+      testTag = "home_pull_to_refresh",
+      modifier = Modifier.fillMaxSize()
     ) {
+      // Main Scrollable Body
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .verticalScroll(rememberScrollState())
+          .statusBarsPadding()
+          .padding(bottom = 110.dp) // Clearance for floating navigation bar
+      ) {
       // 1. TOP HEADER & PROFILE (Clean, well-arranged, no delivery/pickup bar)
       HomeTopHeader(
         currentLocation = currentLocationAddress,
@@ -265,6 +297,7 @@ fun HomeScreen(
       )
 
       Spacer(modifier = Modifier.height(20.dp))
+    }
     }
 
     // Location Picker Dialog
@@ -362,12 +395,14 @@ fun HomeTopHeader(
       .fillMaxWidth()
       .padding(horizontal = 20.dp, vertical = 8.dp)
   ) {
-    // 1. Top row: Branded Company Logo + Welcome + Username + Blue Verified Badge, and Search/Notification/Profile actions
+    // 1. Top row: User Icon + Welcome + Username + Blue Verified Badge, and Search/Notification actions
     com.example.ui.components.BrandedWelcomeHeader(
       userName = displayName,
+      userPhotoUrl = resolvedPhotoUrl,
+      onAvatarClick = onProfileClick,
       onIdentityClick = onProfileClick,
       cardTestTag = "profile_header_card",
-      logoTestTag = "customer_company_logo",
+      avatarTestTag = "home_user_avatar",
       usernameTestTag = "customer_header_username",
       badgeTestTag = "customer_verified_badge",
       trailingActions = {
@@ -392,18 +427,6 @@ fun HomeTopHeader(
             contentDescription = "Notifications",
             tint = TextOnSurface,
             modifier = Modifier.size(22.dp)
-          )
-        }
-
-        IconButton(
-          onClick = { onProfileClick() },
-          modifier = Modifier.size(48.dp).testTag("home_user_avatar")
-        ) {
-          com.example.ui.components.UserAvatar(
-            name = displayName,
-            photoUrl = resolvedPhotoUrl,
-            size = 36.dp,
-            contentDescription = "$displayName profile"
           )
         }
       }

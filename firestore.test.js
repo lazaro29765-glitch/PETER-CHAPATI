@@ -170,9 +170,24 @@ test("User profile security: owner can create CUSTOMER profile, cannot self-assi
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"))
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      ...validUserProfileData(ALICE_UID, "CUSTOMER"),
+      photoUrl: "https://lh3.googleusercontent.com/a/alice-avatar",
+    })
   );
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      photoUrl: "https://lh3.googleusercontent.com/a/alice-avatar-v2",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      photoUrl: "https://example.com/" + "a".repeat(1005),
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
 
   // Cannot list /users
   await assertFails(aliceDb.collection("users").get());

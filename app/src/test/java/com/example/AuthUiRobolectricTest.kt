@@ -808,9 +808,10 @@ class AuthUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // New branded header: company logo + Welcome + username + blue verified badge
+    // Branded header: user icon + Welcome + username + blue verified badge (no company logo beside username)
     composeTestRule.onNodeWithTag("admin_profile_header").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_company_logo").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_header_user_avatar").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_company_logo", useUnmergedTree = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithText("Welcome").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_header_username").assertIsDisplayed()
     composeTestRule.onNodeWithText("LazaroMandele").assertIsDisplayed()
@@ -936,7 +937,8 @@ class AuthUiRobolectricTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("profile_header_card").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_company_logo", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("home_user_avatar", useUnmergedTree = true).assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_company_logo", useUnmergedTree = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithText("Welcome", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("customer_header_username", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("LazaroMandele", useUnmergedTree = true).assertIsDisplayed()

@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CartItem
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -63,6 +65,8 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class ServingPreference {
   DINE_IN,
@@ -153,6 +157,8 @@ fun ProductDetailScreen(
   val heroImageUrl = matchedMenuItem?.imageUrl
 
   val context = androidx.compose.ui.platform.LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
+  var isRefreshing by remember { mutableStateOf(false) }
   val totalPrice = basePrice * quantity
 
   Box(
@@ -161,6 +167,26 @@ fun ProductDetailScreen(
       .background(BackgroundCream)
       .testTag("product_detail_screen_$productId")
   ) {
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = {
+        if (isRefreshing) return@AppPullToRefreshBox
+        isRefreshing = true
+        coroutineScope.launch {
+          val startMs = System.currentTimeMillis()
+          try {
+            com.example.data.MenuRepository.refreshMenuFromFirestore(context, force = true)
+            val elapsed = System.currentTimeMillis() - startMs
+            if (elapsed < 380L) delay(380L - elapsed)
+          } finally {
+            isRefreshing = false
+          }
+        }
+      },
+      indicatorModifier = Modifier.statusBarsPadding(),
+      testTag = "product_detail_pull_to_refresh",
+      modifier = Modifier.fillMaxSize()
+    ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -767,6 +793,7 @@ fun ProductDetailScreen(
           }
         }
       }
+    }
     }
 
     // Fixed Bottom Checkout Bar

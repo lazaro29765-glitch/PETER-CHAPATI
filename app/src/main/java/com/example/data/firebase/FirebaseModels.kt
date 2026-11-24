@@ -200,6 +200,7 @@ data class FirestoreUserProfile(
   val fullName: String = "",
   val phone: String = "",
   val role: String = "CUSTOMER",
+  val photoUrl: String? = null,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null
 )

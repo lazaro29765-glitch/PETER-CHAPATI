@@ -60,21 +60,48 @@ class FirestoreUserRepository(
 
   /**
    * Retrieves the existing /users/{uid} profile without overwriting customized fields or roles,
-   * or creates a new profile with default CUSTOMER role if none exists yet.
+   * syncing the latest Google profile photoUrl when available, or creates a new profile
+   * with default CUSTOMER role if none exists yet.
    */
   suspend fun getOrCreateCustomerProfile(
     user: FirebaseUser,
     fallbackFullName: String? = null,
-    fallbackPhone: String? = null
+    fallbackPhone: String? = null,
+    fallbackPhotoUrl: String? = null
   ): Result<FirestoreUserProfile> {
     val docRef = db.collection(COLLECTION_USERS).document(user.uid)
     return try {
+      val incomingPhotoUrl = (fallbackPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
+        ?: user.photoUrl?.toString()?.trim()?.takeIf { it.isNotBlank() })?.take(1000)
+
       val existing = docRef.get().awaitResult()
       if (existing.exists()) {
         val existingProfile = existing.toObject(FirestoreUserProfile::class.java)
         if (existingProfile != null && existingProfile.uid.isNotBlank()) {
           val safeRole = existingProfile.role.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
-          return Result.success(existingProfile.copy(id = user.uid, role = safeRole))
+          var resolvedExistingPhoto = existingProfile.photoUrl?.trim()?.takeIf { it.isNotBlank() }
+          if (incomingPhotoUrl != null && incomingPhotoUrl != resolvedExistingPhoto) {
+            try {
+              docRef.update(
+                mapOf(
+                  "photoUrl" to incomingPhotoUrl,
+                  "updatedAt" to FieldValue.serverTimestamp()
+                )
+              ).awaitResult()
+              resolvedExistingPhoto = incomingPhotoUrl
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            }
+          }
+          return Result.success(
+            existingProfile.copy(
+              id = user.uid,
+              role = safeRole,
+              photoUrl = resolvedExistingPhoto
+            )
+          )
         }
       }
 
@@ -89,6 +116,8 @@ class FirestoreUserRepository(
         ?: user.phoneNumber?.takeIf { it.isNotBlank() }
         ?: existing.getString("phone")
         ?: "").trim().take(40)
+      val resolvedPhotoUrl = incomingPhotoUrl
+        ?: existing.getString("photoUrl")?.trim()?.takeIf { it.isNotBlank() }?.take(1000)
 
       val payload = buildMap<String, Any> {
         put("uid", user.uid)
@@ -96,6 +125,7 @@ class FirestoreUserRepository(
         put("fullName", resolvedName)
         put("phone", resolvedPhone)
         put("role", "CUSTOMER")
+        resolvedPhotoUrl?.let { put("photoUrl", it) }
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
       }
@@ -108,7 +138,8 @@ class FirestoreUserRepository(
           email = resolvedEmail,
           fullName = resolvedName,
           phone = resolvedPhone,
-          role = "CUSTOMER"
+          role = "CUSTOMER",
+          photoUrl = resolvedPhotoUrl
         )
       )
     } catch (e: CancellationException) {
@@ -122,7 +153,8 @@ class FirestoreUserRepository(
   suspend fun upsertCustomerProfile(
     user: FirebaseUser,
     fallbackFullName: String? = null,
-    fallbackPhone: String? = null
+    fallbackPhone: String? = null,
+    fallbackPhotoUrl: String? = null
   ): Result<FirestoreUserProfile> {
     val docRef = db.collection(COLLECTION_USERS).document(user.uid)
     return try {
@@ -139,12 +171,16 @@ class FirestoreUserRepository(
         ?: existing.getString("phone")?.takeIf { it.isNotBlank() }
         ?: user.phoneNumber?.takeIf { it.isNotBlank() }
         ?: "").trim().take(40)
+      val resolvedPhotoUrl = (fallbackPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
+        ?: user.photoUrl?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        ?: existing.getString("photoUrl")?.trim()?.takeIf { it.isNotBlank() })?.take(1000)
 
       val payload = buildMap<String, Any> {
         put("uid", user.uid)
         put("email", resolvedEmail)
         put("fullName", resolvedName)
         put("phone", resolvedPhone)
+        resolvedPhotoUrl?.let { put("photoUrl", it) }
         put("updatedAt", FieldValue.serverTimestamp())
         if (!existing.exists()) {
           put("role", "CUSTOMER")
@@ -160,7 +196,8 @@ class FirestoreUserRepository(
           email = resolvedEmail,
           fullName = resolvedName,
           phone = resolvedPhone,
-          role = if (existing.exists()) existingRole else "CUSTOMER"
+          role = if (existing.exists()) existingRole else "CUSTOMER",
+          photoUrl = resolvedPhotoUrl
         )
       )
     } catch (e: CancellationException) {

@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,13 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,22 +25,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 
 /**
- * Shared branded top identity header displaying the Peter Chapati company logo on the left,
- * "Welcome" above the username paired with the blue verified badge on the right, and optional trailing actions.
+ * Shared top identity header displaying the user's avatar icon on the left,
+ * "Welcome" above the username paired with the blue verified badge beside it,
+ * and optional trailing actions.
  */
 @Composable
 fun BrandedWelcomeHeader(
   userName: String,
   modifier: Modifier = Modifier,
+  userPhotoUrl: String? = null,
+  onAvatarClick: (() -> Unit)? = null,
   onIdentityClick: (() -> Unit)? = null,
   cardTestTag: String = "branded_welcome_header",
-  logoTestTag: String = "branded_welcome_logo",
+  avatarTestTag: String = "branded_welcome_user_avatar",
   usernameTestTag: String = "branded_welcome_username",
   badgeTestTag: String = "branded_welcome_verified_badge",
   trailingActions: (@Composable RowScope.() -> Unit)? = null
@@ -53,45 +51,56 @@ fun BrandedWelcomeHeader(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically
   ) {
-    val identityModifier = Modifier
-      .weight(1f)
-      .clip(RoundedCornerShape(12.dp))
-      .let { base ->
-        if (onIdentityClick != null) base.clickable(onClick = onIdentityClick) else base
-      }
-      .padding(vertical = 2.dp, horizontal = 2.dp)
-      .testTag(cardTestTag)
-
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      modifier = identityModifier
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier
+        .weight(1f)
+        .padding(vertical = 2.dp)
+        .testTag(cardTestTag)
     ) {
-      Surface(
-        shape = CircleShape,
-        color = SurfacePure,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
-        modifier = Modifier
-          .size(46.dp)
-          .testTag(logoTestTag)
-      ) {
+      if (onAvatarClick != null) {
+        IconButton(
+          onClick = onAvatarClick,
+          modifier = Modifier
+            .size(48.dp)
+            .testTag(avatarTestTag)
+        ) {
+          UserAvatar(
+            name = userName,
+            photoUrl = userPhotoUrl,
+            size = 44.dp,
+            contentDescription = "$userName profile"
+          )
+        }
+      } else {
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
-            .fillMaxSize()
-            .padding(5.dp)
+            .size(48.dp)
+            .testTag(avatarTestTag)
         ) {
-          Image(
-            painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
-            contentDescription = "Peter Chapati Logo",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+          UserAvatar(
+            name = userName,
+            photoUrl = userPhotoUrl,
+            size = 44.dp,
+            contentDescription = "$userName profile"
           )
         }
       }
 
-      Column(verticalArrangement = Arrangement.Center) {
+      val textColumnModifier = Modifier
+        .weight(1f)
+        .clip(RoundedCornerShape(10.dp))
+        .let { base ->
+          if (onIdentityClick != null) base.clickable(onClick = onIdentityClick) else base
+        }
+        .padding(horizontal = 4.dp, vertical = 2.dp)
+
+      Column(
+        verticalArrangement = Arrangement.Center,
+        modifier = textColumnModifier
+      ) {
         Text(
           text = "Welcome",
           fontSize = 12.sp,

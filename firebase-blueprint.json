@@ -115,6 +115,7 @@
         "fullName": { "type": "string" },
         "phone": { "type": "string" },
         "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "photoUrl": { "type": "string", "description": "Optional Google account profile picture URL" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

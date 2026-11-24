@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreUserRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.outlined.LocalDining
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import com.example.ui.components.AppFloatingBottomBar
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.UserAvatar
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
@@ -121,12 +123,43 @@ fun AccountScreen(
   }
 
 
+  var isRefreshing by remember { mutableStateOf(false) }
+
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(BackgroundCream)
       .testTag("account_screen_root")
   ) {
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = {
+        if (isRefreshing) return@AppPullToRefreshBox
+        isRefreshing = true
+        coroutineScope.launch {
+          val startMs = System.currentTimeMillis()
+          try {
+            if (com.example.data.AuthRepository.isFirebaseSignedIn()) {
+              val restored = com.example.data.AuthRepository.restoreSession(context)
+              if (restored is com.example.data.SessionRestoreResult.Authenticated) {
+                profileName = restored.fullName
+                profilePhone = restored.phone
+              }
+            }
+            savedPaymentPhone = com.example.data.UserSessionManager.getSavedPaymentPhone(context)
+            savedPaymentName = com.example.data.UserSessionManager.getSavedPaymentName(context)
+            savedPaymentProvider = com.example.data.UserSessionManager.getSavedPaymentProvider(context)
+            val elapsed = System.currentTimeMillis() - startMs
+            if (elapsed < 380L) delay(380L - elapsed)
+          } finally {
+            isRefreshing = false
+          }
+        }
+      },
+      indicatorModifier = Modifier.statusBarsPadding(),
+      testTag = "account_pull_to_refresh",
+      modifier = Modifier.fillMaxSize()
+    ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -482,6 +515,7 @@ fun AccountScreen(
           modifier = Modifier.padding(top = 2.dp)
         )
       }
+    }
     }
 
     // Dialogs for functional buttons

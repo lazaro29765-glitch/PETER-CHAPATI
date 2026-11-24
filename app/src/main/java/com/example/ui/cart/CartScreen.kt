@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.MenuRepository
 import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.BusinessSettingsRepository
@@ -82,6 +83,7 @@ import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.model.CrossSellItem
 import com.example.ui.components.AppFloatingBottomBar
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -95,6 +97,7 @@ import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
 import com.example.util.NotificationHelper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -167,10 +170,35 @@ fun EmptyCartView(
   onBrowseMenus: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
+  var isRefreshing by remember { mutableStateOf(false) }
+
+  AppPullToRefreshBox(
+    isRefreshing = isRefreshing,
+    onRefresh = {
+      if (isRefreshing) return@AppPullToRefreshBox
+      isRefreshing = true
+      coroutineScope.launch {
+        val startMs = System.currentTimeMillis()
+        try {
+          MenuRepository.refreshMenuFromFirestore(context, force = true)
+          val elapsed = System.currentTimeMillis() - startMs
+          if (elapsed < 380L) delay(380L - elapsed)
+        } finally {
+          isRefreshing = false
+        }
+      }
+    },
+    indicatorModifier = Modifier.statusBarsPadding(),
+    testTag = "cart_pull_to_refresh",
+    modifier = modifier.fillMaxSize()
+  ) {
   Column(
-    modifier = modifier
+    modifier = Modifier
       .fillMaxSize()
       .statusBarsPadding()
+      .verticalScroll(rememberScrollState())
       .padding(bottom = 100.dp)
   ) {
     Row(
@@ -271,6 +299,7 @@ fun EmptyCartView(
       }
     }
   }
+  }
 }
 
 @Composable
@@ -321,8 +350,13 @@ fun FilledCartView(
     mutableStateOf<Map<String, PaymentInstructionDetails>>(emptyMap())
   }
 
-  LaunchedEffect(Unit) {
-    val settingsResult = BusinessSettingsRepository(context).getBusinessSettings()
+  var settingsRefreshTrigger by remember { mutableIntStateOf(0) }
+  var isRefreshing by remember { mutableStateOf(false) }
+
+  LaunchedEffect(settingsRefreshTrigger) {
+    val settingsResult = BusinessSettingsRepository(context).getBusinessSettings(
+      forceRefresh = settingsRefreshTrigger > 0
+    )
     if (settingsResult.isSuccess) {
       val settings = settingsResult.getOrNull()
       if (settings != null && settings.deliveryPricing.isConfigured) {
@@ -497,6 +531,24 @@ fun FilledCartView(
   }
 
   Box(modifier = modifier.fillMaxSize()) {
+    AppPullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = {
+        if (isRefreshing) return@AppPullToRefreshBox
+        isRefreshing = true
+        settingsRefreshTrigger++
+        coroutineScope.launch {
+          try {
+            delay(380L)
+          } finally {
+            isRefreshing = false
+          }
+        }
+      },
+      indicatorModifier = Modifier.statusBarsPadding(),
+      testTag = "cart_pull_to_refresh",
+      modifier = Modifier.fillMaxSize()
+    ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -943,6 +995,7 @@ fun FilledCartView(
       }
 
       Spacer(modifier = Modifier.height(20.dp))
+    }
     }
 
     // Fixed Bottom Checkout Bar

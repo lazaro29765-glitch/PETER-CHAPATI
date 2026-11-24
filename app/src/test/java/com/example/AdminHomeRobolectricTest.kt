@@ -4,21 +4,26 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
+import com.example.data.firebase.FirestoreUserProfile
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.model.PastOrder
 import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.admin.AdminHomeAnalytics
 import com.example.ui.admin.FinanceChartRange
+import com.example.ui.admin.RegisteredCustomerRowCard
+import com.example.ui.admin.RegisteredCustomerSummary
 import com.example.ui.theme.PeterChapatiTheme
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -156,14 +161,14 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
-  fun adminDashboard_defaultsToHomepageWithIncomeAndProfitChart_andUpdatesMarginLive() {
+  fun adminDashboard_defaultsToHomepageWithEarningsPendingAndCompleted_withoutGraph() {
     val now = System.currentTimeMillis()
     val yesterday = now - 24L * 60L * 60L * 1000L
 
     OrderRepository.setInMemoryOrdersForTest(
       listOf(
         ActiveOrder(
-          orderId = "ord_home_1",
+          orderId = "ord_home_ready_1",
           orderNumber = "ORD-H1",
           refNumber = "ORD-H1",
           orderedTime = "09:30 AM",
@@ -173,6 +178,32 @@ class AdminHomeRobolectricTest {
           itemsSubtotal = 10_000,
           totalSpent = 10_000,
           createdAtMillis = now
+        ),
+        ActiveOrder(
+          orderId = "ord_home_pending_1",
+          orderNumber = "ORD-P1",
+          refNumber = "ORD-P1",
+          orderedTime = "10:00 AM",
+          status = "PAYMENT_SUBMITTED",
+          paymentStatus = "PENDING_VERIFICATION",
+          senderName = "Asha Customer",
+          items = listOf(CartItem("chapati", "chapati", "Chapati", "", 600, 3, R.drawable.food_chapati)),
+          itemsSubtotal = 1800,
+          totalSpent = 1800,
+          createdAtMillis = now
+        ),
+        ActiveOrder(
+          orderId = "ord_home_pending_2",
+          orderNumber = "ORD-P2",
+          refNumber = "ORD-P2",
+          orderedTime = "10:15 AM",
+          status = "PREPARING",
+          paymentStatus = "VERIFIED",
+          senderName = "Musa Buyer",
+          items = listOf(CartItem("chapati", "chapati", "Chapati", "", 600, 5, R.drawable.food_chapati)),
+          itemsSubtotal = 3000,
+          totalSpent = 3000,
+          createdAtMillis = now
         )
       )
     )
@@ -181,7 +212,7 @@ class AdminHomeRobolectricTest {
         PastOrder(
           id = "ord_home_2",
           orderNumber = "ORD-H2",
-          status = "Delivered",
+          status = "Completed",
           isDelivered = true,
           timeText = "03:00 PM",
           priceTzs = "TZS 15,000",
@@ -201,35 +232,47 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Homepage is selected by default
+    // Homepage is selected by default with Earnings today card (today's verified orders = 10,000 + 3,000 = 13,000)
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_today_finance_hero_card").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_today_income_value").assertIsDisplayed().assertTextEquals("TZS 10,000")
-    composeTestRule.onNodeWithTag("admin_today_profit_value").assertIsDisplayed().assertTextEquals("TZS 4,000")
+    composeTestRule.onNodeWithText("Earnings today").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_today_income_value").assertIsDisplayed().assertTextEquals("TZS 13,000")
 
-    // Chart card + canvas + range chips render cleanly
-    composeTestRule.onNodeWithTag("admin_income_profit_chart_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_income_profit_canvas").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("chart_range_14d").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("14-Day Income").assertIsDisplayed()
-    composeTestRule.onNodeWithText("14-Day Profit").assertIsDisplayed()
+    // Today's Earnings, Margin, Profit Gained, and Graph must be removed
+    assertEquals(0, composeTestRule.onAllNodesWithText("Today's Earnings").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Profit Gained").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Margin", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_today_profit_value").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_edit_margin_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_chart_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_canvas").fetchSemanticsNodes().size)
 
-    // Edit Profit Margin % -> updates today's profit gained live from 40% (4,000) to 50% (5,000)
-    composeTestRule.onNodeWithTag("admin_edit_margin_button").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_profit_margin_dialog").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_profit_margin_input").performTextReplacement("50")
-    composeTestRule.onNodeWithTag("admin_profit_margin_save_button").performClick()
-    composeTestRule.waitForIdle()
+    // Pending Orders card below Earnings today displays count ("Pending 2")
+    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Pending 2")
+    composeTestRule.onNodeWithText("ORD-P1 · Asha Customer", useUnmergedTree = true).assertIsDisplayed()
 
-    composeTestRule.onNodeWithTag("admin_today_profit_value").assertTextEquals("TZS 5,000")
-    assertTrue(composeTestRule.onAllNodesWithText("TZS 5,000").fetchSemanticsNodes().isNotEmpty())
-    composeTestRule.onNodeWithText("Margin 50%").assertIsDisplayed()
+    // Completed card below Pending Orders displays count ("Completed 1") and completed order
+    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_count").assertIsDisplayed().assertTextEquals("Completed 1")
+    composeTestRule.onNodeWithText("ORD-H2").assertIsDisplayed()
+
+    // Clicking Pending Orders card navigates directly to Orders pipeline tab
+    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_orders_pipeline_bar").assertIsDisplayed()
+
+    // Settings tab must not show the icon/username profile card below Settings
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(composeTestRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
+    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_user_avatar", useUnmergedTree = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Admin Account").fetchSemanticsNodes().size)
   }
 
   @Test
-  fun adminDashboard_homepageEmptyOrders_showsZeroValuesAndHonestEmptyChartNotice() {
+  fun adminDashboard_homepageEmptyOrders_showsZeroEarningsPendingAndCompletedWithoutMockData() {
     OrderRepository.setInMemoryOrdersForTest(emptyList())
     OrderRepository.setInMemoryPastOrdersForTest(emptyList())
 
@@ -243,8 +286,246 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
+    composeTestRule.onNodeWithTag("admin_header_username").assertTextEquals("Admin")
+    assertEquals(0, composeTestRule.onAllNodesWithText("LazaroMandele", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_income_profit_chart_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("chart_empty_notice").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_today_income_value").assertTextEquals("TZS 0")
+    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertTextEquals("Pending 0")
+    composeTestRule.onNodeWithTag("admin_home_pending_empty", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_count").assertTextEquals("Completed 0")
+    composeTestRule.onNodeWithTag("admin_home_completed_empty").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_chart_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Guest", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("No phone", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("CID-1001", substring = true).fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun adminDashboard_ordersWithoutOptionalContactFields_doNotRenderFakePlaceholders() {
+    OrderRepository.setInMemoryOrdersForTest(
+      listOf(
+        ActiveOrder(
+          orderId = "",
+          orderNumber = "ORD-REAL-9",
+          refNumber = "ORD-REAL-9",
+          orderedTime = "12:00 PM",
+          status = "PAYMENT_SUBMITTED",
+          paymentStatus = "PENDING_VERIFICATION",
+          senderName = null,
+          senderPhone = null,
+          paymentProvider = null,
+          items = listOf(CartItem("chapati", "chapati", "Chapati", "", 600, 1, R.drawable.food_chapati)),
+          itemsSubtotal = 600,
+          totalSpent = 600
+        )
+      )
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("pending_card_ORD-REAL-9").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Guest", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("No phone", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("CID-1001", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Mobile Money", substring = true).fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun registeredCustomerRowCard_showsInitialsWhenNoGooglePhoto_andNameAndOrderCountOnly() {
+    val summary = RegisteredCustomerSummary(
+      profile = FirestoreUserProfile(
+        id = "cust_doc_1",
+        uid = "cust_uid_1",
+        email = "lazaro@chapati.tz",
+        fullName = "Lazaro Benitho",
+        phone = "+255712345678",
+        role = "CUSTOMER",
+        photoUrl = null
+      ),
+      totalOrders = 7
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        RegisteredCustomerRowCard(summary = summary)
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("customer_row_cust_uid_1").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_user_icon_cust_uid_1").assertIsDisplayed()
+    composeTestRule.onNodeWithText("LB", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Lazaro Benitho").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_order_count_cust_uid_1").assertIsDisplayed()
+    composeTestRule.onNodeWithText("7").assertIsDisplayed()
+    composeTestRule.onNodeWithText("orders").assertIsDisplayed()
+
+    // Phone, email, and joined text must NOT be rendered
+    assertEquals(0, composeTestRule.onAllNodesWithText("+255712345678").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("lazaro@chapati.tz").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Joined", substring = true).fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun registeredCustomerRowCard_bindsGoogleProfilePhotoWhenAvailable() {
+    val summary = RegisteredCustomerSummary(
+      profile = FirestoreUserProfile(
+        id = "cust_doc_2",
+        uid = "cust_uid_2",
+        email = "amina@gmail.com",
+        fullName = "Amina Juma",
+        phone = "+255700112233",
+        role = "CUSTOMER",
+        photoUrl = "https://lh3.googleusercontent.com/a/example-amina-avatar"
+      ),
+      totalOrders = 4
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        RegisteredCustomerRowCard(summary = summary)
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("customer_row_cust_uid_2").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_user_icon_cust_uid_2").assertIsDisplayed()
+    composeTestRule.onNode(androidx.compose.ui.test.hasContentDescription("Amina Juma user icon"), useUnmergedTree = true).assertExists()
+    composeTestRule.onNodeWithText("Amina Juma").assertIsDisplayed()
+    composeTestRule.onNodeWithText("4").assertIsDisplayed()
+    composeTestRule.onNodeWithText("orders").assertIsDisplayed()
+  }
+
+  @Test
+  fun adminHomeCompletedCard_showsOnlyFiveRecentOrdersWithOrderNumberAndPrice_andExpandsOnShowMore() {
+    val baseNow = System.currentTimeMillis()
+    val completedList = (1..7).map { idx ->
+      PastOrder(
+        id = "past_$idx",
+        orderNumber = "ORD-C0$idx",
+        status = "Completed",
+        isDelivered = true,
+        timeText = "0$idx:00 PM",
+        priceTzs = "TZS ${idx * 1000}",
+        itemsSummary = "Chapati x$idx",
+        dateCompletedMillis = baseNow - (idx * 60_000L),
+        totalAmountTzs = idx * 1000
+      )
+    }
+    OrderRepository.setInMemoryOrdersForTest(emptyList())
+    OrderRepository.setInMemoryPastOrdersForTest(completedList)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_count").assertTextEquals("Completed 7")
+
+    // First 5 most recent orders shown with order number and price only (no item summary or time text)
+    (1..5).forEach { idx ->
+      composeTestRule.onNodeWithText("ORD-C0$idx").assertIsDisplayed()
+    }
+    assertEquals(0, composeTestRule.onAllNodesWithText("ORD-C06").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("ORD-C07").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Chapati x1", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("01:00 PM", substring = true).fetchSemanticsNodes().size)
+
+    // Bottom "Show more" reveals the remaining completed orders
+    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Show more").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("ORD-C06").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("ORD-C07").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Show less").assertIsDisplayed()
+  }
+
+  @Test
+  fun adminDashboard_pullToRefreshNearTop_refreshesWithoutLosingOrdersAcrossTabs() {
+    val now = System.currentTimeMillis()
+    OrderRepository.setInMemoryOrdersForTest(
+      listOf(
+        ActiveOrder(
+          orderId = "ord_ptr_1",
+          orderNumber = "ORD-PTR-1",
+          refNumber = "ORD-PTR-1",
+          orderedTime = "11:00 AM",
+          status = "PAYMENT_SUBMITTED",
+          paymentStatus = "PENDING_VERIFICATION",
+          senderName = "Test Buyer",
+          items = listOf(CartItem("chapati", "chapati", "Chapati", "", 600, 2, R.drawable.food_chapati)),
+          itemsSubtotal = 1200,
+          totalSpent = 1200,
+          createdAtMillis = now
+        )
+      )
+    )
+    OrderRepository.setInMemoryPastOrdersForTest(emptyList())
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Home tab pull-to-refresh from near top
+    composeTestRule.onNodeWithTag("admin_pull_to_refresh").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_pull_to_refresh").performTouchInput {
+      swipeDown(startY = top + 40f, endY = top + 360f)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertTextEquals("Pending 1")
+
+    // Orders tab pull-to-refresh preserves live pending order
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_pull_to_refresh").performTouchInput {
+      swipeDown(startY = top + 40f, endY = top + 360f)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("pending_card_ORD-PTR-1").assertIsDisplayed()
+
+    // Customers & Settings tabs pull-to-refresh cleanly
+    composeTestRule.onNodeWithTag("admin_nav_customers").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_pull_to_refresh").performTouchInput {
+      swipeDown(startY = top + 40f, endY = top + 360f)
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_pull_to_refresh").performTouchInput {
+      swipeDown(startY = top + 40f, endY = top + 360f)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
   }
 }

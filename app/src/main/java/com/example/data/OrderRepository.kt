@@ -13,6 +13,7 @@ import com.example.data.firebase.OperationType
 import com.example.data.firebase.OrderSubmissionResult
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.UiState
+import com.example.data.firebase.awaitResult
 import com.example.data.firebase.handleFirestoreError
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
@@ -20,6 +21,7 @@ import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -263,6 +265,50 @@ object OrderRepository {
     )
   }
 
+  suspend fun refreshFromServer(context: Context): Result<Unit> {
+    initIfNeeded(context)
+    val user = try {
+      FirebaseClient.getAuth().currentUser
+    } catch (_: Exception) {
+      null
+    } ?: return Result.success(Unit)
+
+    val appContext = context.applicationContext
+    val asAdmin = AuthRepository.isAuthorizedAdmin(user)
+    return try {
+      val db = FirebaseClient.getFirestore(appContext)
+      val query = if (asAdmin) {
+        db.collection(FirestoreOrderRepository.COLLECTION_ORDERS)
+      } else {
+        db.collection(FirestoreOrderRepository.COLLECTION_ORDERS)
+          .whereEqualTo("userId", user.uid)
+      }
+      val snapshot = query.get().awaitResult()
+      val activeList = mutableListOf<ActiveOrder>()
+      val pastList = mutableListOf<PastOrder>()
+
+      snapshot.documents.forEach { doc ->
+        val firestoreOrder = doc.toObject(FirestoreOrder::class.java) ?: return@forEach
+        if (firestoreOrder.status == "COMPLETED") {
+          pastList.add(firestoreOrder.toPastOrder())
+        } else {
+          activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
+        }
+      }
+
+      _ordersAppError.value = null
+      _activeOrdersFlow.value = activeList
+      _pastOrdersFlow.value = pastList.sortedByDescending { it.dateCompletedMillis }
+      _ordersUiState.value = if (activeList.isEmpty()) UiState.Empty else UiState.Success(activeList)
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.LIST, FirestoreOrderRepository.COLLECTION_ORDERS)
+      Result.failure(e)
+    }
+  }
+
   fun syncFromStorage(context: Context): List<ActiveOrder> {
     initIfNeeded(context)
     return _activeOrdersFlow.value
@@ -475,20 +521,15 @@ object OrderRepository {
     }
   }
 
-  fun purgeMockSampleOrders(context: Context) {
-    val current = _activeOrdersFlow.value
-    val realOrders = current.filterNot { it.orderId.startsWith("pc_ord_sample_") }
-    if (realOrders.size != current.size) {
-      _activeOrdersFlow.value = realOrders
-    }
-  }
-
   fun completeOrder(context: Context, order: ActiveOrder) {
     val current = _activeOrdersFlow.value.toMutableList()
     current.removeAll { it.orderNumber == order.orderNumber }
     _activeOrdersFlow.value = current
 
-    val paymentInfoStr = "${order.paymentProvider ?: "Mobile Money"} (${order.senderName ?: "Manual"})"
+    val paymentInfoStr = listOfNotNull(
+      order.paymentProvider?.takeIf { it.isNotBlank() },
+      order.senderName?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
     val pastOrder = PastOrder(
       id = order.orderId.ifBlank { order.orderNumber },
       orderNumber = order.orderNumber,
