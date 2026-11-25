@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
@@ -527,5 +529,32 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun adminSettingsTab_savingDeliveryFee_persistsAndShowsConfirmation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    OrderRepository.setFixedDeliveryFee(context, 0)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("custom_delivery_fee_input").performScrollTo().performTextReplacement("2500")
+    composeTestRule.onNodeWithTag("save_delivery_fee_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(2500, OrderRepository.getFixedDeliveryFee(context))
+    composeTestRule.onNodeWithTag("delivery_fee_saved_confirmation").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Delivery fee saved").assertIsDisplayed()
   }
 }

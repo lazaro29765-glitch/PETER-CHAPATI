@@ -137,6 +137,7 @@ object NotificationHelper {
     // Hard role-isolation guard: never deliver notifications belonging to another role or while signed out
     val activeAudience = resolveActiveAudience(context) ?: return
     if (activeAudience != audience) return
+    if (audience == NotificationAudience.CUSTOMER && !UserSessionManager.isNotificationsEnabled(context)) return
 
     try {
       val notification = buildOrderNotification(context, title, message, audience)

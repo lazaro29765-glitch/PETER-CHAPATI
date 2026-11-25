@@ -59,10 +59,9 @@ object OrderRepository {
 
   fun initIfNeeded(context: Context) {
     if (isInitialized) return
-    isInitialized = true
 
     val auth = try {
-      FirebaseClient.getAuth()
+      FirebaseClient.getAuth(context)
     } catch (e: Exception) {
       Log.d(TAG, "FirebaseAuth unavailable in current environment: ${e.message}")
       return
@@ -80,6 +79,7 @@ object OrderRepository {
     }
     authListener = listener
     auth.addAuthStateListener(listener)
+    isInitialized = true
 
     auth.currentUser?.let { user ->
       startFirestoreSync(appContext, user.uid, AuthRepository.isAuthorizedAdmin(user))

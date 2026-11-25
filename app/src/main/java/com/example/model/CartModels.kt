@@ -18,13 +18,6 @@ data class CartItem(
   val totalPrice: Int get() = unitPrice * quantity
 }
 
-data class CrossSellItem(
-  val id: String,
-  val name: String,
-  val price: Int,
-  val imageRes: Int
-)
-
 /**
  * Active Customer Order with real backend lifecycle telemetry.
  */

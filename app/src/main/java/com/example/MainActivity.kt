@@ -48,6 +48,7 @@ import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 enum class AppFlowState {
@@ -61,6 +62,7 @@ enum class AppFlowState {
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    FirebaseClient.ensureInitialized(this)
     enableEdgeToEdge()
     setContent {
       PeterChapatiTheme {
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
 fun MainAppNavHost(
   initialFlowState: AppFlowState = AppFlowState.SPLASH,
   restoreSessionAction: (suspend () -> SessionRestoreResult)? = null,
+  signUpAction: (suspend (fullName: String, email: String, password: String) -> com.example.data.FirebaseAuthResult)? = null,
   isSignedInProvider: () -> Boolean = { AuthRepository.isFirebaseSignedIn() },
   isAuthorizedAdminProvider: () -> Boolean = { AuthRepository.isAuthorizedAdminSignedIn() },
   onboardingCompletedProvider: (() -> Boolean)? = null,
@@ -243,7 +246,7 @@ fun MainAppNavHost(
   if (observeFirebaseAuth) {
     DisposableEffect(Unit) {
       val auth = try {
-        FirebaseClient.getAuth()
+        FirebaseClient.getAuth(context)
       } catch (_: Exception) {
         null
       }
@@ -398,6 +401,15 @@ fun MainAppNavHost(
                   }
                 }
               }
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              if (!resolvedOnboardingCompleted()) {
+                onboardingInitialPage = 0
+                appFlowState = AppFlowState.ONBOARDING
+              } else {
+                routeToAuth(notice = null, destination = AuthDestination.Login)
+              }
             } finally {
               isRestoringSession = false
             }
@@ -443,6 +455,7 @@ fun MainAppNavHost(
         } else {
           null
         },
+        signUpAction = signUpAction,
         onAuthComplete = { email, name, phone, isAuthorizedAdmin ->
           OrderRepository.initIfNeeded(context)
           routeAfterAuthentication(
@@ -554,7 +567,6 @@ fun MainAppNavHost(
                       }
                     }
                   },
-                  onAddCrossSell = {},
                   onClearCart = {
                     cartItems.clear()
                   },
@@ -583,10 +595,6 @@ fun MainAppNavHost(
                   onOpenLogin = {
                     authNotice = null
                     currentAuthDestination = AuthDestination.Login
-                  },
-                  onOpenSignUp = {
-                    authNotice = null
-                    currentAuthDestination = AuthDestination.SignUp
                   },
                   isLoggedIn = isLoggedIn,
                   userName = customerName,

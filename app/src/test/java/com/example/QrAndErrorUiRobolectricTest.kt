@@ -664,7 +664,6 @@ class QrAndErrorUiRobolectricTest {
           "cart_empty" -> CartScreen(
             cartItems = emptyList(),
             onUpdateQuantity = { _, _ -> },
-            onAddCrossSell = {},
             onClearCart = {},
             onOrderCreated = {},
             onNavigateTab = {},
@@ -674,7 +673,6 @@ class QrAndErrorUiRobolectricTest {
           "cart_filled" -> CartScreen(
             cartItems = sampleOrders.first().items,
             onUpdateQuantity = { _, _ -> },
-            onAddCrossSell = {},
             onClearCart = {},
             onOrderCreated = {},
             onNavigateTab = {},

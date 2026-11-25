@@ -23,6 +23,7 @@ fun AuthCoordinator(
   allowGuestBrowse: Boolean = false,
   onDismiss: () -> Unit = {},
   onBackToOnboarding: (() -> Unit)? = null,
+  signUpAction: (suspend (fullName: String, email: String, password: String) -> com.example.data.FirebaseAuthResult)? = null,
   onAuthComplete: (email: String, name: String?, phone: String?, isAuthorizedAdmin: Boolean) -> Unit
 ) {
   var currentDestination by remember(initialDestination) {
@@ -82,7 +83,8 @@ fun AuthCoordinator(
             onAuthComplete(email, name, phone, isAuthorizedAdmin)
           },
           onBack = handleSignUpBack,
-          allowGuestBrowse = allowGuestBrowse
+          allowGuestBrowse = allowGuestBrowse,
+          signUpAction = signUpAction
         )
       }
 

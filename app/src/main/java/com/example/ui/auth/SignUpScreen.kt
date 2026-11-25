@@ -81,7 +81,8 @@ fun SignUpScreen(
   onBack: () -> Unit,
   allowGuestBrowse: Boolean = false,
   modifier: Modifier = Modifier,
-  googleSignInAction: (suspend () -> GoogleAuthHelper.GoogleAuthResult)? = null
+  googleSignInAction: (suspend () -> GoogleAuthHelper.GoogleAuthResult)? = null,
+  signUpAction: (suspend (fullName: String, email: String, password: String) -> FirebaseAuthResult)? = null
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -161,7 +162,9 @@ fun SignUpScreen(
     isLoading = true
     generalError = null
     coroutineScope.launch {
-      when (val result = AuthRepository.registerWithEmailAndPassword(context, trimmedName, trimmedEmail, password)) {
+      val result = signUpAction?.invoke(trimmedName, trimmedEmail, password)
+        ?: AuthRepository.registerWithEmailAndPassword(context, trimmedName, trimmedEmail, password)
+      when (result) {
         is FirebaseAuthResult.Success -> {
           isLoading = false
           onAuthSuccess(result.email, result.fullName, result.phone, result.isAuthorizedAdmin)

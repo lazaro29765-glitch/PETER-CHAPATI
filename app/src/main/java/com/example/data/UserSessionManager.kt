@@ -16,10 +16,10 @@ object UserSessionManager {
   private const val KEY_USER_ID = "customer_user_id"
   private const val KEY_USER_ROLE = "user_role"
   private const val KEY_USER_PHOTO_URL = "customer_photo_url"
-  private const val KEY_PORTAL_SELECTED = "portal_selected"
   private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
   private const val KEY_PROFIT_MARGIN_PERCENT = "profit_margin_percent"
   private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+  private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
@@ -44,10 +44,6 @@ object UserSessionManager {
   }
 
   fun setUserRole(context: Context, role: String) {
-    updateRole(context, role)
-  }
-
-  fun updateRole(context: Context, role: String) {
     getPrefs(context).edit().putString(KEY_USER_ROLE, role.uppercase()).apply()
   }
 
@@ -56,20 +52,20 @@ object UserSessionManager {
     return role.equals("ADMIN", ignoreCase = true)
   }
 
-  fun isPortalSelected(context: Context): Boolean {
-    return getPrefs(context).getBoolean(KEY_PORTAL_SELECTED, false)
-  }
-
-  fun setPortalSelected(context: Context, selected: Boolean) {
-    getPrefs(context).edit().putBoolean(KEY_PORTAL_SELECTED, selected).apply()
-  }
-
   fun hasCompletedOnboarding(context: Context): Boolean {
     return getPrefs(context).getBoolean(KEY_ONBOARDING_COMPLETED, false)
   }
 
   fun setOnboardingCompleted(context: Context, completed: Boolean = true) {
     getPrefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+  }
+
+  fun isNotificationsEnabled(context: Context): Boolean {
+    return getPrefs(context).getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+  }
+
+  fun setNotificationsEnabled(context: Context, enabled: Boolean) {
+    getPrefs(context).edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
   }
 
   fun isLoggedIn(context: Context): Boolean {
@@ -173,15 +169,6 @@ object UserSessionManager {
     }
   }
 
-  fun clearSavedPayment(context: Context) {
-    getPrefs(context).edit().apply {
-      remove(KEY_SAVED_PAYMENT_PHONE)
-      remove(KEY_SAVED_PAYMENT_NAME)
-      remove(KEY_SAVED_PAYMENT_PROVIDER)
-      apply()
-    }
-  }
-
   fun getDeliveryFeePref(context: Context): Int {
     return getPrefs(context).getInt(KEY_FIXED_DELIVERY_FEE, 0)
   }
@@ -207,7 +194,6 @@ object UserSessionManager {
       remove(KEY_USER_ID)
       remove(KEY_USER_ROLE)
       remove(KEY_USER_PHOTO_URL)
-      remove(KEY_PORTAL_SELECTED)
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)
       remove(KEY_SAVED_PAYMENT_PROVIDER)

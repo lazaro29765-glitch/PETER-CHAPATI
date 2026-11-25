@@ -425,16 +425,23 @@ object AuthRepository {
    */
   suspend fun restoreSession(
     context: Context,
-    auth: FirebaseAuth = FirebaseClient.getAuth(),
-    userRepository: FirestoreUserRepository = FirestoreUserRepository(context)
+    auth: FirebaseAuth? = null,
+    userRepository: FirestoreUserRepository? = null
   ): SessionRestoreResult {
+    val resolvedAuth = auth ?: try {
+      FirebaseClient.getAuth(context)
+    } catch (e: Exception) {
+      Log.w(TAG, "FirebaseAuth unavailable during session restore: ${e.message}")
+      null
+    }
+
     val currentUser = try {
-      auth.currentUser
+      resolvedAuth?.currentUser
     } catch (_: Exception) {
       null
     }
 
-    if (currentUser == null) {
+    if (resolvedAuth == null || currentUser == null) {
       UserSessionManager.clearSession(context)
       OrderRepository.stopFirestoreSync()
       return SessionRestoreResult.Unauthenticated
@@ -456,7 +463,7 @@ object AuthRepository {
         code == "ERROR_INVALID_USER_TOKEN"
       ) {
         Log.w(TAG, "Stored Firebase session is expired or invalid ($code); signing out.")
-        signOutSuspend(context, auth)
+        signOutSuspend(context, resolvedAuth)
         return SessionRestoreResult.SessionExpired(
           "Your session has expired or is no longer active. Please sign in again."
         )
@@ -464,7 +471,11 @@ object AuthRepository {
       Log.w(TAG, "Session reload warning: ${e.message}")
     }
 
-    val refreshedUser = auth.currentUser
+    val refreshedUser = try {
+      resolvedAuth.currentUser
+    } catch (_: Exception) {
+      null
+    }
     if (refreshedUser == null) {
       UserSessionManager.clearSession(context)
       OrderRepository.stopFirestoreSync()
@@ -475,10 +486,24 @@ object AuthRepository {
     val preResolvedPhotoUrl = refreshedUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       ?: if (isGoogleAccount) UserSessionManager.getUserPhotoUrl(context) else null
 
-    val profile = userRepository.getOrCreateCustomerProfile(
-      user = refreshedUser,
-      fallbackPhotoUrl = preResolvedPhotoUrl
-    ).getOrNull()
+    val resolvedUserRepo = userRepository ?: try {
+      FirestoreUserRepository(context)
+    } catch (e: Exception) {
+      Log.w(TAG, "FirestoreUserRepository unavailable during session restore: ${e.message}")
+      null
+    }
+
+    val profile = try {
+      resolvedUserRepo?.getOrCreateCustomerProfile(
+        user = refreshedUser,
+        fallbackPhotoUrl = preResolvedPhotoUrl
+      )?.getOrNull()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "Profile lookup failed during session restore: ${e.message}")
+      null
+    }
     val email = (refreshedUser.email ?: profile?.email ?: "").trim()
     val fullName = profile?.fullName?.takeIf { it.isNotBlank() }
       ?: refreshedUser.displayName?.takeIf { it.isNotBlank() }

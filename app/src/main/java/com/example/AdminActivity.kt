@@ -41,6 +41,7 @@ class AdminActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    FirebaseClient.ensureInitialized(this)
     if (!AuthRepository.isAuthorizedAdminSignedIn()) {
       redirectToMain(signOutRequested = false)
       return
@@ -57,7 +58,7 @@ class AdminActivity : ComponentActivity() {
 
         DisposableEffect(Unit) {
           val auth = try {
-            FirebaseClient.getAuth()
+            FirebaseClient.getAuth(context)
           } catch (_: Exception) {
             null
           }

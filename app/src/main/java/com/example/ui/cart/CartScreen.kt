@@ -81,7 +81,6 @@ import com.example.data.firebase.BusinessSettingsRepository
 import com.example.data.firebase.PaymentInstructionDetails
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
-import com.example.model.CrossSellItem
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.home.NavigationTab
@@ -117,7 +116,6 @@ enum class MobilePaymentProvider(val code: String, val displayName: String) {
 fun CartScreen(
   cartItems: List<CartItem>,
   onUpdateQuantity: (String, Int) -> Unit,
-  onAddCrossSell: (CrossSellItem) -> Unit,
   onClearCart: () -> Unit,
   onBrowseMenus: () -> Unit,
   onOrderCreated: (ActiveOrder) -> Unit = {},

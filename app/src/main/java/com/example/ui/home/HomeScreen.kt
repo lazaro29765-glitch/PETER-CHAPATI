@@ -1,7 +1,6 @@
 package com.example.ui.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,17 +46,12 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -76,7 +69,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -96,11 +88,6 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.launch
-
-enum class OrderMode {
-  DELIVERY,
-  PICKUP
-}
 
 enum class NavigationTab {
   HOME,
@@ -319,7 +306,6 @@ fun HomeScreen(
     // Notifications Dialog with genuine active order telemetry
     if (showNotificationsDialog) {
       NotificationsDialog(
-        currentLocation = currentLocationAddress,
         activeOrders = currentActiveOrders,
         activeOrder = currentActiveOrders.firstOrNull(),
         onDismiss = { showNotificationsDialog = false },
@@ -956,121 +942,6 @@ fun ProductCard(
 }
 
 @Composable
-fun FloatingBottomBar(
-  selectedTab: NavigationTab,
-  onSelectTab: (NavigationTab) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    shape = RoundedCornerShape(9999.dp),
-    color = SurfacePure.copy(alpha = 0.96f),
-    shadowElevation = 10.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
-    modifier = modifier
-      .fillMaxWidth()
-      .height(64.dp)
-      .testTag("floating_bottom_bar")
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(horizontal = 8.dp),
-      horizontalArrangement = Arrangement.SpaceAround,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      // 1. Home
-      NavDestinationItem(
-        icon = Icons.Outlined.Home,
-        label = "Home",
-        isSelected = selectedTab == NavigationTab.HOME,
-        onClick = { onSelectTab(NavigationTab.HOME) },
-        testTag = "nav_home"
-      )
-
-      // 2. Orders
-      NavDestinationItem(
-        icon = Icons.Outlined.Description,
-        label = "Orders",
-        isSelected = selectedTab == NavigationTab.ORDERS,
-        onClick = { onSelectTab(NavigationTab.ORDERS) },
-        testTag = "nav_orders"
-      )
-
-      // 3. Cart (Active Highlighted Blue Pill)
-      Surface(
-        onClick = { onSelectTab(NavigationTab.CART) },
-        shape = RoundedCornerShape(9999.dp),
-        color = BrandBlue,
-        shadowElevation = 2.dp,
-        modifier = Modifier.testTag("nav_cart")
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Outlined.ShoppingCart,
-            contentDescription = "Cart",
-            tint = SurfacePure,
-            modifier = Modifier.size(20.dp)
-          )
-          Text(
-            text = "Cart",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = SurfacePure
-          )
-        }
-      }
-
-      // 4. Account
-      NavDestinationItem(
-        icon = Icons.Outlined.AccountCircle,
-        label = "Account",
-        isSelected = selectedTab == NavigationTab.ACCOUNT,
-        onClick = { onSelectTab(NavigationTab.ACCOUNT) },
-        testTag = "nav_account"
-      )
-    }
-  }
-}
-
-@Composable
-fun NavDestinationItem(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  label: String,
-  isSelected: Boolean,
-  onClick: () -> Unit,
-  testTag: String,
-  modifier: Modifier = Modifier,
-) {
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-    modifier = modifier
-      .clip(RoundedCornerShape(12.dp))
-      .clickable(onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 6.dp)
-      .testTag(testTag)
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = label,
-      tint = TextOnSurface,
-      modifier = Modifier.size(24.dp)
-    )
-    Spacer(modifier = Modifier.height(2.dp))
-    Text(
-      text = label,
-      fontSize = 12.sp,
-      fontWeight = FontWeight.Medium,
-      color = TextOnSurface
-    )
-  }
-}
-
-@Composable
 fun LocationPickerDialog(
   currentLocation: String,
   onDismiss: () -> Unit,
@@ -1207,7 +1078,6 @@ fun LocationPickerDialog(
 
 @Composable
 fun NotificationsDialog(
-  currentLocation: String,
   activeOrders: List<com.example.model.ActiveOrder> = emptyList(),
   activeOrder: com.example.model.ActiveOrder? = null,
   onDismiss: () -> Unit,

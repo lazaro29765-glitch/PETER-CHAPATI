@@ -2,7 +2,6 @@ package com.example.ui.account
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,16 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,8 +42,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.data.UserSessionManager
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreUserRepository
+import com.example.util.NotificationHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -64,9 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material.icons.outlined.LocalDining
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.UserAvatar
@@ -75,18 +68,15 @@ import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.DarkGreenButton
-import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
-import com.example.ui.theme.WarmBeige
 
 @Composable
 fun AccountScreen(
   onNavigateTab: (NavigationTab) -> Unit,
   onBack: () -> Unit,
   onOpenLogin: () -> Unit = {},
-  onOpenSignUp: () -> Unit = {},
   isLoggedIn: Boolean = false,
   userName: String = "Valued Customer",
   userEmail: String = "",
@@ -101,7 +91,9 @@ fun AccountScreen(
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  var notificationsEnabled by remember { mutableStateOf(true) }
+  var notificationsEnabled by remember {
+    mutableStateOf(UserSessionManager.isNotificationsEnabled(context))
+  }
   var profileName by remember(userName) { mutableStateOf(userName) }
   var profilePhone by remember(userPhone) { mutableStateOf(userPhone) }
   var userAddress by remember(currentAddress) { mutableStateOf(currentAddress) }
@@ -407,7 +399,13 @@ fun AccountScreen(
 
               Switch(
                 checked = notificationsEnabled,
-                onCheckedChange = { notificationsEnabled = it },
+                onCheckedChange = { enabled ->
+                  notificationsEnabled = enabled
+                  UserSessionManager.setNotificationsEnabled(context, enabled)
+                  if (!enabled) {
+                    NotificationHelper.cancelAllNotifications(context)
+                  }
+                },
                 colors = SwitchDefaults.colors(
                   checkedThumbColor = SurfacePure,
                   checkedTrackColor = BrandBlue,

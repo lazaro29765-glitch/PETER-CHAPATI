@@ -190,18 +190,4 @@ object AdminHomeAnalytics {
   }
 
   fun formatTzs(amount: Long): String = FormatUtils.formatTzs(amount)
-
-  fun formatCompactTzs(amount: Long): String {
-    return when {
-      amount >= 1_000_000L -> {
-        val m = amount / 1_000_000.0
-        String.format(Locale.US, "%.1fM", m).removeSuffix(".0")
-      }
-      amount >= 1_000L -> {
-        val k = amount / 1_000.0
-        if (k >= 10.0) "${k.toLong()}k" else String.format(Locale.US, "%.1fk", k).removeSuffix(".0")
-      }
-      else -> amount.toString()
-    }
-  }
 }

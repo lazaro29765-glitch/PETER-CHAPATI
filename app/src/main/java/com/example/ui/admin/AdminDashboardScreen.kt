@@ -1,6 +1,5 @@
 package com.example.ui.admin
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -24,38 +24,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableRestaurant
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Fastfood
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,11 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,17 +68,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.AuthRepository
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
@@ -103,7 +87,6 @@ import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.UiState
 import com.example.model.ActiveOrder
-import com.example.model.CartItem
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
@@ -353,7 +336,8 @@ fun AdminDashboardScreen(
 
             AdminNavTab.SETTINGS -> {
               AdminSettingsTab(
-                onSignOut = onSignOut
+                onSignOut = onSignOut,
+                skipRepositoryInitForTest = skipRepositoryInitForTest
               )
             }
           }
@@ -1546,7 +1530,8 @@ private fun CleanLookupResultCard(
 // ==========================================
 @Composable
 private fun AdminSettingsTab(
-  onSignOut: () -> Unit
+  onSignOut: () -> Unit,
+  skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
 
@@ -1567,9 +1552,41 @@ private fun AdminSettingsTab(
     // Product Settings Card (Add product photos, prices, & '+' empty frame synced live to Customer App)
     AdminProductSettingsSection()
 
-    // Delivery Fee Configuration Card (Fixed delivery fee, default 0 TZS)
+    // Delivery Fee Configuration Card (Fixed delivery fee synced with Cloud Firestore)
     var currentDeliveryFee by remember { mutableIntStateOf(OrderRepository.getFixedDeliveryFee(context)) }
     var customFeeInput by remember { mutableStateOf(currentDeliveryFee.toString()) }
+    var feeSavedConfirmation by remember { mutableStateOf(false) }
+
+    LaunchedEffect(skipRepositoryInitForTest) {
+      if (skipRepositoryInitForTest) return@LaunchedEffect
+      try {
+        BusinessSettingsRepository(context).getBusinessSettings().onSuccess { settings ->
+          val remoteFee = settings.deliveryPricing.baseDeliveryFee?.toInt()
+          if (remoteFee != null && remoteFee >= 0) {
+            currentDeliveryFee = remoteFee
+            customFeeInput = remoteFee.toString()
+            UserSessionManager.setDeliveryFeePref(context, remoteFee)
+          }
+        }
+      } catch (_: Exception) {
+        // Retain cached local delivery fee if Firestore is offline or uninitialized in tests
+      }
+    }
+
+    LaunchedEffect(feeSavedConfirmation) {
+      if (feeSavedConfirmation) {
+        delay(2500L)
+        feeSavedConfirmation = false
+      }
+    }
+
+    fun applyDeliveryFee(feeTzs: Int) {
+      val sanitized = if (feeTzs < 0) 0 else feeTzs
+      currentDeliveryFee = sanitized
+      customFeeInput = sanitized.toString()
+      OrderRepository.setFixedDeliveryFee(context, sanitized)
+      feeSavedConfirmation = true
+    }
 
     Surface(
       shape = RoundedCornerShape(20.dp),
@@ -1619,11 +1636,7 @@ private fun AdminSettingsTab(
           listOf(0, 1000, 1500, 2000).forEach { fee ->
             val isSelected = currentDeliveryFee == fee
             Surface(
-              onClick = {
-                currentDeliveryFee = fee
-                customFeeInput = fee.toString()
-                OrderRepository.setFixedDeliveryFee(context, fee)
-              },
+              onClick = { applyDeliveryFee(fee) },
               shape = RoundedCornerShape(9999.dp),
               color = if (isSelected) BrandBlue else SecondaryContainer,
               modifier = Modifier.weight(1f)
@@ -1649,7 +1662,7 @@ private fun AdminSettingsTab(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          androidx.compose.material3.OutlinedTextField(
+          OutlinedTextField(
             value = customFeeInput,
             onValueChange = { input ->
               if (input.all { it.isDigit() }) {
@@ -1664,17 +1677,24 @@ private fun AdminSettingsTab(
           )
 
           Button(
-            onClick = {
-              val parsed = customFeeInput.toIntOrNull() ?: 0
-              currentDeliveryFee = parsed
-              OrderRepository.setFixedDeliveryFee(context, parsed)
-            },
+            onClick = { applyDeliveryFee(customFeeInput.toIntOrNull() ?: 0) },
             colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.testTag("save_delivery_fee_button")
           ) {
             Text("Save", fontSize = 13.sp, fontWeight = FontWeight.Bold)
           }
+        }
+
+        if (feeSavedConfirmation) {
+          Text(
+            text = "Delivery fee saved",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF047857),
+            modifier = Modifier.testTag("delivery_fee_saved_confirmation")
+          )
         }
       }
     }

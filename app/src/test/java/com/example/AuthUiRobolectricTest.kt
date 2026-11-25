@@ -14,8 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthRepository
+import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
@@ -294,11 +298,25 @@ class AuthUiRobolectricTest {
   @Test
   @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
   fun mainAppNavHost_firstTimeCustomerSignUp_routesDirectlyToCustomerHome() {
+    var simulatedSignedIn by mutableStateOf(false)
     composeTestRule.setContent {
       PeterChapatiTheme {
         MainAppNavHost(
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { SessionRestoreResult.Unauthenticated },
+          signUpAction = { fullName, email, _ ->
+            simulatedSignedIn = true
+            FirebaseAuthResult.Success(
+              userId = "uid_signup_test",
+              email = email,
+              fullName = fullName,
+              phone = null,
+              role = "CUSTOMER",
+              isAuthorizedAdmin = false
+            )
+          },
+          isSignedInProvider = { simulatedSignedIn },
+          isAuthorizedAdminProvider = { false },
           onboardingCompletedProvider = { false },
           observeFirebaseAuth = false
         )
@@ -758,7 +776,6 @@ class AuthUiRobolectricTest {
     composeTestRule.setContent {
       PeterChapatiTheme {
         NotificationsDialog(
-          currentLocation = "Mikocheni, Dar es Salaam",
           activeOrders = sampleOrders,
           onDismiss = {},
           onViewOrders = {}
@@ -1073,5 +1090,73 @@ class AuthUiRobolectricTest {
 
     composeTestRule.onNodeWithTag("home_user_avatar", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("LB", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun mainAppNavHost_failingSessionRestoreAfterSplash_routesSafelyWithoutCrashing() {
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.SPLASH,
+          restoreSessionAction = { error("Simulated uninitialized FirebaseApp") },
+          onboardingCompletedProvider = { false },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("splash_screen_root").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("onboarding_screen_root").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun accountScreen_notificationsTogglePersistsPreferenceAndSuppressesCustomerAlerts() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val shadowManager = Shadows.shadowOf(notificationManager)
+    notificationManager.cancelAll()
+
+    UserSessionManager.clearSession(context)
+    UserSessionManager.setNotificationsEnabled(context, true)
+    UserSessionManager.saveSession(
+      context = context,
+      email = "customer@chapati.tz",
+      fullName = "Neema Juma",
+      userId = "cust-notif-pref",
+      role = "CUSTOMER"
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AccountScreen(
+          onNavigateTab = {},
+          onBack = {},
+          isLoggedIn = true,
+          userName = "Neema Juma",
+          userEmail = "customer@chapati.tz"
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Turning off Notifications persists the preference and suppresses customer notifications
+    composeTestRule.onNodeWithTag("notifications_switch").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    assertFalse(UserSessionManager.isNotificationsEnabled(context))
+    NotificationHelper.notifyOrderReady(context, "#PC-MUTED-1")
+    assertEquals(0, shadowManager.allNotifications.size)
+
+    // Re-enabling Notifications restores delivery
+    composeTestRule.onNodeWithTag("notifications_switch").performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(UserSessionManager.isNotificationsEnabled(context))
+    NotificationHelper.notifyOrderReady(context, "#PC-ACTIVE-1")
+    assertEquals(1, shadowManager.allNotifications.size)
   }
 }
