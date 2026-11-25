@@ -134,6 +134,20 @@ jobs:
             unzip -tq "$APK_PATH"
           fi
 
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+            BUILD_TOOLS_DIR="$(ls -1d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$BUILD_TOOLS_DIR" ]; then
+              if [ -x "$BUILD_TOOLS_DIR/zipalign" ]; then
+                "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK_PATH" >/dev/null
+                echo "Verified 4-byte zip alignment via zipalign."
+              fi
+              if [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+                "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH"
+              fi
+            fi
+          fi
+
           APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
           echo "apk_bytes=${APK_BYTES}" >> "$GITHUB_OUTPUT"
@@ -150,23 +164,37 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Prepare APK release asset
+      - name: Prepare APK release assets
         id: prepare_asset
         run: |
           set -euo pipefail
           RELEASE_DIR="$(mktemp -d "${RUNNER_TEMP}/apk-release.XXXXXX")"
           DEST_APK="${RELEASE_DIR}/app-debug.apk"
           DEST_SHA="${RELEASE_DIR}/app-debug.apk.sha256"
+          DEST_ZIP="${RELEASE_DIR}/app-debug-apk.zip"
+
           cp "app/build/outputs/apk/debug/app-debug.apk" "$DEST_APK"
           (cd "$RELEASE_DIR" && sha256sum "app-debug.apk" > "$DEST_SHA")
+          (cd "$RELEASE_DIR" && zip -9 -q "$DEST_ZIP" "app-debug.apk" "app-debug.apk.sha256")
 
           if [ ! -f "$DEST_APK" ] || [ ! -s "$DEST_APK" ]; then
             echo "::error::Failed to copy APK to temporary release asset directory."
             exit 1
           fi
+          if [ ! -f "$DEST_ZIP" ] || [ ! -s "$DEST_ZIP" ]; then
+            echo "::error::Failed to create zipped APK release asset."
+            exit 1
+          fi
+
+          unzip -tq "$DEST_ZIP"
+          ZIP_BYTES="$(wc -c < "$DEST_ZIP" | tr -d '[:space:]')"
+          ZIP_SHA256="$(sha256sum "$DEST_ZIP" | awk '{print $1}')"
 
           echo "asset_path=${DEST_APK}" >> "$GITHUB_OUTPUT"
           echo "sha_path=${DEST_SHA}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=${DEST_ZIP}" >> "$GITHUB_OUTPUT"
+          echo "zip_bytes=${ZIP_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "zip_sha256=${ZIP_SHA256}" >> "$GITHUB_OUTPUT"
 
       - name: Publish APK to GitHub Releases
         id: publish_release
@@ -174,8 +202,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ASSET_PATH: ${{ steps.prepare_asset.outputs.asset_path }}
           SHA_PATH: ${{ steps.prepare_asset.outputs.sha_path }}
+          ZIP_PATH: ${{ steps.prepare_asset.outputs.zip_path }}
           EXPECTED_BYTES: ${{ steps.verify_apk.outputs.apk_bytes }}
           EXPECTED_SHA256: ${{ steps.verify_apk.outputs.apk_sha256 }}
+          EXPECTED_ZIP_BYTES: ${{ steps.prepare_asset.outputs.zip_bytes }}
+          EXPECTED_ZIP_SHA256: ${{ steps.prepare_asset.outputs.zip_sha256 }}
         run: |
           set -euo pipefail
           if ! command -v gh >/dev/null 2>&1; then
@@ -186,6 +217,10 @@ jobs:
 
           if [ -z "${ASSET_PATH:-}" ] || [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ]; then
             echo "::error::Prepared release APK is missing or empty."
+            exit 1
+          fi
+          if [ -z "${ZIP_PATH:-}" ] || [ ! -f "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
+            echo "::error::Prepared release ZIP is missing or empty."
             exit 1
           fi
 
@@ -206,14 +241,17 @@ jobs:
           - GitHub Actions run number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions run attempt: ${GITHUB_RUN_ATTEMPT}
           - Source commit SHA: ${GITHUB_SHA}
-          - File size: ${EXPECTED_BYTES} bytes
-          - SHA-256: \`${EXPECTED_SHA256}\`
+          - APK size: ${EXPECTED_BYTES} bytes
+          - APK SHA-256: \`${EXPECTED_SHA256}\`
+          - ZIP size (\`app-debug-apk.zip\`): ${EXPECTED_ZIP_BYTES} bytes
+          - ZIP SHA-256: \`${EXPECTED_ZIP_SHA256}\`
+          - Mobile download tip: If your phone browser fails at 100% when downloading \`app-debug.apk\` directly, download \`app-debug-apk.zip\` instead and extract \`app-debug.apk\`.
           - Intended use: This APK is intended for testing and is not a Play Store production release.
           - Signing: This APK is signed only with a debug keystore.
           EOF
           sed -i 's/^          //' "$NOTES_FILE"
 
-          # Create as draft first so /releases/latest/download/app-debug.apk never resolves until the full asset is uploaded and verified.
+          # Create as draft first so /releases/latest/download/* never resolves until all assets are uploaded and verified.
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --draft --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
           else
@@ -226,8 +264,8 @@ jobs:
 
           UPLOAD_OK=false
           for attempt in 1 2 3; do
-            echo "Uploading app-debug.apk and SHA-256 checksum to draft release $RELEASE_TAG (attempt ${attempt}/3)..."
-            if gh release upload "$RELEASE_TAG" "$ASSET_PATH" "$SHA_PATH" --clobber; then
+            echo "Uploading app-debug.apk, app-debug-apk.zip, and SHA-256 checksum to draft release $RELEASE_TAG (attempt ${attempt}/3)..."
+            if gh release upload "$RELEASE_TAG" "$ASSET_PATH" "$ZIP_PATH" "$SHA_PATH" --clobber; then
               UPLOAD_OK=true
               break
             fi
@@ -235,30 +273,46 @@ jobs:
           done
 
           if [ "$UPLOAD_OK" != "true" ]; then
-            echo "::error::Failed to upload app-debug.apk to release $RELEASE_TAG after 3 attempts."
+            echo "::error::Failed to upload release assets to $RELEASE_TAG after 3 attempts."
             exit 1
           fi
 
           REMOTE_BYTES="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug.apk") | .size' | head -n 1 || true)"
           if [ -z "$REMOTE_BYTES" ] || [ "$REMOTE_BYTES" != "$EXPECTED_BYTES" ]; then
-            echo "::error::Uploaded release asset size mismatch (expected=${EXPECTED_BYTES}, remote=${REMOTE_BYTES:-missing})."
+            echo "::error::Uploaded APK asset size mismatch (expected=${EXPECTED_BYTES}, remote=${REMOTE_BYTES:-missing})."
+            exit 1
+          fi
+
+          REMOTE_ZIP_BYTES="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug-apk.zip") | .size' | head -n 1 || true)"
+          if [ -z "$REMOTE_ZIP_BYTES" ] || [ "$REMOTE_ZIP_BYTES" != "$EXPECTED_ZIP_BYTES" ]; then
+            echo "::error::Uploaded ZIP asset size mismatch (expected=${EXPECTED_ZIP_BYTES}, remote=${REMOTE_ZIP_BYTES:-missing})."
             exit 1
           fi
 
           VERIFY_DL="$(mktemp "${RUNNER_TEMP}/verify-release-apk.XXXXXX.apk")"
-          trap 'rm -f "$VERIFY_DL" "$NOTES_FILE"' EXIT
+          VERIFY_ZIP_DL="$(mktemp "${RUNNER_TEMP}/verify-release-zip.XXXXXX.zip")"
+          trap 'rm -f "$VERIFY_DL" "$VERIFY_ZIP_DL" "$NOTES_FILE"' EXIT
+
           gh release download "$RELEASE_TAG" --pattern "app-debug.apk" --output "$VERIFY_DL" --clobber
           if ! cmp -s "$ASSET_PATH" "$VERIFY_DL"; then
             echo "::error::Downloaded release APK does not match built APK bytes."
             exit 1
           fi
-          if command -v unzip >/dev/null 2>&1; then
-            unzip -tq "$VERIFY_DL"
+
+          gh release download "$RELEASE_TAG" --pattern "app-debug-apk.zip" --output "$VERIFY_ZIP_DL" --clobber
+          if ! cmp -s "$ZIP_PATH" "$VERIFY_ZIP_DL"; then
+            echo "::error::Downloaded release ZIP does not match built ZIP bytes."
+            exit 1
           fi
 
-          # Publish only after upload + full byte & zip verification succeeds
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -tq "$VERIFY_DL"
+            unzip -tq "$VERIFY_ZIP_DL"
+          fi
+
+          # Publish only after upload + full byte & zip verification succeeds for both assets
           gh release edit "$RELEASE_TAG" --draft=false --latest
-          echo "Published and verified GitHub Release asset app-debug.apk (${REMOTE_BYTES} bytes, sha256=${EXPECTED_SHA256})."
+          echo "Published and verified GitHub Release assets app-debug.apk (${REMOTE_BYTES} bytes) and app-debug-apk.zip (${REMOTE_ZIP_BYTES} bytes)."
 
       - name: Report APK download result
         if: always()
@@ -269,49 +323,58 @@ jobs:
           ARTIFACT_OUTCOME: ${{ steps.upload_artifact.outcome }}
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
           EXPECTED_BYTES: ${{ steps.verify_apk.outputs.apk_bytes }}
+          EXPECTED_ZIP_BYTES: ${{ steps.prepare_asset.outputs.zip_bytes }}
         run: |
           set -euo pipefail
           RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
           DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
+          DIRECT_ZIP_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug-apk.zip"
           IS_PRIVATE="$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate --jq '.isPrivate' 2>/dev/null || echo "unknown")"
 
           if [ "$RELEASE_OUTCOME" = "success" ]; then
             RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
             ASSET_DOWNLOAD_URL="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug.apk") | .url' 2>/dev/null | head -n 1 || true)"
+            ZIP_DOWNLOAD_URL="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | select(.name=="app-debug-apk.zip") | .url' 2>/dev/null | head -n 1 || true)"
 
             if [ "$IS_PRIVATE" = "false" ] && command -v curl >/dev/null 2>&1; then
-              HTTP_SIZE="$(curl -fsSLI "$DIRECT_URL" | tr -d '\r' | awk 'tolower($1)=="content-length:" {val=$2} END {print val}')"
+              HTTP_SIZE="$( (curl -fsSLI "$DIRECT_URL" 2>/dev/null || true) | tr -d '\r' | awk 'tolower($1)=="content-length:" {val=$2} END {print val}')"
               if [ -n "$HTTP_SIZE" ] && [ -n "${EXPECTED_BYTES:-}" ] && [ "$HTTP_SIZE" != "$EXPECTED_BYTES" ]; then
-                echo "::warning::Direct release URL Content-Length ($HTTP_SIZE) differed from expected ($EXPECTED_BYTES)."
+                echo "::warning::Direct APK URL Content-Length ($HTTP_SIZE) differed from expected ($EXPECTED_BYTES)."
+              fi
+              HTTP_ZIP_SIZE="$( (curl -fsSLI "$DIRECT_ZIP_URL" 2>/dev/null || true) | tr -d '\r' | awk 'tolower($1)=="content-length:" {val=$2} END {print val}')"
+              if [ -n "$HTTP_ZIP_SIZE" ] && [ -n "${EXPECTED_ZIP_BYTES:-}" ] && [ "$HTTP_ZIP_SIZE" != "$EXPECTED_ZIP_BYTES" ]; then
+                echo "::warning::Direct ZIP URL Content-Length ($HTTP_ZIP_SIZE) differed from expected ($EXPECTED_ZIP_BYTES)."
               fi
             fi
 
             echo "Release Tag: $RELEASE_TAG"
             echo "Release Title: $RELEASE_TITLE"
             echo "Release Page URL: $RELEASE_URL"
-            echo "Asset Download URL: $ASSET_DOWNLOAD_URL"
-            echo "APK Filename: app-debug.apk"
+            echo "Asset Download URL (APK): $ASSET_DOWNLOAD_URL"
+            echo "Asset Download URL (ZIP): $ZIP_DOWNLOAD_URL"
             echo "APK Size: ${EXPECTED_BYTES:-unknown} bytes"
+            echo "ZIP Size: ${EXPECTED_ZIP_BYTES:-unknown} bytes"
             echo "DIRECT APK DOWNLOAD: $DIRECT_URL"
+            echo "DIRECT ZIP DOWNLOAD: $DIRECT_ZIP_URL"
             echo "Repository Private: $IS_PRIVATE"
-            echo "Backup Actions Artifact: app-debug-apk remains available."
 
             {
               echo "## DIRECT APK DOWNLOAD"
               echo ""
-              echo "$DIRECT_URL"
+              echo "- **Direct APK:** $DIRECT_URL"
+              echo "- **Direct ZIP (recommended if phone browser fails at 100%):** $DIRECT_ZIP_URL"
               echo ""
               echo "- **Release Tag:** \`$RELEASE_TAG\`"
               echo "- **Release Title:** $RELEASE_TITLE"
               echo "- **Release Page:** $RELEASE_URL"
-              echo "- **Versioned Asset URL:** $ASSET_DOWNLOAD_URL"
-              echo "- **APK Filename:** \`app-debug.apk\`"
+              echo "- **Versioned APK URL:** $ASSET_DOWNLOAD_URL"
+              echo "- **Versioned ZIP URL:** $ZIP_DOWNLOAD_URL"
               echo "- **APK Size:** ${EXPECTED_BYTES:-unknown} bytes"
-              echo "- **Backup Artifact:** The GitHub Actions artifact \`app-debug-apk\` remains available as a backup (.zip)."
+              echo "- **ZIP Size:** ${EXPECTED_ZIP_BYTES:-unknown} bytes"
               if [ "$IS_PRIVATE" = "true" ]; then
                 echo ""
-                echo "> **Note (Private Repository):** Direct \`/releases/latest/download/app-debug.apk\` links require an authenticated GitHub browser session and often fail in Android's background Download Manager. Open the **Release Page** in a logged-in desktop browser, or switch the repository visibility to **Public** for one-tap mobile downloads."
+                echo "> **Note (Private Repository):** Direct \`/releases/latest/download/*\` links require an authenticated GitHub browser session and often fail at 100% in Android's Download Manager when finalizing \`.apk\` downloads. Download \`app-debug-apk.zip\` from the **Release Page** in your browser (not the GitHub Actions Artifact link), or switch repository visibility to **Public** for one-tap mobile downloads."
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           else
