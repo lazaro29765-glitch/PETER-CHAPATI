@@ -24,6 +24,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -447,28 +450,90 @@ object AuthRepository {
       return SessionRestoreResult.Unauthenticated
     }
 
-    try {
-      currentUser.reload().awaitResult()
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: FirebaseNetworkException) {
-      Log.w(TAG, "Offline during session reload; retaining cached Firebase session: ${e.message}")
+    val isGooglePre = try {
+      currentUser.providerData.any { it.providerId == "google.com" }
+    } catch (_: Exception) {
+      false
+    }
+    val initialPhotoUrl = try {
+      currentUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+        ?: if (isGooglePre) UserSessionManager.getUserPhotoUrl(context) else null
+    } catch (_: Exception) {
+      null
+    }
+
+    val resolvedUserRepo = userRepository ?: try {
+      FirestoreUserRepository(context)
     } catch (e: Exception) {
-      val code = (e as? FirebaseAuthException)?.errorCode
-      if (e is FirebaseAuthInvalidUserException ||
-        e is FirebaseAuthInvalidCredentialsException ||
-        code == "ERROR_USER_DISABLED" ||
-        code == "ERROR_USER_NOT_FOUND" ||
-        code == "ERROR_USER_TOKEN_EXPIRED" ||
-        code == "ERROR_INVALID_USER_TOKEN"
-      ) {
-        Log.w(TAG, "Stored Firebase session is expired or invalid ($code); signing out.")
-        signOutSuspend(context, resolvedAuth)
-        return SessionRestoreResult.SessionExpired(
-          "Your session has expired or is no longer active. Please sign in again."
-        )
+      Log.w(TAG, "FirestoreUserRepository unavailable during session restore: ${e.message}")
+      null
+    }
+
+    var reloadError: Exception? = null
+    val prefetchedProfile = coroutineScope {
+      val reloadDeferred = async {
+        try {
+          currentUser.reload().awaitResult()
+          null
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          e
+        }
       }
-      Log.w(TAG, "Session reload warning: ${e.message}")
+      val profileDeferred = async {
+        try {
+          resolvedUserRepo?.getOrCreateCustomerProfile(
+            user = currentUser,
+            fallbackPhotoUrl = initialPhotoUrl
+          )?.getOrNull()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.w(TAG, "Profile lookup failed during session restore: ${e.message}")
+          null
+        }
+      }
+
+      reloadError = reloadDeferred.await()
+      val isInvalidAuth = reloadError?.let { e ->
+        val code = (e as? FirebaseAuthException)?.errorCode
+        e is FirebaseAuthInvalidUserException ||
+          e is FirebaseAuthInvalidCredentialsException ||
+          code == "ERROR_USER_DISABLED" ||
+          code == "ERROR_USER_NOT_FOUND" ||
+          code == "ERROR_USER_TOKEN_EXPIRED" ||
+          code == "ERROR_INVALID_USER_TOKEN"
+      } ?: false
+
+      if (isInvalidAuth || resolvedAuth.currentUser == null) {
+        profileDeferred.cancelAndJoin()
+        null
+      } else {
+        profileDeferred.await()
+      }
+    }
+
+    reloadError?.let { e ->
+      if (e is FirebaseNetworkException) {
+        Log.w(TAG, "Offline during session reload; retaining cached Firebase session: ${e.message}")
+      } else {
+        val code = (e as? FirebaseAuthException)?.errorCode
+        if (e is FirebaseAuthInvalidUserException ||
+          e is FirebaseAuthInvalidCredentialsException ||
+          code == "ERROR_USER_DISABLED" ||
+          code == "ERROR_USER_NOT_FOUND" ||
+          code == "ERROR_USER_TOKEN_EXPIRED" ||
+          code == "ERROR_INVALID_USER_TOKEN"
+        ) {
+          Log.w(TAG, "Stored Firebase session is expired or invalid ($code); signing out.")
+          signOutSuspend(context, resolvedAuth)
+          return SessionRestoreResult.SessionExpired(
+            "Your session has expired or is no longer active. Please sign in again."
+          )
+        }
+        Log.w(TAG, "Session reload warning: ${e.message}")
+      }
     }
 
     val refreshedUser = try {
@@ -484,26 +549,10 @@ object AuthRepository {
 
     val isGoogleAccount = refreshedUser.providerData.any { it.providerId == "google.com" }
     val preResolvedPhotoUrl = refreshedUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+      ?: initialPhotoUrl
       ?: if (isGoogleAccount) UserSessionManager.getUserPhotoUrl(context) else null
 
-    val resolvedUserRepo = userRepository ?: try {
-      FirestoreUserRepository(context)
-    } catch (e: Exception) {
-      Log.w(TAG, "FirestoreUserRepository unavailable during session restore: ${e.message}")
-      null
-    }
-
-    val profile = try {
-      resolvedUserRepo?.getOrCreateCustomerProfile(
-        user = refreshedUser,
-        fallbackPhotoUrl = preResolvedPhotoUrl
-      )?.getOrNull()
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      Log.w(TAG, "Profile lookup failed during session restore: ${e.message}")
-      null
-    }
+    val profile = prefetchedProfile
     val email = (refreshedUser.email ?: profile?.email ?: "").trim()
     val fullName = profile?.fullName?.takeIf { it.isNotBlank() }
       ?: refreshedUser.displayName?.takeIf { it.isNotBlank() }

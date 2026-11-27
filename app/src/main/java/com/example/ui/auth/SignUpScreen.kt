@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
 
@@ -296,7 +297,9 @@ fun SignUpScreen(
           // 1. Safe-zone Header Group: Back button top-left, Logo & Title cleanly below camera cutout
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 0)
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -351,7 +354,9 @@ fun SignUpScreen(
             shape = RoundedCornerShape(24.dp),
             color = AuthLightBlueTokens.CardSurface,
             shadowElevation = 9.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 1)
           ) {
             Column(
               modifier = Modifier
@@ -549,7 +554,9 @@ fun SignUpScreen(
           // 3. Divider, Social Auth & Log In Footer balanced cleanly in lower safe zone
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 2)
           ) {
             AuthDividerLabel(
               text = "OR SIGN UP WITH",

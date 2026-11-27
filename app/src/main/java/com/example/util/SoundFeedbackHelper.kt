@@ -39,30 +39,38 @@ object SoundFeedbackHelper {
   private fun tryPlayTwoToneBellTrack(): Boolean {
     var track: AudioTrack? = null
     return try {
-      val durationSec = 0.42
+      val durationSec = 0.52
       val sampleCount = (SAMPLE_RATE * durationSec).toInt()
       val pcm = ShortArray(sampleCount)
 
-      // Crisp two-chime service bell: chime 1 at 0ms (A5 + E6 harmonic), chime 2 at 140ms (E6 + B6 harmonic)
-      val secondStartSample = (SAMPLE_RATE * 0.14).toInt()
+      // Smooth, uplifting 3-chime verification bell: E5 (0ms) -> G#5 (110ms) -> B5 (220ms)
+      val chime2Start = (SAMPLE_RATE * 0.11).toInt()
+      val chime3Start = (SAMPLE_RATE * 0.22).toInt()
+      val fadeSamples = (SAMPLE_RATE * 0.008).coerceAtLeast(1.0)
       for (i in 0 until sampleCount) {
         val t1 = i.toDouble() / SAMPLE_RATE
-        val note1 = if (i < secondStartSample) {
-          val env1 = exp(-12.0 * t1)
-          (0.65 * sin(2.0 * PI * 880.0 * t1) + 0.35 * sin(2.0 * PI * 1760.0 * t1)) * env1
+        val env1 = (i / fadeSamples).coerceAtMost(1.0) * exp(-14.0 * t1)
+        val note1 = (0.65 * sin(2.0 * PI * 659.25 * t1) + 0.35 * sin(2.0 * PI * 1318.51 * t1)) * env1
+
+        val note2 = if (i >= chime2Start) {
+          val localIdx = i - chime2Start
+          val t2 = localIdx.toDouble() / SAMPLE_RATE
+          val env2 = (localIdx / fadeSamples).coerceAtMost(1.0) * exp(-13.0 * t2)
+          (0.65 * sin(2.0 * PI * 830.61 * t2) + 0.35 * sin(2.0 * PI * 1661.22 * t2)) * env2
         } else {
           0.0
         }
 
-        val note2 = if (i >= secondStartSample) {
-          val t2 = (i - secondStartSample).toDouble() / SAMPLE_RATE
-          val env2 = exp(-9.5 * t2)
-          (0.65 * sin(2.0 * PI * 1318.51 * t2) + 0.35 * sin(2.0 * PI * 2637.02 * t2)) * env2
+        val note3 = if (i >= chime3Start) {
+          val localIdx = i - chime3Start
+          val t3 = localIdx.toDouble() / SAMPLE_RATE
+          val env3 = (localIdx / fadeSamples).coerceAtMost(1.0) * exp(-8.5 * t3)
+          (0.68 * sin(2.0 * PI * 987.77 * t3) + 0.32 * sin(2.0 * PI * 1975.53 * t3)) * env3
         } else {
           0.0
         }
 
-        val mixed = ((note1 + note2) * 0.65).coerceIn(-1.0, 1.0)
+        val mixed = ((note1 * 0.45 + note2 * 0.5 + note3 * 0.7) * 0.72).coerceIn(-1.0, 1.0)
         pcm[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
       }
 
@@ -91,7 +99,7 @@ object SoundFeedbackHelper {
 
       track.write(pcm, 0, pcm.size)
       track.play()
-      Thread.sleep(460L)
+      Thread.sleep(560L)
       true
     } catch (t: Throwable) {
       Log.d(TAG, "AudioTrack bell unavailable, trying fallback: ${t.message}")

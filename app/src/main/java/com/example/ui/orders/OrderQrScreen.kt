@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ import com.example.data.firebase.OrderQrTokenDoc
 import com.example.data.firebase.QrVerificationRepository
 import com.example.model.ActiveOrder
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -134,6 +138,7 @@ fun OrderQrScreen(
     Row(
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 0)
         .padding(horizontal = 20.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
@@ -181,22 +186,49 @@ fun OrderQrScreen(
         }
       }
 
-      Surface(
-        shape = CircleShape,
-        color = SurfacePure,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        modifier = Modifier.size(42.dp)
-      ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier.padding(5.dp)
+      val scanCount = tokenDoc?.scanCount ?: 0
+      if (scanCount > 0) {
+        Surface(
+          shape = CircleShape,
+          color = Color(0xFF10B981),
+          shadowElevation = 2.dp,
+          border = BorderStroke(1.5.dp, Color.White),
+          modifier = Modifier
+            .defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
+            .semantics { contentDescription = "Scanned $scanCount times" }
+            .testTag("order_qr_scan_count_badge")
         ) {
-          Image(
-            painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
-            contentDescription = "Peter Chapati Logo",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+          ) {
+            Text(
+              text = scanCount.toString(),
+              fontSize = 14.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color.White,
+              textAlign = TextAlign.Center
+            )
+          }
+        }
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+          modifier = Modifier.size(42.dp)
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(5.dp)
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
+              contentDescription = "Peter Chapati Logo",
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.fillMaxSize()
+            )
+          }
         }
       }
     }
@@ -222,7 +254,9 @@ fun OrderQrScreen(
           color = SurfacePure,
           shadowElevation = 2.dp,
           border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-          modifier = Modifier.fillMaxWidth()
+          modifier = Modifier
+            .fillMaxWidth()
+            .staggeredEntrance(index = 1)
         ) {
           Row(
             modifier = Modifier
@@ -299,7 +333,8 @@ fun OrderQrScreen(
               onSecondaryAction = onBack,
               showSupportOption = true,
               cardTestTag = "order_qr_error_card",
-              primaryActionTestTag = "order_qr_retry_button"
+              primaryActionTestTag = "order_qr_retry_button",
+              modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "qr_error")
             )
           }
 
@@ -309,7 +344,9 @@ fun OrderQrScreen(
               color = SurfacePure,
               shadowElevation = 4.dp,
               border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(index = 2, triggerKey = tokenDoc?.token ?: "qr_ready")
             ) {
               Column(
                 modifier = Modifier
@@ -368,6 +405,7 @@ fun OrderQrScreen(
               border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
               modifier = Modifier
                 .fillMaxWidth()
+                .staggeredEntrance(index = 2, triggerKey = "qr_pending")
                 .testTag("order_qr_pending_card")
             ) {
               Column(

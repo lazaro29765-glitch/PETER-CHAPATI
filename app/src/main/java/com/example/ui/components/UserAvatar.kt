@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.ui.theme.BrandBlue
 
 object UserAvatarUtils {
@@ -89,7 +90,8 @@ fun UserAvatar(
     cleanPhotoUrl?.let { url ->
       ImageRequest.Builder(context)
         .data(url)
-        .crossfade(true)
+        .crossfade(150)
+        .precision(Precision.INEXACT)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .diskCachePolicy(CachePolicy.ENABLED)
         .build()

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -88,6 +91,12 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.launch
+
+private val LocationBarShape = RoundedCornerShape(14.dp)
+private val ProductCardShape = RoundedCornerShape(16.dp)
+private val ProductImageShape = RoundedCornerShape(12.dp)
+private val MutedBorderStroke = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f))
+private val ProductCardBorderStroke = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.4f))
 
 enum class NavigationTab {
   HOME,
@@ -150,8 +159,15 @@ fun HomeScreen(
   var menuError by remember { mutableStateOf<String?>(null) }
   var retryMenuTrigger by remember { mutableIntStateOf(0) }
 
+  val bannerConfigs by com.example.data.StorefrontConfigRepository.promoBannersFlow.collectAsState()
+  val activeAnnouncement by com.example.data.StorefrontConfigRepository.activeAnnouncementFlow.collectAsState()
+
   LaunchedEffect(retryMenuTrigger) {
     isLoadingMenu = menuItems.isEmpty()
+    withContext(Dispatchers.IO) {
+      com.example.data.StorefrontConfigRepository.initLocalCacheIfNeeded(context)
+    }
+    com.example.data.StorefrontConfigRepository.startRealtimeSync(context)
     val result = com.example.data.MenuRepository.refreshMenuFromFirestore(
       context = context,
       force = retryMenuTrigger > 0
@@ -166,30 +182,17 @@ fun HomeScreen(
     isLoadingMenu = false
   }
 
-  val promoBanners = remember {
-    listOf(
+  val promoBanners = remember(bannerConfigs) {
+    bannerConfigs.map { cfg ->
       PromoBannerItem(
-        id = "banner_chapati",
-        title = "Tired of long wait line ?",
-        subtitle = "Order early at any time to have your meal prepared without delay.",
-        imageRes = R.drawable.food_chapati,
-        targetItemId = "chapati"
-      ),
-      PromoBannerItem(
-        id = "banner_delivery",
-        title = "Delivered to Your Doorstep",
-        subtitle = "Hot & fresh meals delivered swiftly to your home or office in Dar es Salaam.",
-        imageRes = R.drawable.banner_delivery,
-        targetItemId = "chapati"
-      ),
-      PromoBannerItem(
-        id = "banner_maini",
-        title = "New Menu: Maini Roast!",
-        subtitle = "Tender pan-roasted spiced liver cooked with fresh onions & peppers.",
-        imageRes = R.drawable.banner_maini,
-        targetItemId = "maini"
+        id = cfg.id,
+        title = cfg.title,
+        subtitle = cfg.subtitle,
+        imageRes = com.example.data.StorefrontConfigRepository.resolveBannerDrawable(cfg.fallbackImageCode),
+        imageUrl = cfg.imageUrl,
+        targetItemId = cfg.targetItemId
       )
-    )
+    }
   }
 
   Box(
@@ -213,6 +216,7 @@ fun HomeScreen(
             if (result.isSuccess) {
               menuError = null
             }
+            com.example.data.StorefrontConfigRepository.refreshFromServer(context)
             com.example.data.OrderRepository.refreshFromServer(context)
             val elapsed = System.currentTimeMillis() - startMs
             if (elapsed < 380L) delay(380L - elapsed)
@@ -248,9 +252,14 @@ fun HomeScreen(
       Spacer(modifier = Modifier.height(16.dp))
 
       // 2. EQUALLY SPACED CATEGORIES (Chapati, Beans, Juice, Milk, Livers)
+      val visibleCategories = remember(categories, menuItems) {
+        val activeIds = menuItems.map { it.id.lowercase() }.toSet()
+        categories.filter { activeIds.contains(it.id.lowercase()) }
+      }
       CategoriesRow(
-        categories = categories,
-        onSelectCategory = onSelectCategory
+        categories = visibleCategories,
+        onSelectCategory = onSelectCategory,
+        modifier = Modifier.staggeredEntrance(index = 2)
       )
 
       Spacer(modifier = Modifier.height(20.dp))
@@ -264,7 +273,8 @@ fun HomeScreen(
             onAddItemToCart(targetItem)
             onNavigateTab(NavigationTab.CART)
           }
-        }
+        },
+        modifier = Modifier.staggeredEntrance(index = 3)
       )
 
       Spacer(modifier = Modifier.height(24.dp))
@@ -303,11 +313,12 @@ fun HomeScreen(
       )
     }
 
-    // Notifications Dialog with genuine active order telemetry
+    // Notifications Dialog with genuine active order telemetry + active store announcement
     if (showNotificationsDialog) {
       NotificationsDialog(
         activeOrders = currentActiveOrders,
         activeOrder = currentActiveOrders.firstOrNull(),
+        activeAnnouncement = activeAnnouncement?.takeIf { it.isActive && it.title.isNotBlank() },
         onDismiss = { showNotificationsDialog = false },
         onViewOrders = {
           showNotificationsDialog = false
@@ -356,17 +367,19 @@ fun HomeTopHeader(
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
-  val displayName = remember(userName, isLoggedIn) {
+  val displayName = remember(userName, isLoggedIn, context) {
     userName.takeIf { it.isNotBlank() && it != "Valued Customer" }
       ?: com.example.data.UserSessionManager.getCustomerName(context, "")
         .takeIf { it.isNotBlank() && it != "Valued Customer" }
       ?: com.example.data.AuthRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
       ?: "Customer"
   }
-  val hasActiveSession = isLoggedIn ||
-    com.example.data.UserSessionManager.isLoggedIn(context) ||
-    com.example.data.AuthRepository.isFirebaseSignedIn()
-  val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession) {
+  val hasActiveSession = remember(isLoggedIn, context) {
+    isLoggedIn ||
+      com.example.data.UserSessionManager.isLoggedIn(context) ||
+      com.example.data.AuthRepository.isFirebaseSignedIn()
+  }
+  val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession, context) {
     if (!hasActiveSession) {
       null
     } else {
@@ -391,6 +404,7 @@ fun HomeTopHeader(
       avatarTestTag = "home_user_avatar",
       usernameTestTag = "customer_header_username",
       badgeTestTag = "customer_verified_badge",
+      modifier = Modifier.staggeredEntrance(index = 0),
       trailingActions = {
         IconButton(
           onClick = { onOpenSearch() },
@@ -423,12 +437,13 @@ fun HomeTopHeader(
     // 2. Deliver to location address bar (clean, sleek, clickable card)
     Surface(
       onClick = { onOpenLocationPicker() },
-      shape = RoundedCornerShape(14.dp),
+      shape = LocationBarShape,
       color = SurfacePure,
       shadowElevation = 1.dp,
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+      border = MutedBorderStroke,
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 1)
         .testTag("location_selector_row")
     ) {
       Row(
@@ -528,6 +543,7 @@ data class PromoBannerItem(
   val title: String,
   val subtitle: String,
   val imageRes: Int,
+  val imageUrl: String? = null,
   val targetItemId: String
 )
 
@@ -537,8 +553,15 @@ fun PromoBannerCarousel(
   onOrderNowClick: (PromoBannerItem) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  if (banners.isEmpty()) return
   var currentIndex by remember { mutableIntStateOf(0) }
   var isInteracting by remember { mutableStateOf(false) }
+
+  LaunchedEffect(banners.size) {
+    if (currentIndex >= banners.size) {
+      currentIndex = 0
+    }
+  }
 
   // Auto-scroll every 3 seconds: all contents move in 1 direction (always sliding to the left)
   LaunchedEffect(banners.size, isInteracting) {
@@ -672,7 +695,7 @@ fun PromoBannerCarousel(
             }
           }
 
-          // Right Content: Circular appetizing image overlapping edge
+          // Right Content: Circular appetizing image overlapping edge (supports admin uploaded image or default drawable)
           Box(
             modifier = Modifier
               .align(Alignment.CenterEnd)
@@ -681,8 +704,9 @@ fun PromoBannerCarousel(
               .clip(CircleShape)
               .background(Color.White.copy(alpha = 0.12f))
           ) {
-            Image(
-              painter = painterResource(id = banner.imageRes),
+            com.example.ui.components.MenuFoodImage(
+              imageRes = banner.imageRes,
+              imageUrl = banner.imageUrl,
               contentDescription = banner.title,
               contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize()
@@ -734,6 +758,7 @@ fun MenuSection(
     Row(
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 4)
         .padding(bottom = 12.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
@@ -807,10 +832,16 @@ fun MenuSection(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxWidth()
       ) {
-        rows.forEach { rowItems ->
+        rows.forEachIndexed { rowIdx, rowItems ->
           androidx.compose.runtime.key(rowItems.first().id) {
             Row(
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(
+                  index = if (rowIdx < 3) 4 + rowIdx else 2,
+                  maxStaggerIndex = 6,
+                  triggerKey = rowItems.first().id
+                ),
               horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
               rowItems.forEach { item ->
@@ -844,10 +875,10 @@ fun ProductCard(
 ) {
   Surface(
     onClick = onCardClick,
-    shape = RoundedCornerShape(16.dp),
+    shape = ProductCardShape,
     color = SurfacePure,
     shadowElevation = 2.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.4f)),
+    border = ProductCardBorderStroke,
     modifier = modifier.testTag("product_card_${item.id}")
   ) {
     Column(
@@ -858,7 +889,7 @@ fun ProductCard(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(4f / 3f)
-          .clip(RoundedCornerShape(12.dp))
+          .clip(ProductImageShape)
           .background(CategoryChipBg)
       ) {
         com.example.ui.components.MenuFoodImage(
@@ -1080,6 +1111,7 @@ fun LocationPickerDialog(
 fun NotificationsDialog(
   activeOrders: List<com.example.model.ActiveOrder> = emptyList(),
   activeOrder: com.example.model.ActiveOrder? = null,
+  activeAnnouncement: com.example.data.firebase.CustomerAnnouncement? = null,
   onDismiss: () -> Unit,
   onViewOrders: () -> Unit
 ) {
@@ -1112,6 +1144,30 @@ fun NotificationsDialog(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
+        if (activeAnnouncement != null && activeAnnouncement.isActive && activeAnnouncement.title.isNotBlank()) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFFEFF6FF),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+              Text(
+                text = activeAnnouncement.title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = BrandBlue
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = activeAnnouncement.message,
+                fontSize = 12.5.sp,
+                color = TextOnSurface,
+                lineHeight = 17.sp
+              )
+            }
+          }
+        }
+
         if (ordersList.isNotEmpty()) {
           ordersList.forEach { order ->
             val notificationTitle: String
@@ -1176,7 +1232,7 @@ fun NotificationsDialog(
               }
             }
           }
-        } else {
+        } else if (activeAnnouncement == null || !activeAnnouncement.isActive) {
           Surface(
             shape = RoundedCornerShape(12.dp),
             color = SecondaryContainer,

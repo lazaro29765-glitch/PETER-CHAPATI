@@ -53,6 +53,7 @@ import com.example.R
 import com.example.ui.auth.AuthLightBlueTokens
 import com.example.ui.auth.AuthPillCtaButton
 import com.example.ui.auth.AuthTopBackPillButton
+import com.example.ui.components.staggeredEntrance
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -148,6 +149,7 @@ fun OnboardingScreen(
         Row(
           modifier = Modifier
             .fillMaxWidth()
+            .staggeredEntrance(index = 0)
             .padding(horizontal = 20.dp, vertical = 10.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
@@ -210,6 +212,7 @@ fun OnboardingScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .staggeredEntrance(index = 1, triggerKey = pageIndex)
             ) {
               // Radial ambient white glow behind plate
               Box(
@@ -267,6 +270,7 @@ fun OnboardingScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
               modifier = Modifier
                 .fillMaxWidth()
+                .staggeredEntrance(index = 2, triggerKey = pageIndex)
                 .padding(bottom = 20.dp)
             ) {
               Text(
@@ -298,6 +302,7 @@ fun OnboardingScreen(
           horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier
             .fillMaxWidth()
+            .staggeredEntrance(index = 3)
             .padding(horizontal = 24.dp)
             .padding(top = 6.dp, bottom = 26.dp)
         ) {

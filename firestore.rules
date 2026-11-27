@@ -225,6 +225,7 @@ service cloud.firestore {
         'status',
         'expiresAtMillis',
         'createdByAdminUid',
+        'scanCount',
         'createdAt',
         'updatedAt'
       ]) &&
@@ -235,6 +236,7 @@ service cloud.firestore {
       d.status in ['ACTIVE', 'REVOKED'] &&
       d.expiresAtMillis is int && d.expiresAtMillis > 0 &&
       d.createdByAdminUid is string && d.createdByAdminUid.size() > 0 && d.createdByAdminUid.size() <= 128 &&
+      (!('scanCount' in d) || (d.scanCount is int && d.scanCount >= 0)) &&
       d.createdAt is timestamp &&
       d.updatedAt is timestamp;
     }

@@ -29,6 +29,7 @@ data class OrderQrTokenDoc(
   val status: String = "ACTIVE",
   val expiresAtMillis: Long = 0L,
   val createdByAdminUid: String = "",
+  val scanCount: Int = 0,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -71,12 +72,14 @@ enum class OrderPaymentDisplayStatus(val label: String) {
 data class VerifiedOrderResult(
   val orderId: String,
   val orderNumber: String,
-  val dateOrderedFormatted: String,
-  val paymentStatus: OrderPaymentDisplayStatus,
-  val rawPaymentStatus: String,
-  val fulfillmentType: String,
-  val isRepeatedScan: Boolean,
-  val scanCount: Int
+  val customerFullName: String = "",
+  val amountTzs: Int = 0,
+  val dateOrderedFormatted: String = "",
+  val paymentStatus: OrderPaymentDisplayStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
+  val rawPaymentStatus: String = "VERIFIED",
+  val fulfillmentType: String = "DELIVERY",
+  val isRepeatedScan: Boolean = false,
+  val scanCount: Int = 1
 )
 
 sealed interface QrVerificationOutcome {
@@ -85,13 +88,36 @@ sealed interface QrVerificationOutcome {
 }
 
 object OrderQrEligibility {
+  private val APPROVED_STATUSES = setOf(
+    "PAYMENT_VERIFIED",
+    "ACCEPTED",
+    "PREPARING",
+    "READY",
+    "OUT_FOR_DELIVERY",
+    "COMPLETED"
+  )
+
+  private val TERMINAL_DENIED_STATUSES = setOf("REJECTED", "CANCELLED")
+
   fun isEligibleForCustomerQr(order: ActiveOrder): Boolean {
-    return order.status.equals("PREPARING", ignoreCase = true) &&
-      !order.paymentStatus.equals("REJECTED", ignoreCase = true)
+    val upperStatus = order.status.trim().uppercase(Locale.US)
+    val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
+    if (upperStatus in TERMINAL_DENIED_STATUSES || upperPayment == "REJECTED") {
+      return false
+    }
+    return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
   }
 
-  fun isEligibleForAdminVerification(orderStatus: String): Boolean {
-    return orderStatus.equals("PREPARING", ignoreCase = true)
+  fun isEligibleForAdminVerification(
+    orderStatus: String,
+    paymentStatus: String = ""
+  ): Boolean {
+    val upperStatus = orderStatus.trim().uppercase(Locale.US)
+    val upperPayment = paymentStatus.trim().uppercase(Locale.US)
+    if (upperStatus in TERMINAL_DENIED_STATUSES || upperPayment == "REJECTED") {
+      return false
+    }
+    return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
   }
 
   fun formatOrderStatusLabel(status: String): String {
@@ -123,7 +149,7 @@ class QrVerificationRepository(
   companion object {
     const val COLLECTION_QR_TOKENS = "order_qr_tokens"
     const val COLLECTION_VERIFICATIONS = "order_verifications"
-    private const val TOKEN_LIFETIME_MS = 24L * 60L * 60L * 1000L
+    private const val TOKEN_LIFETIME_MS = 30L * 24L * 60L * 60L * 1000L
     private val OPAQUE_TOKEN_REGEX = Regex("^[A-Za-z0-9_-]{32,128}$")
 
     fun isValidTokenFormat(raw: String?): Boolean {
@@ -142,7 +168,7 @@ class QrVerificationRepository(
   }
 
   /**
-   * Mints or returns an existing active opaque QR token for an eligible cooking order.
+   * Mints or returns an existing active opaque QR token for an eligible approved/payment-verified order.
    * Strict backend rules require the caller to be a verified allowlisted administrator.
    */
   suspend fun ensureOrderQrTokenAsAdmin(
@@ -155,9 +181,9 @@ class QrVerificationRepository(
         IllegalStateException("Administrator authorization required to issue order QR tokens.")
       )
     }
-    if (!OrderQrEligibility.isEligibleForAdminVerification(order.status)) {
+    if (!OrderQrEligibility.isEligibleForAdminVerification(order.status, order.paymentStatus)) {
       return Result.failure(
-        IllegalStateException("Order must be in Cooking status before issuing a verification token.")
+        IllegalStateException("Order payment must be verified before issuing an order QR token.")
       )
     }
 
@@ -191,6 +217,7 @@ class QrVerificationRepository(
         "status" to "ACTIVE",
         "expiresAtMillis" to expiresAt,
         "createdByAdminUid" to currentUser.uid,
+        "scanCount" to 0,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
       )
@@ -209,7 +236,8 @@ class QrVerificationRepository(
           userId = order.userId,
           status = "ACTIVE",
           expiresAtMillis = expiresAt,
-          createdByAdminUid = currentUser.uid
+          createdByAdminUid = currentUser.uid,
+          scanCount = 0
         )
       )
     } catch (e: CancellationException) {
@@ -362,14 +390,14 @@ class QrVerificationRepository(
         )
       }
 
-      if (!OrderQrEligibility.isEligibleForAdminVerification(authoritativeOrder.status)) {
+      if (!OrderQrEligibility.isEligibleForAdminVerification(authoritativeOrder.status, authoritativeOrder.paymentStatus)) {
         val statusMsg = when (authoritativeOrder.status.uppercase(Locale.US)) {
           "REJECTED", "CANCELLED" ->
             "This order was ${OrderQrEligibility.formatOrderStatusLabel(authoritativeOrder.status).lowercase(Locale.US)} and cannot be verified."
-          "PENDING_PAYMENT", "PAYMENT_SUBMITTED", "ACCEPTED" ->
-            "Order ${authoritativeOrder.orderNumber} is not in Cooking status yet."
+          "PENDING_PAYMENT", "PAYMENT_SUBMITTED" ->
+            "Order ${authoritativeOrder.orderNumber} payment has not been verified yet."
           else ->
-            "Order ${authoritativeOrder.orderNumber} is currently ${OrderQrEligibility.formatOrderStatusLabel(authoritativeOrder.status)} and is no longer awaiting kitchen QR verification."
+            "Order ${authoritativeOrder.orderNumber} is currently ${OrderQrEligibility.formatOrderStatusLabel(authoritativeOrder.status)} and cannot be verified."
         }
         return QrVerificationOutcome.Failed(
           AppError(
@@ -384,6 +412,27 @@ class QrVerificationRepository(
 
       val resolvedOrderId = authoritativeOrder.orderId.ifBlank { authoritativeOrder.id.ifBlank { tokenDoc.orderId } }
       val resolvedOrderNumber = authoritativeOrder.orderNumber.ifBlank { resolvedOrderId }
+      val resolvedCustomerFullName = try {
+        if (authoritativeOrder.userId.isNotBlank()) {
+          db.collection(FirestoreUserRepository.COLLECTION_USERS)
+            .document(authoritativeOrder.userId)
+            .get()
+            .awaitResult()
+            .toObject(FirestoreUserProfile::class.java)
+            ?.fullName
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        } else {
+          null
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+        ?: authoritativeOrder.senderName?.trim()?.takeIf { it.isNotBlank() }
+        ?: "Customer"
+
       val verificationRef = db.collection(COLLECTION_VERIFICATIONS).document(resolvedOrderId)
       val existingVerificationSnap = verificationRef.get().awaitResult()
 
@@ -425,11 +474,29 @@ class QrVerificationRepository(
         ).awaitResult()
       }
 
+      try {
+        db.collection(COLLECTION_QR_TOKENS)
+          .document(cleanToken)
+          .update(
+            mapOf(
+              "scanCount" to newScanCount,
+              "updatedAt" to FieldValue.serverTimestamp()
+            )
+          )
+          .awaitResult()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Non-fatal: authoritative scanCount is already persisted on order_verifications/{orderId}
+      }
+
       val displayPayment = OrderPaymentDisplayStatus.fromRaw(authoritativeOrder.paymentStatus)
       QrVerificationOutcome.Verified(
         VerifiedOrderResult(
           orderId = resolvedOrderId,
           orderNumber = resolvedOrderNumber,
+          customerFullName = resolvedCustomerFullName,
+          amountTzs = authoritativeOrder.totalSpent,
           dateOrderedFormatted = formatDateOrdered(authoritativeOrder.createdAt, authoritativeOrder.orderedTime),
           paymentStatus = displayPayment,
           rawPaymentStatus = authoritativeOrder.paymentStatus,

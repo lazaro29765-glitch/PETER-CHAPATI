@@ -38,6 +38,7 @@ enum class ErrorContext {
   AUTH,
   ADMIN_CUSTOMERS,
   ADMIN_ORDERS,
+  ADMIN_SETTINGS,
   QR_DISPLAY,
   QR_SCANNER
 }
@@ -161,8 +162,8 @@ object AppErrorMapper {
         title = "Access Restricted",
         message = when (context) {
           ErrorContext.QR_SCANNER -> "Only authorized administrators can scan and verify customer orders."
-          ErrorContext.ADMIN_CUSTOMERS, ErrorContext.ADMIN_ORDERS ->
-            "You do not have permission to view this section. Please sign in with an authorized account."
+          ErrorContext.ADMIN_CUSTOMERS, ErrorContext.ADMIN_ORDERS, ErrorContext.ADMIN_SETTINGS ->
+            "You do not have permission to perform this admin action. Please sign in with an authorized account."
           else -> "You don't have permission to access this information right now."
         },
         category = ErrorCategory.PERMISSION,
@@ -229,6 +230,7 @@ object AppErrorMapper {
     ErrorContext.AUTH -> "Sign-In Problem"
     ErrorContext.ADMIN_CUSTOMERS -> "Couldn't Load Customers"
     ErrorContext.ADMIN_ORDERS -> "Couldn't Load Orders"
+    ErrorContext.ADMIN_SETTINGS -> "Settings Update Failed"
     ErrorContext.QR_DISPLAY -> "QR Code Unavailable"
     ErrorContext.QR_SCANNER -> "Verification Failed"
     ErrorContext.GENERAL -> "Something Went Wrong"
@@ -241,6 +243,7 @@ object AppErrorMapper {
     ErrorContext.AUTH -> "We couldn't complete your request right now. Please try again."
     ErrorContext.ADMIN_CUSTOMERS -> "We couldn't load the customer directory right now. Please try again."
     ErrorContext.ADMIN_ORDERS -> "We couldn't update order information right now. Please try again."
+    ErrorContext.ADMIN_SETTINGS -> "We couldn't save your store settings right now. Please try again."
     ErrorContext.QR_DISPLAY -> "We couldn't prepare your order verification code right now. Please try again."
     ErrorContext.QR_SCANNER -> "We couldn't verify this QR code right now. Please scan again."
     ErrorContext.GENERAL -> "Something went wrong. Please try again."

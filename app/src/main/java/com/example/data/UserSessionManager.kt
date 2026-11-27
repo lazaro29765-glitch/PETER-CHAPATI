@@ -20,6 +20,9 @@ object UserSessionManager {
   private const val KEY_PROFIT_MARGIN_PERCENT = "profit_margin_percent"
   private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
   private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+  private const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
+  private const val KEY_CACHED_PROMO_BANNERS_JSON = "cached_promo_banners_json"
+  private const val KEY_CACHED_ANNOUNCEMENT_JSON = "cached_announcement_json"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
@@ -66,6 +69,44 @@ object UserSessionManager {
 
   fun setNotificationsEnabled(context: Context, enabled: Boolean) {
     getPrefs(context).edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
+  }
+
+  fun getDismissedAnnouncementId(context: Context): String? {
+    return getPrefs(context).getString(KEY_DISMISSED_ANNOUNCEMENT_ID, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun markAnnouncementDismissed(context: Context, announcementId: String) {
+    val clean = announcementId.trim()
+    if (clean.isEmpty()) return
+    getPrefs(context).edit().putString(KEY_DISMISSED_ANNOUNCEMENT_ID, clean).apply()
+  }
+
+  fun clearDismissedAnnouncementId(context: Context) {
+    getPrefs(context).edit().remove(KEY_DISMISSED_ANNOUNCEMENT_ID).apply()
+  }
+
+  fun getCachedPromoBannersJson(context: Context): String? {
+    return getPrefs(context).getString(KEY_CACHED_PROMO_BANNERS_JSON, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun setCachedPromoBannersJson(context: Context, json: String?) {
+    getPrefs(context).edit().apply {
+      if (json.isNullOrBlank()) remove(KEY_CACHED_PROMO_BANNERS_JSON)
+      else putString(KEY_CACHED_PROMO_BANNERS_JSON, json)
+      apply()
+    }
+  }
+
+  fun getCachedAnnouncementJson(context: Context): String? {
+    return getPrefs(context).getString(KEY_CACHED_ANNOUNCEMENT_JSON, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun setCachedAnnouncementJson(context: Context, json: String?) {
+    getPrefs(context).edit().apply {
+      if (json.isNullOrBlank()) remove(KEY_CACHED_ANNOUNCEMENT_JSON)
+      else putString(KEY_CACHED_ANNOUNCEMENT_JSON, json)
+      apply()
+    }
   }
 
   fun isLoggedIn(context: Context): Boolean {

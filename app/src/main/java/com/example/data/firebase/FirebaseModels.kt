@@ -33,13 +33,38 @@ data class PaymentInstructionDetails(
   val type: String = ""
 )
 
+@IgnoreExtraProperties
+data class PromoBannerConfig(
+  val id: String = "",
+  val title: String = "",
+  val subtitle: String = "",
+  val imageUrl: String? = null,
+  val fallbackImageCode: String = "chapati",
+  val targetItemId: String = "chapati",
+  val displayOrder: Int = 0
+)
+
+@IgnoreExtraProperties
+data class CustomerAnnouncement(
+  val id: String = "",
+  val title: String = "",
+  val message: String = "",
+  val badgeText: String = "Announcement",
+  val actionLabel: String = "",
+  val targetItemId: String? = null,
+  val isActive: Boolean = false,
+  val publishedAtMillis: Long = 0L
+)
+
 data class BusinessSettings(
   val deliveryPricing: BusinessDeliverySettings = BusinessDeliverySettings(),
   val isPaymentConfigured: Boolean = false,
   val paymentProviders: Map<String, PaymentInstructionDetails> = emptyMap(),
   val serviceFeeEnabled: Boolean = false,
   val serviceFeeAmount: Long = 0L,
-  val profitMarginPercent: Int = 35
+  val profitMarginPercent: Int = 35,
+  val promoBanners: List<PromoBannerConfig> = emptyList(),
+  val customerAnnouncement: CustomerAnnouncement? = null
 )
 
 @IgnoreExtraProperties

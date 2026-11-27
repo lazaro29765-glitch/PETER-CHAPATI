@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
 
@@ -197,7 +198,9 @@ fun LoginScreen(
       // Top Navigation Bar (shown only when caller permits dismissing/guest browsing)
       if (canDismiss || allowGuestBrowse) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .staggeredEntrance(index = 0),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
@@ -243,7 +246,8 @@ fun LoginScreen(
       AuthBrandHeader(
         title = "Welcome Back",
         subtitle = "Sign in to order fresh chapatis and meals",
-        logoTag = "login_logo"
+        logoTag = "login_logo",
+        modifier = Modifier.staggeredEntrance(index = 1)
       )
 
       Spacer(modifier = Modifier.height(20.dp))
@@ -253,7 +257,9 @@ fun LoginScreen(
         shape = RoundedCornerShape(28.dp),
         color = AuthLightBlueTokens.CardSurface,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 2)
       ) {
         Column(
           modifier = Modifier
@@ -359,7 +365,9 @@ fun LoginScreen(
       // Divider & Social Auth Section
       AuthDividerLabel(
         text = "OR SIGN IN WITH",
-        modifier = Modifier.padding(horizontal = 16.dp)
+        modifier = Modifier
+          .staggeredEntrance(index = 3)
+          .padding(horizontal = 16.dp)
       )
 
       Spacer(modifier = Modifier.height(14.dp))
@@ -368,7 +376,9 @@ fun LoginScreen(
         onClick = { handleGoogleSignIn() },
         text = if (isGoogleLoading) "Signing in with Google..." else "Sign in with Google",
         enabled = !isLoading && !isGoogleLoading,
-        modifier = Modifier.widthIn(min = 210.dp, max = 300.dp)
+        modifier = Modifier
+          .staggeredEntrance(index = 4)
+          .widthIn(min = 210.dp, max = 300.dp)
       )
 
       Spacer(modifier = Modifier.height(20.dp))
@@ -378,6 +388,7 @@ fun LoginScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
+          .staggeredEntrance(index = 5)
           .heightIn(min = 48.dp)
           .clip(CircleShape)
           .clickable(onClick = onNavigateToSignUp)

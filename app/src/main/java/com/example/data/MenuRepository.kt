@@ -7,6 +7,7 @@ import com.example.R
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirebaseStorageRepository
 import com.example.data.firebase.FirestoreMenuRepository
+import com.example.ui.components.MenuImagePrefetcher
 import com.example.ui.components.MenuImageProcessor
 import com.example.ui.home.CategoryItem
 import com.example.ui.home.MenuItem
@@ -133,7 +134,9 @@ object MenuRepository {
           .collect { remoteItems ->
             _menuSyncError.value = null
             if (remoteItems.isNotEmpty()) {
-              setCachedMenuItems(mergeRemoteWithDefaults(remoteItems))
+              val merged = mergeRemoteWithDefaults(remoteItems)
+              setCachedMenuItems(merged)
+              MenuImagePrefetcher.prefetch(appContext, merged.map { it.imageUrl })
             }
           }
       } catch (e: kotlinx.coroutines.CancellationException) {
@@ -167,6 +170,7 @@ object MenuRepository {
         val remoteItems = result.getOrNull().orEmpty()
         val merged = if (remoteItems.isNotEmpty()) mergeRemoteWithDefaults(remoteItems) else getSignatureKitchenMenu()
         setCachedMenuItems(merged)
+        MenuImagePrefetcher.prefetch(context, merged.map { it.imageUrl })
         Result.success(merged)
       } else {
         Result.failure(
@@ -262,18 +266,34 @@ object MenuRepository {
   }
 
   suspend fun removeAdminMenuProduct(context: Context, itemId: String): Result<Unit> {
-    if (isBuiltInMenuItem(itemId)) {
-      return Result.failure(IllegalArgumentException("Default signature dishes cannot be deleted."))
+    val currentList = _menuItemsFlow.value
+    if (currentList.size <= 1) {
+      return Result.failure(IllegalStateException("At least one product must remain on the menu."))
     }
+
+    val targetItem = currentList.find { it.id.equals(itemId, ignoreCase = true) }
+      ?: DEFAULT_APPROVED_MENU.find { it.id.equals(itemId, ignoreCase = true) }
+
     if (isFirebaseSignedIn(context)) {
-      val remoteResult = FirestoreMenuRepository(context).deleteMenuItem(itemId)
+      val remoteResult = if (isBuiltInMenuItem(itemId)) {
+        val unavailableItem = (targetItem ?: MenuItem(
+          id = itemId,
+          name = itemId,
+          subtitle = "",
+          priceTzs = 0,
+          imageRes = getImageResForCode(itemId)
+        )).copy(isAvailable = false)
+        FirestoreMenuRepository(context).upsertMenuItem(unavailableItem).map { }
+      } else {
+        FirestoreMenuRepository(context).deleteMenuItem(itemId)
+      }
       if (remoteResult.isFailure) {
         return Result.failure(
           remoteResult.exceptionOrNull() ?: IllegalStateException("Could not remove product from menu.")
         )
       }
     }
-    setCachedMenuItems(_menuItemsFlow.value.filterNot { it.id.equals(itemId, ignoreCase = true) })
+    setCachedMenuItems(currentList.filterNot { it.id.equals(itemId, ignoreCase = true) })
     return Result.success(Unit)
   }
 

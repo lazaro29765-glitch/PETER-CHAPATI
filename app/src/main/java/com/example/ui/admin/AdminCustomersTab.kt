@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +59,7 @@ import com.example.ui.auth.GoogleSignInButton
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.UserAvatar
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -173,7 +174,9 @@ fun AdminCustomersTab(
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier
+        .fillMaxWidth()
+        .staggeredEntrance(index = 0),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
@@ -215,6 +218,7 @@ fun AdminCustomersTab(
         border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 1, triggerKey = "customers_auth_gate")
           .testTag("admin_customers_auth_gate")
       ) {
         Column(
@@ -378,7 +382,9 @@ fun AdminCustomersTab(
             shape = RoundedCornerShape(18.dp),
             color = SurfacePure,
             border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 1, triggerKey = "customers_empty")
           ) {
             Column(
               modifier = Modifier.padding(24.dp),
@@ -417,12 +423,19 @@ fun AdminCustomersTab(
             .testTag("admin_registered_customers_list"),
           verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          items(
+          itemsIndexed(
             items = state.data,
-            key = { it.profile.uid.ifBlank { it.profile.id } },
-            contentType = { "registered_customer" }
-          ) { summary ->
-            RegisteredCustomerRowCard(summary = summary)
+            key = { _, it -> it.profile.uid.ifBlank { it.profile.id } },
+            contentType = { _, _ -> "registered_customer" }
+          ) { idx, summary ->
+            val rowKey = summary.profile.uid.ifBlank { summary.profile.id }
+            RegisteredCustomerRowCard(
+              summary = summary,
+              modifier = Modifier.staggeredEntrance(
+                index = if (idx < 5) 1 + idx else 1,
+                triggerKey = rowKey
+              )
+            )
           }
         }
       }
@@ -432,7 +445,8 @@ fun AdminCustomersTab(
 
 @Composable
 internal fun RegisteredCustomerRowCard(
-  summary: RegisteredCustomerSummary
+  summary: RegisteredCustomerSummary,
+  modifier: Modifier = Modifier
 ) {
   val user = summary.profile
   val uidKey = user.uid.ifBlank { user.id }
@@ -442,7 +456,7 @@ internal fun RegisteredCustomerRowCard(
     color = SurfacePure,
     shadowElevation = 1.dp,
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .testTag("customer_row_$uidKey")
   ) {

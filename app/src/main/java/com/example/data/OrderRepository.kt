@@ -73,7 +73,7 @@ object OrderRepository {
       if (user != null) {
         val isAdminUser = AuthRepository.isAuthorizedAdmin(user)
         startFirestoreSync(appContext, user.uid, isAdminUser)
-      } else {
+      } else if (listeningUid != null || firestoreListener != null) {
         stopFirestoreSync()
       }
     }
@@ -84,6 +84,7 @@ object OrderRepository {
     auth.currentUser?.let { user ->
       startFirestoreSync(appContext, user.uid, AuthRepository.isAuthorizedAdmin(user))
     }
+    StorefrontConfigRepository.startRealtimeSync(appContext)
   }
 
   private var listeningAsAdmin: Boolean = false
@@ -300,6 +301,7 @@ object OrderRepository {
       _activeOrdersFlow.value = activeList
       _pastOrdersFlow.value = pastList.sortedByDescending { it.dateCompletedMillis }
       _ordersUiState.value = if (activeList.isEmpty()) UiState.Empty else UiState.Success(activeList)
+      StorefrontConfigRepository.refreshFromServer(appContext)
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
@@ -455,7 +457,13 @@ object OrderRepository {
         rejectionReason = rejectionReason,
         readyTimestamp = resolvedReadyTs
       )
-      if (result.isSuccess && newStatus == "PREPARING" && matchedOrder != null) {
+      if (result.isSuccess &&
+        matchedOrder != null &&
+        com.example.data.firebase.OrderQrEligibility.isEligibleForAdminVerification(
+          newStatus,
+          matchedOrder.paymentStatus
+        )
+      ) {
         val tokenResult = QrVerificationRepository(context).ensureOrderQrTokenAsAdmin(matchedOrder)
         if (tokenResult.isFailure) {
           Log.w(TAG, "QR token preparation warning: ${tokenResult.exceptionOrNull()?.javaClass?.simpleName}")

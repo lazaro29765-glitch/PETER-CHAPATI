@@ -13,8 +13,10 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,11 +74,15 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,18 +91,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.firebase.AppError
 import com.example.data.firebase.ErrorCategory
-import com.example.data.firebase.OrderPaymentDisplayStatus
 import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.isReducedMotionEnabled
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.FormatUtils
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -191,6 +199,7 @@ fun AdminQrScannerScreen(
     Row(
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 0)
         .padding(horizontal = 20.dp, vertical = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
@@ -240,22 +249,30 @@ fun AdminQrScannerScreen(
         }
       }
 
-      Surface(
-        shape = CircleShape,
-        color = SurfacePure,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        modifier = Modifier.size(42.dp)
-      ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier.padding(5.dp)
+      val verifiedState = uiState as? AdminScannerUiState.Verified
+      if (verifiedState != null && verifiedState.result.scanCount > 0) {
+        ScanCountNumberBadge(
+          scanCount = verifiedState.result.scanCount,
+          testTag = "verified_scan_count_badge"
+        )
+      } else {
+        Surface(
+          shape = CircleShape,
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+          modifier = Modifier.size(42.dp)
         ) {
-          Image(
-            painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
-            contentDescription = "Peter Chapati Logo",
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(5.dp)
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.peter_chapati_splash_logo),
+              contentDescription = "Peter Chapati Logo",
+              contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+              modifier = Modifier.fillMaxSize()
+            )
+          }
         }
       }
     }
@@ -304,7 +321,8 @@ fun AdminQrScannerScreen(
           Column(
             modifier = Modifier
               .widthIn(max = 540.dp)
-              .fillMaxSize(),
+              .fillMaxSize()
+              .staggeredEntrance(index = 1, triggerKey = "scanner_live"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
           ) {
@@ -402,6 +420,7 @@ fun AdminQrScannerScreen(
         is AdminScannerUiState.Verified -> {
           AdminQrVerifiedView(
             result = state.result,
+            showTopRightScanBadge = false,
             onVerifiedSound = {
               if (onPlayVerifiedSound != null) {
                 onPlayVerifiedSound()
@@ -575,274 +594,310 @@ private fun CameraQrAnalyzerPreview(
 }
 
 @Composable
+private fun ScanCountNumberBadge(
+  scanCount: Int,
+  testTag: String,
+  modifier: Modifier = Modifier
+) {
+  Surface(
+    shape = CircleShape,
+    color = Color(0xFF10B981),
+    shadowElevation = 3.dp,
+    border = BorderStroke(1.5.dp, Color.White),
+    modifier = modifier
+      .defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
+      .semantics { contentDescription = "Scanned $scanCount times" }
+      .testTag(testTag)
+  ) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+      Text(
+        text = scanCount.toString(),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = Color.White,
+        textAlign = TextAlign.Center
+      )
+    }
+  }
+}
+
+@Composable
 fun AdminQrVerifiedView(
   result: VerifiedOrderResult,
   onScanAnother: () -> Unit,
   onBackToOrders: () -> Unit,
   onVerifiedSound: () -> Unit = {},
+  showTopRightScanBadge: Boolean = true,
   modifier: Modifier = Modifier
 ) {
-  val checkProgress = remember { Animatable(0f) }
-  val badgeScale = remember { Animatable(0.75f) }
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+  val checkProgress = remember(result.orderId, result.scanCount) {
+    Animatable(if (reduceMotion) 1f else 0f)
+  }
+  val badgeScale = remember(result.orderId, result.scanCount) {
+    Animatable(if (reduceMotion) 1f else 0.72f)
+  }
 
-  LaunchedEffect(result.orderId) {
+  LaunchedEffect(result.orderId, result.scanCount) {
     onVerifiedSound()
   }
 
-  LaunchedEffect(result.orderId) {
-    badgeScale.animateTo(
-      targetValue = 1f,
-      animationSpec = spring(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMedium
+  LaunchedEffect(result.orderId, result.scanCount, reduceMotion) {
+    if (reduceMotion) {
+      badgeScale.snapTo(1f)
+      checkProgress.snapTo(1f)
+    } else {
+      badgeScale.animateTo(
+        targetValue = 1f,
+        animationSpec = spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMediumLow
+        )
       )
-    )
-  }
-
-  LaunchedEffect(result.orderId) {
-    checkProgress.animateTo(
-      targetValue = 1f,
-      animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
-      )
-    )
-  }
-
-  val paymentColors = remember(result.paymentStatus) {
-    when (result.paymentStatus) {
-      OrderPaymentDisplayStatus.PAID_VERIFIED ->
-        Triple(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF047857))
-      OrderPaymentDisplayStatus.PENDING_VERIFICATION ->
-        Triple(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFF92400E))
-      OrderPaymentDisplayStatus.REJECTED ->
-        Triple(Color(0xFFFEF2F2), Color(0xFFFECACA), ErrorRed)
-      OrderPaymentDisplayStatus.REFUNDED ->
-        Triple(Color(0xFFEFF6FF), Color(0xFFBFDBFE), BrandBlue)
     }
   }
 
-  Column(
+  LaunchedEffect(result.orderId, result.scanCount, reduceMotion) {
+    if (!reduceMotion) {
+      checkProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(
+          durationMillis = 460,
+          delayMillis = 90,
+          easing = FastOutSlowInEasing
+        )
+      )
+    }
+  }
+
+  Box(
     modifier = modifier
       .fillMaxWidth()
-      .verticalScroll(rememberScrollState())
-      .testTag("admin_qr_verified_screen"),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(18.dp)
+      .testTag("admin_qr_verified_screen")
   ) {
-    Spacer(modifier = Modifier.height(6.dp))
-
-    // Prominent Animated Green Verification Checkmark
-    Box(
-      contentAlignment = Alignment.Center,
-      modifier = Modifier
-        .size((104f * badgeScale.value).dp)
-        .clip(CircleShape)
-        .background(Color(0xFF10B981).copy(alpha = 0.14f))
-    ) {
-      Canvas(modifier = Modifier.size(72.dp)) {
-        val radius = size.minDimension / 2f
-        drawCircle(
-          color = Color(0xFF10B981),
-          radius = radius
-        )
-
-        val fullCheckPath = Path().apply {
-          moveTo(size.width * 0.28f, size.height * 0.52f)
-          lineTo(size.width * 0.44f, size.height * 0.67f)
-          lineTo(size.width * 0.74f, size.height * 0.35f)
-        }
-        val pathMeasure = PathMeasure().apply { setPath(fullCheckPath, false) }
-        val animatedPath = Path()
-        pathMeasure.getSegment(
-          startDistance = 0f,
-          stopDistance = pathMeasure.length * checkProgress.value.coerceIn(0.05f, 1f),
-          destination = animatedPath,
-          startWithMoveTo = true
-        )
-        drawPath(
-          path = animatedPath,
-          color = Color.White,
-          style = Stroke(
-            width = 7.dp.toPx(),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-            pathEffect = PathEffect.cornerPathEffect(4.dp.toPx())
-          )
-        )
-      }
+    if (showTopRightScanBadge && result.scanCount > 0) {
+      ScanCountNumberBadge(
+        scanCount = result.scanCount,
+        testTag = "verified_scan_count_badge",
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(top = 2.dp)
+      )
     }
 
     Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-      Text(
-        text = "Verified Customer",
-        fontSize = 24.sp,
-        fontWeight = FontWeight.ExtraBold,
-        color = TextOnSurface,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.testTag("verified_customer_heading")
-      )
-      Text(
-        text = "Order successfully verified.",
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF047857),
-        textAlign = TextAlign.Center,
-        modifier = Modifier.testTag("verified_customer_subtitle")
-      )
-    }
-
-    // Authoritative Order Details Card
-    Surface(
-      shape = RoundedCornerShape(22.dp),
-      color = SurfacePure,
-      shadowElevation = 3.dp,
-      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
       modifier = Modifier
         .fillMaxWidth()
-        .testTag("verified_customer_details_card")
+        .verticalScroll(rememberScrollState()),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+      Spacer(modifier = Modifier.height(6.dp))
+
+      // Smooth Animated Green Verification Tick
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(104.dp)
+          .graphicsLayer {
+            scaleX = badgeScale.value
+            scaleY = badgeScale.value
+          }
+          .clip(CircleShape)
+          .background(Color(0xFF10B981).copy(alpha = 0.14f))
+          .testTag("verified_tick_animation")
+      ) {
+        Canvas(modifier = Modifier.size(72.dp)) {
+          val radius = size.minDimension / 2f
+          drawCircle(
+            color = Color(0xFF10B981),
+            radius = radius
+          )
+
+          val fullCheckPath = Path().apply {
+            moveTo(size.width * 0.28f, size.height * 0.52f)
+            lineTo(size.width * 0.44f, size.height * 0.67f)
+            lineTo(size.width * 0.74f, size.height * 0.35f)
+          }
+          val pathMeasure = PathMeasure().apply { setPath(fullCheckPath, false) }
+          val animatedPath = Path()
+          pathMeasure.getSegment(
+            startDistance = 0f,
+            stopDistance = pathMeasure.length * checkProgress.value.coerceIn(0.05f, 1f),
+            destination = animatedPath,
+            startWithMoveTo = true
+          )
+          drawPath(
+            path = animatedPath,
+            color = Color.White,
+            style = Stroke(
+              width = 7.dp.toPx(),
+              cap = StrokeCap.Round,
+              join = StrokeJoin.Round,
+              pathEffect = PathEffect.cornerPathEffect(4.dp.toPx())
+            )
+          )
+        }
+      }
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.staggeredEntrance(index = 0, triggerKey = result.orderId)
+      ) {
+        Text(
+          text = "Verified Customer",
+          fontSize = 24.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = TextOnSurface,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.testTag("verified_customer_heading")
+        )
+        Text(
+          text = "Order successfully verified.",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF047857),
+          textAlign = TextAlign.Center,
+          modifier = Modifier.testTag("verified_customer_subtitle")
+        )
+      }
+
+      // Summary Card: Order Number, Full Name, and Amount ONLY
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SurfacePure,
+        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 1, triggerKey = result.orderId)
+          .testTag("verified_customer_details_card")
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Order Number",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Text(
+              text = result.orderNumber,
+              fontSize = 17.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = TextOnSurface,
+              modifier = Modifier.testTag("verified_order_number")
+            )
+          }
+
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Full Name",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+              text = result.customerFullName.ifBlank { "Customer" },
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Bold,
+              color = TextOnSurface,
+              textAlign = TextAlign.End,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.testTag("verified_customer_full_name")
+            )
+          }
+
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Amount",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Text(
+              text = FormatUtils.formatTzs(result.amountTzs),
+              fontSize = 18.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = BrandBlue,
+              modifier = Modifier.testTag("verified_order_amount")
+            )
+          }
+        }
+      }
+
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+          .staggeredEntrance(index = 2, triggerKey = result.orderId),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+        Button(
+          onClick = onScanAnother,
+          shape = RoundedCornerShape(9999.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+          contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("scan_another_qr_button")
         ) {
-          Text(
-            text = "Order Number",
-            fontSize = 13.sp,
-            color = TextSubdued
+          Icon(
+            imageVector = Icons.Default.QrCodeScanner,
+            contentDescription = null,
+            tint = SurfacePure,
+            modifier = Modifier.size(18.dp)
           )
+          Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = result.orderNumber,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = TextOnSurface,
-            modifier = Modifier.testTag("verified_order_number")
+            text = "Scan Another Order",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = SurfacePure
           )
         }
 
-        HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+        OutlinedButton(
+          onClick = onBackToOrders,
+          shape = RoundedCornerShape(9999.dp),
+          border = BorderStroke(1.dp, BorderMuted),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("verified_back_to_orders_button")
         ) {
           Text(
-            text = "Date Ordered",
-            fontSize = 13.sp,
-            color = TextSubdued
-          )
-          Text(
-            text = result.dateOrderedFormatted,
+            text = "Back to Orders",
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface,
-            textAlign = TextAlign.End,
-            modifier = Modifier.testTag("verified_order_date")
+            color = TextOnSurface
           )
         }
-
-        HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Payment Status",
-            fontSize = 13.sp,
-            color = TextSubdued
-          )
-          Surface(
-            shape = RoundedCornerShape(9999.dp),
-            color = paymentColors.first,
-            border = BorderStroke(1.dp, paymentColors.second),
-            modifier = Modifier.testTag("verified_payment_status_badge")
-          ) {
-            Text(
-              text = result.paymentStatus.label,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              color = paymentColors.third,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
-          }
-        }
-
-        if (result.isRepeatedScan) {
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = BackgroundCream,
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("verified_repeat_scan_note")
-          ) {
-            Text(
-              text = "Already verified earlier (scan #${result.scanCount}) — order status unchanged.",
-              fontSize = 12.sp,
-              color = TextSubdued,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-            )
-          }
-        }
-      }
-    }
-
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-      Button(
-        onClick = onScanAnother,
-        shape = RoundedCornerShape(9999.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 48.dp)
-          .testTag("scan_another_qr_button")
-      ) {
-        Icon(
-          imageVector = Icons.Default.QrCodeScanner,
-          contentDescription = null,
-          tint = SurfacePure,
-          modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = "Scan Another Order",
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Bold,
-          color = SurfacePure
-        )
-      }
-
-      OutlinedButton(
-        onClick = onBackToOrders,
-        shape = RoundedCornerShape(9999.dp),
-        border = BorderStroke(1.dp, BorderMuted),
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 48.dp)
-          .testTag("verified_back_to_orders_button")
-      ) {
-        Text(
-          text = "Back to Orders",
-          fontSize = 14.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextOnSurface
-        )
       }
     }
   }

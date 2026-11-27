@@ -1,19 +1,21 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -30,13 +32,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextSubdued
+
+private val CartBadgeRed = Color(0xFFEF4444)
+private val CartBadgeTextStyle = TextStyle(
+  fontSize = 10.sp,
+  lineHeight = 10.sp,
+  fontWeight = FontWeight.Bold,
+  color = Color.White,
+  textAlign = TextAlign.Center,
+  platformStyle = PlatformTextStyle(includeFontPadding = false)
+)
 
 /**
  * Floating bottom navigation bar with exact arrangement:
@@ -56,7 +71,7 @@ fun AppFloatingBottomBar(
     shape = RoundedCornerShape(9999.dp),
     color = SurfacePure.copy(alpha = 0.96f),
     shadowElevation = 10.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
     modifier = modifier
       .fillMaxWidth()
       .height(64.dp)
@@ -143,6 +158,34 @@ fun AppFloatingBottomBar(
 }
 
 @Composable
+internal fun NavCountBadge(
+  badgeCount: Int,
+  borderColor: Color,
+  testTag: String,
+  modifier: Modifier = Modifier,
+) {
+  val label = if (badgeCount > 9) "9+" else badgeCount.toString()
+  val horizontalPad = if (badgeCount > 9) 5.dp else 4.dp
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier
+      .defaultMinSize(minWidth = 19.dp, minHeight = 19.dp)
+      .clip(RoundedCornerShape(9999.dp))
+      .background(CartBadgeRed)
+      .border(1.dp, borderColor, RoundedCornerShape(9999.dp))
+      .padding(horizontal = horizontalPad, vertical = 2.dp)
+      .testTag(testTag)
+  ) {
+    Text(
+      text = label,
+      style = CartBadgeTextStyle,
+      maxLines = 1,
+      softWrap = false
+    )
+  }
+}
+
+@Composable
 private fun ActiveNavPill(
   icon: ImageVector,
   label: String,
@@ -158,34 +201,30 @@ private fun ActiveNavPill(
     modifier = Modifier.testTag(testTag)
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-      Box(contentAlignment = Alignment.Center) {
+      Box(
+        modifier = Modifier
+          .width(if (badgeCount > 0) 34.dp else 22.dp)
+          .height(28.dp)
+      ) {
         Icon(
           imageVector = icon,
           contentDescription = label,
           tint = SurfacePure,
-          modifier = Modifier.size(20.dp)
+          modifier = Modifier
+            .size(20.dp)
+            .align(if (badgeCount > 0) Alignment.CenterStart else Alignment.Center)
         )
         if (badgeCount > 0) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .offset(x = 10.dp, y = (-7).dp)
-              .clip(CircleShape)
-              .background(Color(0xFFEF4444))
-              .size(16.dp)
-              .testTag("nav_badge_pill_active")
-          ) {
-            Text(
-              text = if (badgeCount > 9) "9+" else "$badgeCount",
-              fontSize = 9.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color.White
-            )
-          }
+          NavCountBadge(
+            badgeCount = badgeCount,
+            borderColor = BrandBlue,
+            testTag = "nav_badge_pill_active",
+            modifier = Modifier.align(Alignment.TopEnd)
+          )
         }
       }
       Text(
@@ -212,33 +251,29 @@ private fun NavTabItem(
     modifier = Modifier
       .clip(RoundedCornerShape(12.dp))
       .clickable(onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 6.dp)
+      .padding(horizontal = 10.dp, vertical = 4.dp)
       .testTag(testTag)
   ) {
-    Box(contentAlignment = Alignment.Center) {
+    Box(
+      modifier = Modifier
+        .width(36.dp)
+        .height(28.dp)
+    ) {
       Icon(
         imageVector = icon,
         contentDescription = label,
         tint = TextSubdued,
-        modifier = Modifier.size(22.dp)
+        modifier = Modifier
+          .size(22.dp)
+          .align(Alignment.Center)
       )
       if (badgeCount > 0) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .offset(x = 10.dp, y = (-7).dp)
-            .clip(CircleShape)
-            .background(Color(0xFFEF4444))
-            .size(16.dp)
-            .testTag("cart_badge_indicator")
-        ) {
-          Text(
-            text = if (badgeCount > 9) "9+" else "$badgeCount",
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-          )
-        }
+        NavCountBadge(
+          badgeCount = badgeCount,
+          borderColor = SurfacePure,
+          testTag = "cart_badge_indicator",
+          modifier = Modifier.align(Alignment.TopEnd)
+        )
       }
     }
     Spacer(modifier = Modifier.height(2.dp))

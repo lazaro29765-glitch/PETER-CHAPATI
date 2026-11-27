@@ -1,6 +1,9 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.OrderRepository
+import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.FirestoreUserProfile
 import com.example.model.ActiveOrder
@@ -72,7 +76,10 @@ class AdminHomeRobolectricTest {
       FirebaseAuth.getInstance(app).useEmulator("127.0.0.1", 9099)
     }
     OrderRepository.clearInMemoryOrdersForTest()
+    com.example.data.MenuRepository.resetForTest()
+    StorefrontConfigRepository.resetForTest()
     UserSessionManager.clearSession(context)
+    UserSessionManager.clearDismissedAnnouncementId(context)
     UserSessionManager.setProfitMarginPercentPref(context, 40)
   }
 
@@ -264,13 +271,20 @@ class AdminHomeRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_orders_pipeline_bar").assertIsDisplayed()
 
-    // Settings tab must not show the icon/username profile card below Settings
+    // Settings tab shows the structured list of settings without any profile card below Settings
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
     composeTestRule.waitForIdle()
     assertTrue(composeTestRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
-    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_user_avatar", useUnmergedTree = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Admin Account").fetchSemanticsNodes().size)
+
+    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -528,7 +542,7 @@ class AdminHomeRobolectricTest {
       swipeDown(startY = top + 40f, endY = top + 360f)
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -548,6 +562,8 @@ class AdminHomeRobolectricTest {
 
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("custom_delivery_fee_input").performScrollTo().performTextReplacement("2500")
     composeTestRule.onNodeWithTag("save_delivery_fee_button").performScrollTo().performClick()
@@ -556,5 +572,105 @@ class AdminHomeRobolectricTest {
     assertEquals(2500, OrderRepository.getFixedDeliveryFee(context))
     composeTestRule.onNodeWithTag("delivery_fee_saved_confirmation").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Delivery fee saved").assertIsDisplayed()
+  }
+
+  @Test
+  fun adminBannerSettings_editsAndPublishesBannerSyncedToCustomerHome() {
+    var showCustomerHome by mutableStateOf(false)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (!showCustomerHome) {
+          AdminDashboardScreen(
+            onSignOut = {},
+            skipRepositoryInitForTest = true
+          )
+        } else {
+          com.example.ui.home.HomeScreen(onSelectCategory = {})
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_banner_settings_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_add_banner_frame").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_banner_editor_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_banner_title_input").performTextInput("Weekend Chapati Combo")
+    composeTestRule.onNodeWithTag("admin_banner_subtitle_input").performTextInput("Hot chapati with yellow beans delivered fast")
+    composeTestRule.onNodeWithTag("admin_banner_target_beans").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_save_banner_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Weekend Chapati Combo").performScrollTo().assertIsDisplayed()
+    assertTrue(
+      StorefrontConfigRepository.promoBannersFlow.value.any {
+        it.title == "Weekend Chapati Combo" && it.targetItemId == "beans"
+      }
+    )
+
+    showCustomerHome = true
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("promo_banner_fixed_container").assertIsDisplayed()
+  }
+
+  @Test
+  fun adminNotificationSettings_postsCustomerPopupThatCanBeCancelledAndProceeded() {
+    var showCustomerApp by mutableStateOf(false)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (!showCustomerApp) {
+          AdminDashboardScreen(
+            onSignOut = {},
+            skipRepositoryInitForTest = true
+          )
+        } else {
+          MainAppNavHost(
+            initialFlowState = AppFlowState.MAIN,
+            isSignedInProvider = { true },
+            isAuthorizedAdminProvider = { false },
+            onboardingCompletedProvider = { true },
+            observeFirebaseAuth = false
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Admin navigates to Settings -> Notification Settings and posts a pop-up notification
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_notification_title_input").performScrollTo().performTextInput("Hot Batch Ready!")
+    composeTestRule.onNodeWithTag("admin_notification_message_input").performScrollTo().performTextInput("Fresh chapati is out of the pan now.")
+    composeTestRule.onNodeWithTag("admin_post_notification_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_notification_posted_confirmation").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_active_announcement_card").performScrollTo().assertIsDisplayed()
+    // Admin view itself must NOT display the customer pop-up overlay
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_announcement_popup_dialog").fetchSemanticsNodes().size)
+
+    // Switch to Customer App: pop-up appears right in front of the app
+    showCustomerApp = true
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("customer_announcement_popup_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_popup_title").assertTextEquals("Hot Batch Ready!")
+    composeTestRule.onNodeWithTag("customer_popup_message").assertTextEquals("Fresh chapati is out of the pan now.")
+
+    // User cancels the pop-up and proceeds seamlessly with the customer home screen
+    composeTestRule.onNodeWithTag("customer_popup_cancel_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_announcement_popup_dialog").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
   }
 }

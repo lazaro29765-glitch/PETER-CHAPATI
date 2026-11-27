@@ -123,6 +123,8 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     assertTrue("Expected Verified outcome, got $firstOutcome", firstOutcome is QrVerificationOutcome.Verified)
     val firstResult = (firstOutcome as QrVerificationOutcome.Verified).result
     assertEquals(orderNum, firstResult.orderNumber)
+    assertEquals("Neema Juma", firstResult.customerFullName)
+    assertEquals(2400, firstResult.amountTzs)
     assertEquals(OrderPaymentDisplayStatus.PAID_VERIFIED, firstResult.paymentStatus)
     assertFalse(firstResult.isRepeatedScan)
     assertEquals(1, firstResult.scanCount)
@@ -135,6 +137,12 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     val secondResult = (secondOutcome as QrVerificationOutcome.Verified).result
     assertTrue(secondResult.isRepeatedScan)
     assertEquals(2, secondResult.scanCount)
+
+    val tokenDocAfter = firestore.collection(QrVerificationRepository.COLLECTION_QR_TOKENS)
+      .document(token)
+      .get()
+      .awaitResult()
+    assertEquals(2L, tokenDocAfter.getLong("scanCount"))
 
     // Verify single document exists in order_verifications for this orderId
     val verSnap = firestore.collection(QrVerificationRepository.COLLECTION_VERIFICATIONS)
@@ -206,15 +214,15 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     assertTrue(customerVerifyOutcome is QrVerificationOutcome.Failed)
     assertEquals(ErrorCategory.PERMISSION, (customerVerifyOutcome as QrVerificationOutcome.Failed).error.category)
 
-    // 4. Non-cooking status (e.g., READY or COMPLETED or ACCEPTED)
+    // 4. Unapproved / rejected status cannot be verified
     signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
-    orderRepo.updateOrderStatus(orderNum, newStatus = "READY", readyTimestamp = System.currentTimeMillis()).getOrThrow()
-    val nonCookingOutcome = qrRepo.verifyOrderQrTokenAsAdmin(validToken)
-    assertTrue(nonCookingOutcome is QrVerificationOutcome.Failed)
-    assertEquals(ErrorCategory.QR_VERIFICATION, (nonCookingOutcome as QrVerificationOutcome.Failed).error.category)
+    orderRepo.updateOrderStatus(orderNum, newStatus = "REJECTED", newPaymentStatus = "REJECTED").getOrThrow()
+    val rejectedOutcome = qrRepo.verifyOrderQrTokenAsAdmin(validToken)
+    assertTrue(rejectedOutcome is QrVerificationOutcome.Failed)
+    assertEquals(ErrorCategory.QR_VERIFICATION, (rejectedOutcome as QrVerificationOutcome.Failed).error.category)
 
     // Move back to PREPARING, then test expired token
-    orderRepo.updateOrderStatus(orderNum, newStatus = "PREPARING").getOrThrow()
+    orderRepo.updateOrderStatus(orderNum, newStatus = "PREPARING", newPaymentStatus = "VERIFIED").getOrThrow()
     firestore.collection(QrVerificationRepository.COLLECTION_QR_TOKENS)
       .document(validToken)
       .update(
@@ -278,7 +286,10 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
       writeOutcome.exceptionOrNull()?.unwrapFirestoreException()?.code
     )
     assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA))
-    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "ACCEPTED")))
+    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "ACCEPTED")))
+    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "READY")))
+    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "PAYMENT_SUBMITTED", paymentStatus = "PENDING_VERIFICATION")))
+    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "REJECTED", paymentStatus = "REJECTED")))
   }
 
   private companion object {

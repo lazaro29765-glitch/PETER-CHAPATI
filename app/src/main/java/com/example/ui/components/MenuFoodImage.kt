@@ -19,21 +19,76 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private const val MAX_DECODED_DATA_URI_PX = 640
+
+private fun buildDataUriCacheKey(dataUri: String): String {
+  return "${dataUri.length}:${dataUri.hashCode()}:${dataUri.take(48)}:${dataUri.takeLast(24)}"
+}
+
 private object DataUriBitmapCache {
-  private val cache = LruCache<String, ImageBitmap>(24)
+  private val cache = LruCache<String, ImageBitmap>(32)
 
-  fun get(key: String): ImageBitmap? = cache.get(key)
+  fun get(dataUri: String): ImageBitmap? = cache.get(buildDataUriCacheKey(dataUri))
 
-  fun put(key: String, bitmap: ImageBitmap) {
-    cache.put(key, bitmap)
+  fun put(dataUri: String, bitmap: ImageBitmap) {
+    cache.put(buildDataUriCacheKey(dataUri), bitmap)
+  }
+}
+
+object MenuImagePrefetcher {
+  private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  fun prefetch(context: Context, urls: Collection<String?>) {
+    val cleanUrls = urls.asSequence()
+      .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }
+      .distinct()
+      .toList()
+    if (cleanUrls.isEmpty()) return
+
+    val appContext = context.applicationContext
+    prefetchScope.launch {
+      val imageLoader = try {
+        appContext.imageLoader
+      } catch (_: Throwable) {
+        null
+      }
+
+      for (url in cleanUrls) {
+        if (url.startsWith("data:image/", ignoreCase = true)) {
+          if (DataUriBitmapCache.get(url) == null) {
+            decodeDataUriToBitmap(url)?.let { decoded ->
+              DataUriBitmapCache.put(url, decoded)
+            }
+          }
+        } else if (imageLoader != null &&
+          (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true))
+        ) {
+          try {
+            val request = ImageRequest.Builder(appContext)
+              .data(url)
+              .precision(Precision.INEXACT)
+              .memoryCachePolicy(CachePolicy.ENABLED)
+              .diskCachePolicy(CachePolicy.ENABLED)
+              .build()
+            imageLoader.enqueue(request)
+          } catch (_: Throwable) {
+          }
+        }
+      }
+    }
   }
 }
 
@@ -97,7 +152,8 @@ fun MenuFoodImage(
   val imageRequest = remember(trimmedUrl, context) {
     ImageRequest.Builder(context)
       .data(trimmedUrl)
-      .crossfade(true)
+      .crossfade(150)
+      .precision(Precision.INEXACT)
       .memoryCachePolicy(CachePolicy.ENABLED)
       .diskCachePolicy(CachePolicy.ENABLED)
       .build()
@@ -119,7 +175,22 @@ private fun decodeDataUriToBitmap(dataUri: String): ImageBitmap? {
     if (commaIndex <= 0 || commaIndex >= dataUri.length - 1) return null
     val base64Part = dataUri.substring(commaIndex + 1)
     val bytes = Base64.decode(base64Part, Base64.DEFAULT)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+
+    var sampleSize = 1
+    val largest = max(boundsOptions.outWidth, boundsOptions.outHeight)
+    if (largest > MAX_DECODED_DATA_URI_PX) {
+      while (largest / (sampleSize * 2) >= MAX_DECODED_DATA_URI_PX) {
+        sampleSize *= 2
+      }
+    }
+
+    val decodeOptions = BitmapFactory.Options().apply {
+      inSampleSize = sampleSize
+      inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)?.asImageBitmap()
   } catch (_: Throwable) {
     null
   }

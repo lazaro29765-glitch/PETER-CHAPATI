@@ -77,6 +77,7 @@ import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -90,9 +91,22 @@ import com.example.util.FormatUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private val recentOrderDateFormatter = object : ThreadLocal<SimpleDateFormat>() {
+  override fun initialValue(): SimpleDateFormat = SimpleDateFormat("d MMMM yyyy", Locale.US)
+}
+
+private val OrdersCardBorderStroke = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f))
+private val OrdersHeroGlowBrush = Brush.radialGradient(
+  colors = listOf(
+    BrandBlue.copy(alpha = 0.14f),
+    BrandBlue.copy(alpha = 0.0f)
+  )
+)
 
 enum class OrdersTabMode {
   ACTIVE,
@@ -211,6 +225,7 @@ fun OrdersScreen(
       Row(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 0)
           .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -248,6 +263,7 @@ fun OrdersScreen(
       // 2. Segmented Mode Filter Control
       Box(
         modifier = Modifier
+          .staggeredEntrance(index = 1)
           .padding(horizontal = 20.dp)
           .fillMaxWidth()
           .height(44.dp)
@@ -335,7 +351,7 @@ fun OrdersScreen(
       // 3. Dynamic Section Content
       Crossfade(
         targetState = selectedMode,
-        animationSpec = tween(220),
+        animationSpec = tween(150),
         label = "orders_mode_crossfade"
       ) { mode ->
         when (mode) {
@@ -393,7 +409,7 @@ fun OrdersScreen(
                       modifier = Modifier.padding(horizontal = 20.dp)
                     )
                   }
-                  currentActiveOrders.forEach { order ->
+                  currentActiveOrders.forEachIndexed { idx, order ->
                     key(order.orderNumber) {
                       ActiveOrderCardView(
                         activeOrder = order,
@@ -401,7 +417,11 @@ fun OrdersScreen(
                           { selectedQrOrder = order }
                         } else {
                           null
-                        }
+                        },
+                        modifier = Modifier.staggeredEntrance(
+                          index = if (idx < 4) idx else 1,
+                          triggerKey = order.orderNumber
+                        )
                       )
                     }
                   }
@@ -413,7 +433,19 @@ fun OrdersScreen(
             RecentOrdersView(
               pastOrders = pastOrders,
               onReorder = onReorder,
-              onViewReceipt = { selectedReceiptOrder = it }
+              onViewReceipt = { selectedReceiptOrder = it },
+              onShowOrderQr = { past ->
+                selectedQrOrder = ActiveOrder(
+                  orderId = past.id.ifBlank { past.orderNumber },
+                  orderNumber = past.orderNumber,
+                  refNumber = past.orderNumber,
+                  orderedTime = past.timeText,
+                  status = "COMPLETED",
+                  items = past.items,
+                  totalSpent = past.totalAmountTzs,
+                  paymentStatus = "VERIFIED"
+                )
+              }
             )
           }
         }
@@ -504,6 +536,7 @@ fun EmptyActiveOrdersView(
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
+        .staggeredEntrance(index = 0)
         .size(76.dp)
         .clip(CircleShape)
         .background(Color(0xFFEFF6FF))
@@ -523,7 +556,8 @@ fun EmptyActiveOrdersView(
       fontSize = 20.sp,
       fontWeight = FontWeight.Bold,
       color = TextOnSurface,
-      letterSpacing = (-0.4).sp
+      letterSpacing = (-0.4).sp,
+      modifier = Modifier.staggeredEntrance(index = 1)
     )
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -534,7 +568,9 @@ fun EmptyActiveOrdersView(
       color = TextSubdued,
       textAlign = TextAlign.Center,
       lineHeight = 20.sp,
-      modifier = Modifier.padding(horizontal = 16.dp)
+      modifier = Modifier
+        .staggeredEntrance(index = 2)
+        .padding(horizontal = 16.dp)
     )
 
     Spacer(modifier = Modifier.height(24.dp))
@@ -544,7 +580,9 @@ fun EmptyActiveOrdersView(
       shape = RoundedCornerShape(9999.dp),
       colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
       contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
-      modifier = Modifier.testTag("orders_browse_menus_button")
+      modifier = Modifier
+        .staggeredEntrance(index = 3)
+        .testTag("orders_browse_menus_button")
     ) {
       Text(text = "Browse our menus", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -592,7 +630,7 @@ fun ActiveOrderCardView(
       shape = RoundedCornerShape(20.dp),
       color = SurfacePure,
       shadowElevation = 4.dp,
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+      border = OrdersCardBorderStroke,
       modifier = Modifier.fillMaxWidth().testTag("hero_active_order_card")
     ) {
       Box(modifier = Modifier.fillMaxWidth()) {
@@ -601,12 +639,7 @@ fun ActiveOrderCardView(
             .size(120.dp)
             .align(Alignment.TopEnd)
             .background(
-              Brush.radialGradient(
-                colors = listOf(
-                  BrandBlue.copy(alpha = 0.14f),
-                  BrandBlue.copy(alpha = 0.0f)
-                )
-              ),
+              OrdersHeroGlowBrush,
               CircleShape
             )
         )
@@ -618,7 +651,7 @@ fun ActiveOrderCardView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
               Text(
                 text = activeOrder.orderedTime,
                 fontSize = 12.sp,
@@ -655,19 +688,45 @@ fun ActiveOrderCardView(
               }
             }
 
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFEFF6FF))
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              Icon(
-                imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
-                contentDescription = null,
-                tint = BrandBlue,
-                modifier = Modifier.size(24.dp)
-              )
+              if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+                Surface(
+                  onClick = onShowOrderQr,
+                  shape = RoundedCornerShape(12.dp),
+                  color = BrandBlue.copy(alpha = 0.12f),
+                  border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+                ) {
+                  Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                      imageVector = Icons.Default.QrCode2,
+                      contentDescription = "Show order QR code",
+                      tint = BrandBlue,
+                      modifier = Modifier.size(24.dp)
+                    )
+                  }
+                }
+              }
+
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .size(40.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFFEFF6FF))
+              ) {
+                Icon(
+                  imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
+                  contentDescription = null,
+                  tint = BrandBlue,
+                  modifier = Modifier.size(24.dp)
+                )
+              }
             }
           }
 
@@ -727,35 +786,6 @@ fun ActiveOrderCardView(
             paymentStatus = activeOrder.paymentStatus,
             isDineIn = activeOrder.isDineIn
           )
-
-          // Customer Order QR Action — visible ONLY when accepted & in Cooking (PREPARING) status
-          if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-              onClick = onShowOrderQr,
-              shape = RoundedCornerShape(14.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-              contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("show_order_qr_button_${activeOrder.orderNumber}")
-            ) {
-              Icon(
-                imageVector = Icons.Default.QrCode2,
-                contentDescription = null,
-                tint = SurfacePure,
-                modifier = Modifier.size(18.dp)
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                text = "Show Order QR",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = SurfacePure
-              )
-            }
-          }
 
           Spacer(modifier = Modifier.height(18.dp))
 
@@ -971,6 +1001,7 @@ fun RecentOrdersView(
   pastOrders: List<PastOrder>,
   onReorder: (String) -> Unit,
   onViewReceipt: (PastOrder) -> Unit = {},
+  onShowOrderQr: ((PastOrder) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   // Group past orders by date: Today, Yesterday, or actual date (e.g. "12 Oct 2026")
@@ -982,7 +1013,7 @@ fun RecentOrdersView(
     val yesterdayYear = calYesterday.get(Calendar.YEAR)
     val yesterdayDay = calYesterday.get(Calendar.DAY_OF_YEAR)
     val calOrder = Calendar.getInstance()
-    val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy", Locale.US)
+    val dateFormat = recentOrderDateFormatter.get() ?: SimpleDateFormat("d MMMM yyyy", Locale.US)
 
     pastOrders.groupBy { order ->
       calOrder.timeInMillis = order.dateCompletedMillis
@@ -1001,7 +1032,10 @@ fun RecentOrdersView(
     modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("recent_orders_view")
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .staggeredEntrance(index = 0)
+        .padding(horizontal = 2.dp, vertical = 4.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1057,14 +1091,20 @@ fun RecentOrdersView(
             }
 
             // Orders list in this date bucket
-            ordersInGroup.forEach { order ->
+            ordersInGroup.forEachIndexed { idx, order ->
               key(order.id) {
                 Surface(
                   shape = RoundedCornerShape(14.dp),
                   color = SurfacePure,
                   shadowElevation = 1.dp,
                   border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-                  modifier = Modifier.fillMaxWidth().clickable { onViewReceipt(order) }
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .staggeredEntrance(
+                      index = if (idx < 4) 1 + idx else 1,
+                      triggerKey = order.id
+                    )
+                    .clickable { onViewReceipt(order) }
                 ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                   // Order Number on left, Price on far right
@@ -1112,19 +1152,45 @@ fun RecentOrdersView(
                       Text("Receipt", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSubdued)
                     }
 
-                    Surface(
-                      onClick = { onReorder(order.id) },
-                      shape = RoundedCornerShape(9999.dp),
-                      color = BrandBlue,
-                      modifier = Modifier.testTag("reorder_button_${order.id}")
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                      Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                      if (onShowOrderQr != null) {
+                        Surface(
+                          onClick = { onShowOrderQr(order) },
+                          shape = RoundedCornerShape(12.dp),
+                          color = BrandBlue.copy(alpha = 0.10f),
+                          border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.28f)),
+                          modifier = Modifier
+                            .size(48.dp)
+                            .testTag("show_past_order_qr_button_${order.orderNumber}")
+                        ) {
+                          Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                              imageVector = Icons.Default.QrCode2,
+                              contentDescription = "Show order QR code",
+                              tint = BrandBlue,
+                              modifier = Modifier.size(22.dp)
+                            )
+                          }
+                        }
+                      }
+
+                      Surface(
+                        onClick = { onReorder(order.id) },
+                        shape = RoundedCornerShape(9999.dp),
+                        color = BrandBlue,
+                        modifier = Modifier.testTag("reorder_button_${order.id}")
                       ) {
-                        Icon(Icons.Default.Replay, contentDescription = null, tint = SurfacePure, modifier = Modifier.size(13.dp))
-                        Text("Reorder", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = SurfacePure)
+                        Row(
+                          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                          Icon(Icons.Default.Replay, contentDescription = null, tint = SurfacePure, modifier = Modifier.size(13.dp))
+                          Text("Reorder", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = SurfacePure)
+                        }
                       }
                     }
                   }

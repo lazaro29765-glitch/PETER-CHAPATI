@@ -380,7 +380,19 @@ test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; 
   );
   await assertFails(aliceDb.collection("order_qr_tokens").doc(tokenId).delete());
 
-  // Admin can revoke token, cannot delete
+  // Admin can update scanCount and revoke token, cannot delete
+  await assertSucceeds(
+    adminDb.collection("order_qr_tokens").doc(tokenId).update({
+      scanCount: 1,
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("order_qr_tokens").doc(tokenId).update({
+      scanCount: 99,
+      updatedAt: new Date(Date.now() - 550),
+    })
+  );
   await assertSucceeds(
     adminDb.collection("order_qr_tokens").doc(tokenId).update({
       status: "REVOKED",

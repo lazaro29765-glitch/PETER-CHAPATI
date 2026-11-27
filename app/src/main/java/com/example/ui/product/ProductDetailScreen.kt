@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CartItem
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -197,6 +198,7 @@ fun ProductDetailScreen(
       Row(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 0)
           .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -267,6 +269,7 @@ fun ProductDetailScreen(
       Box(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 1)
           .padding(horizontal = 20.dp, vertical = 8.dp)
       ) {
         Box(
@@ -421,10 +424,12 @@ fun ProductDetailScreen(
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface,
-            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
+            modifier = Modifier
+              .staggeredEntrance(index = 2)
+              .padding(start = 2.dp, bottom = 2.dp)
           )
 
-          juiceFlavors.forEach { flavor ->
+          juiceFlavors.forEachIndexed { flavorIdx, flavor ->
             val isSelected = selectedFlavor.id == flavor.id
             Surface(
               onClick = { selectedFlavor = flavor },
@@ -435,7 +440,10 @@ fun ProductDetailScreen(
                 width = if (isSelected) 2.dp else 1.dp,
                 color = if (isSelected) Color(0xFF073E26) else BorderMuted.copy(alpha = 0.5f)
               ),
-              modifier = Modifier.fillMaxWidth().testTag("flavor_${flavor.id}")
+              modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(index = 2 + flavorIdx, maxStaggerIndex = 6)
+                .testTag("flavor_${flavor.id}")
             ) {
               Row(
                 modifier = Modifier
@@ -500,7 +508,9 @@ fun ProductDetailScreen(
             color = SurfacePure,
             shadowElevation = 1.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 5, maxStaggerIndex = 6)
           ) {
             Row(
               modifier = Modifier
@@ -583,7 +593,9 @@ fun ProductDetailScreen(
             color = SurfacePure,
             shadowElevation = 2.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 2)
           ) {
             Column(modifier = Modifier.padding(18.dp)) {
               Row(
@@ -701,7 +713,9 @@ fun ProductDetailScreen(
             color = SurfacePure,
             shadowElevation = 2.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 3)
           ) {
             Column(modifier = Modifier.padding(18.dp)) {
               Text(
@@ -805,6 +819,7 @@ fun ProductDetailScreen(
         .navigationBarsPadding()
         .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
         .fillMaxWidth()
+        .staggeredEntrance(index = 3)
         .testTag("product_bottom_bar")
     ) {
       Row(

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SurfacePure
@@ -117,17 +118,22 @@ fun AdminHomeSection(
     verticalArrangement = Arrangement.spacedBy(16.dp)
   ) {
     // 1. Earnings Today Card
-    AdminEarningsTodayCard(summary = summary)
+    AdminEarningsTodayCard(
+      summary = summary,
+      modifier = Modifier.staggeredEntrance(index = 0)
+    )
 
     // 2. Pending Orders Card (with count badge, e.g., "Pending 12")
     AdminPendingOrdersSummaryCard(
       pendingOrders = pendingOrders,
-      onClick = onOpenPendingOrders
+      onClick = onOpenPendingOrders,
+      modifier = Modifier.staggeredEntrance(index = 1)
     )
 
     // 3. Completed Orders Card
     AdminCompletedOrdersSummaryCard(
-      completedOrders = completedOrders
+      completedOrders = completedOrders,
+      modifier = Modifier.staggeredEntrance(index = 2)
     )
 
     Spacer(modifier = Modifier.height(6.dp))
@@ -136,14 +142,15 @@ fun AdminHomeSection(
 
 @Composable
 private fun AdminEarningsTodayCard(
-  summary: AdminFinanceSummary
+  summary: AdminFinanceSummary,
+  modifier: Modifier = Modifier
 ) {
   Surface(
     shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
     shadowElevation = 1.dp,
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .testTag("admin_today_finance_hero_card")
   ) {
@@ -205,7 +212,8 @@ private fun AdminEarningsTodayCard(
 @Composable
 private fun AdminPendingOrdersSummaryCard(
   pendingOrders: List<ActiveOrder>,
-  onClick: () -> Unit
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
 ) {
   Surface(
     onClick = onClick,
@@ -213,7 +221,7 @@ private fun AdminPendingOrdersSummaryCard(
     color = SurfacePure,
     shadowElevation = 1.dp,
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .testTag("admin_home_pending_card")
   ) {
@@ -345,14 +353,15 @@ private fun AdminPendingOrdersSummaryCard(
 
 @Composable
 private fun AdminCompletedOrdersSummaryCard(
-  completedOrders: List<PastOrder>
+  completedOrders: List<PastOrder>,
+  modifier: Modifier = Modifier
 ) {
   Surface(
     shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
     shadowElevation = 1.dp,
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .testTag("admin_home_completed_card")
   ) {

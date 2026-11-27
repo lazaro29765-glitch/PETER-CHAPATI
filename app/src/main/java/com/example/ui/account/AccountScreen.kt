@@ -63,6 +63,7 @@ import androidx.compose.foundation.BorderStroke
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.UserAvatar
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -163,6 +164,7 @@ fun AccountScreen(
       Row(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 0)
           .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -251,6 +253,7 @@ fun AccountScreen(
         border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 1)
           .padding(horizontal = 20.dp)
           .testTag("user_profile_card")
       ) {
@@ -343,6 +346,7 @@ fun AccountScreen(
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 2)
           .padding(horizontal = 20.dp)
       ) {
         Text(
@@ -453,7 +457,11 @@ fun AccountScreen(
       Spacer(modifier = Modifier.height(24.dp))
 
       // 4. Log out or Sign In Button
-      Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+      Box(
+        modifier = Modifier
+          .staggeredEntrance(index = 3)
+          .padding(horizontal = 20.dp)
+      ) {
         if (isLoggedIn) {
           Surface(
             onClick = { showLogoutDialog = true },
@@ -496,7 +504,9 @@ fun AccountScreen(
 
       // 5. App Branding & Version Note
       Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 4),
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
         Text(

@@ -83,6 +83,7 @@ import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -202,6 +203,7 @@ fun EmptyCartView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 0)
         .padding(horizontal = 24.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
@@ -247,7 +249,9 @@ fun EmptyCartView(
         verticalArrangement = Arrangement.Center
       ) {
         Box(
-          modifier = Modifier.padding(bottom = 24.dp),
+          modifier = Modifier
+            .staggeredEntrance(index = 1)
+            .padding(bottom = 24.dp),
           contentAlignment = Alignment.Center
         ) {
           Icon(
@@ -264,7 +268,9 @@ fun EmptyCartView(
           fontWeight = FontWeight.Bold,
           color = TextOnSurface,
           letterSpacing = (-0.5).sp,
-          modifier = Modifier.padding(bottom = 10.dp)
+          modifier = Modifier
+            .staggeredEntrance(index = 2)
+            .padding(bottom = 10.dp)
         )
 
         Text(
@@ -272,7 +278,9 @@ fun EmptyCartView(
           fontSize = 14.5.sp,
           color = TextSubdued,
           lineHeight = 20.sp,
-          modifier = Modifier.padding(bottom = 32.dp)
+          modifier = Modifier
+            .staggeredEntrance(index = 3)
+            .padding(bottom = 32.dp)
         )
 
         Surface(
@@ -282,6 +290,7 @@ fun EmptyCartView(
           shadowElevation = 4.dp,
           modifier = Modifier
             .fillMaxWidth()
+            .staggeredEntrance(index = 4)
             .height(52.dp)
             .testTag("browse_menus_button")
         ) {
@@ -558,6 +567,7 @@ fun FilledCartView(
       Row(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 0)
           .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -609,11 +619,18 @@ fun FilledCartView(
       ) {
         cartItems.forEachIndexed { index, item ->
           androidx.compose.runtime.key(item.id) {
-            CartItemRow(
-              item = item,
-              onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
-              onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
-            )
+            Box(
+              modifier = Modifier.staggeredEntrance(
+                index = (1 + index).coerceAtMost(3),
+                triggerKey = item.id
+              )
+            ) {
+              CartItemRow(
+                item = item,
+                onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
+                onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
+              )
+            }
             if (index < cartItems.size - 1) {
               HorizontalDivider(color = Color.Black.copy(alpha = 0.05f), thickness = 1.dp)
             }
@@ -630,6 +647,7 @@ fun FilledCartView(
         border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 2)
           .padding(horizontal = 20.dp)
           .testTag("fulfillment_card")
       ) {
@@ -923,6 +941,7 @@ fun FilledCartView(
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .staggeredEntrance(index = 3)
           .padding(horizontal = 20.dp)
           .border(
             width = 1.dp,
@@ -1007,6 +1026,7 @@ fun FilledCartView(
         .navigationBarsPadding()
         .padding(bottom = 86.dp, start = 20.dp, end = 20.dp)
         .fillMaxWidth()
+        .staggeredEntrance(index = 3)
         .testTag("checkout_bar")
     ) {
       Row(

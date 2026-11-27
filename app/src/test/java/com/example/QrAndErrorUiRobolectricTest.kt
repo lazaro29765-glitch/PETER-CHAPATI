@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -38,8 +39,12 @@ import com.example.ui.admin.AdminScannerUiState
 import com.example.ui.auth.ForgotPasswordScreen
 import com.example.ui.cart.CartScreen
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.isReducedMotionEnabled
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.HomeScreen
+import com.example.ui.home.NavigationTab
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
@@ -77,6 +82,7 @@ class QrAndErrorUiRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     OrderRepository.clearInMemoryOrdersForTest()
     MenuRepository.resetForTest()
+    com.example.data.StorefrontConfigRepository.resetForTest()
     if (FirebaseApp.getApps(context).isEmpty()) {
       val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
       val databaseId = if (resId != 0) context.getString(resId) else "demo-database"
@@ -149,23 +155,46 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun ordersScreen_showsOrderQrButtonOnlyWhenStatusIsPreparing() {
-    val hiddenStatuses = listOf(
+  fun ordersScreen_showsOrderQrMiniIconOnAllApprovedAndPaymentVerifiedOrders() {
+    val unapprovedStatuses = listOf(
       "PENDING_PAYMENT",
       "PAYMENT_SUBMITTED",
-      "ACCEPTED",
-      "READY",
-      "OUT_FOR_DELIVERY",
-      "COMPLETED",
       "REJECTED",
       "CANCELLED"
     )
+    val approvedStatuses = listOf(
+      "PAYMENT_VERIFIED",
+      "ACCEPTED",
+      "PREPARING",
+      "READY",
+      "OUT_FOR_DELIVERY"
+    )
 
-    val orders = hiddenStatuses.mapIndexed { idx, st ->
-      sampleOrder("ORD-HIDE-$idx", status = st, paymentStatus = if (st == "REJECTED") "REJECTED" else "VERIFIED")
+    val orders = unapprovedStatuses.mapIndexed { idx, st ->
+      sampleOrder(
+        "ORD-UNAPP-$idx",
+        status = st,
+        paymentStatus = if (st == "REJECTED") "REJECTED" else "PENDING_VERIFICATION"
+      )
+    } + approvedStatuses.mapIndexed { idx, st ->
+      sampleOrder("ORD-APP-$idx", status = st, paymentStatus = "VERIFIED")
     } + listOf(
-      sampleOrder("ORD-COOK-1", status = "PREPARING", paymentStatus = "VERIFIED"),
-      sampleOrder("ORD-COOK-REJECTED", status = "PREPARING", paymentStatus = "REJECTED")
+      sampleOrder("ORD-APP-REJECTED", status = "PREPARING", paymentStatus = "REJECTED")
+    )
+
+    OrderRepository.setInMemoryPastOrdersForTest(
+      listOf(
+        com.example.model.PastOrder(
+          id = "ORD-PAST-APPROVED",
+          orderNumber = "ORD-PAST-APPROVED",
+          status = "Delivered",
+          isDelivered = true,
+          timeText = "Yesterday",
+          priceTzs = "TZS 2,400",
+          dateCompletedMillis = System.currentTimeMillis() - 3600_000L,
+          totalAmountTzs = 2400
+        )
+      )
     )
 
     composeTestRule.setContent {
@@ -178,25 +207,41 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    hiddenStatuses.indices.forEach { idx ->
+    unapprovedStatuses.indices.forEach { idx ->
       assertTrue(
-        "Show Order QR must NOT appear for ${hiddenStatuses[idx]}",
-        composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-HIDE-$idx").fetchSemanticsNodes().isEmpty()
+        "QR mini icon must NOT appear for unapproved ${unapprovedStatuses[idx]}",
+        composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-UNAPP-$idx").fetchSemanticsNodes().isEmpty()
       )
     }
     assertTrue(
-      "Show Order QR must NOT appear when paymentStatus == REJECTED",
-      composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-COOK-REJECTED").fetchSemanticsNodes().isEmpty()
+      "QR mini icon must NOT appear when paymentStatus == REJECTED",
+      composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-APP-REJECTED").fetchSemanticsNodes().isEmpty()
     )
-    composeTestRule.onNodeWithTag("show_order_qr_button_ORD-COOK-1")
+    approvedStatuses.indices.forEach { idx ->
+      composeTestRule.onNodeWithTag("show_order_qr_button_ORD-APP-$idx")
+        .performScrollTo()
+        .assertIsDisplayed()
+    }
+
+    // Switch to Recent History and verify completed/approved order also shows mini QR icon and launches OrderQrScreen
+    composeTestRule.onNodeWithTag("tab_recent_orders")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("show_past_order_qr_button_ORD-PAST-APPROVED")
       .performScrollTo()
       .assertIsDisplayed()
+      .performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("order_qr_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_qr_order_number").assertIsDisplayed()
   }
 
   @Test
-  fun clickingShowOrderQr_opensMinimalBrandedQrScreen_withoutPii_andSupportsBack() {
-    val cookingOrder = sampleOrder("ORD-QR-777", status = "PREPARING")
+  fun clickingShowOrderQr_opensMinimalBrandedQrScreen_withoutPii_andShowsTopRightScanCountWhenScanned() {
+    val cookingOrder = sampleOrder("ORD-QR-777", status = "PREPARING", paymentStatus = "VERIFIED")
     val opaqueToken = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdEf"
+    var scanCountState by mutableIntStateOf(0)
 
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -205,19 +250,22 @@ class QrAndErrorUiRobolectricTest {
           onNavigateTab = {},
           onBack = {},
           tokenFlowProvider = {
-            flowOf(
-              Result.success(
-                OrderQrTokenDoc(
-                  id = opaqueToken,
-                  token = opaqueToken,
-                  orderId = "ORD-QR-777",
-                  orderNumber = "ORD-QR-777",
-                  userId = "cust_1",
-                  status = "ACTIVE",
-                  expiresAtMillis = System.currentTimeMillis() + 60_000L
+            kotlinx.coroutines.flow.flow {
+              emit(
+                Result.success(
+                  OrderQrTokenDoc(
+                    id = opaqueToken,
+                    token = opaqueToken,
+                    orderId = "ORD-QR-777",
+                    orderNumber = "ORD-QR-777",
+                    userId = "cust_1",
+                    status = "ACTIVE",
+                    expiresAtMillis = System.currentTimeMillis() + 60_000L,
+                    scanCount = scanCountState
+                  )
                 )
               )
-            )
+            }
           }
         )
       }
@@ -232,14 +280,24 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_image").assertIsDisplayed()
     composeTestRule.onNodeWithText("Show this QR code to the administrator for verification.").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("order_qr_scan_count_badge").fetchSemanticsNodes().isEmpty())
 
     // Ensure customer PII is never displayed on the QR display screen
     assertTrue(composeTestRule.onAllNodesWithText("Private Customer Name", substring = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("0712000999", substring = true).fetchSemanticsNodes().isEmpty())
 
-    // Back returns cleanly to Orders screen
+    // Back returns cleanly, then reopen after QR is scanned once -> top-right "1" icon appears
     composeTestRule.onNodeWithTag("order_qr_back_button").performClick()
     composeTestRule.onNodeWithTag("orders_screen_root").assertIsDisplayed()
+
+    scanCountState = 1
+    composeTestRule.onNodeWithTag("show_order_qr_button_ORD-QR-777").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    val badgeNode = composeTestRule.onNodeWithTag("order_qr_scan_count_badge").assertIsDisplayed().fetchSemanticsNode()
+    val rootBounds = composeTestRule.onNodeWithTag("order_qr_screen_root").fetchSemanticsNode().boundsInRoot
+    assertTrue(badgeNode.boundsInRoot.left > rootBounds.center.x)
+    assertTrue(badgeNode.boundsInRoot.top < rootBounds.center.y)
+    composeTestRule.onNodeWithText("1", useUnmergedTree = true).assertIsDisplayed()
   }
 
   @Test
@@ -276,8 +334,8 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun adminQrVerifiedView_displaysVerifiedCustomerAndDistinctPaymentStatuses() {
-    var activePaymentStatus by mutableStateOf(OrderPaymentDisplayStatus.PAID_VERIFIED)
+  fun adminQrVerifiedView_showsTick_orderNumber_fullName_amount_withoutOrderDetails_andTopRightScanCount() {
+    var currentScanCount by mutableIntStateOf(1)
     var scanAgainCount = 0
 
     composeTestRule.setContent {
@@ -286,12 +344,14 @@ class QrAndErrorUiRobolectricTest {
           result = VerifiedOrderResult(
             orderId = "ORD-VER-901",
             orderNumber = "ORD-VER-901",
+            customerFullName = "Neema Juma",
+            amountTzs = 2400,
             dateOrderedFormatted = "Nov 15, 2026 at 11:20 AM",
-            paymentStatus = activePaymentStatus,
-            rawPaymentStatus = activePaymentStatus.name,
+            paymentStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
+            rawPaymentStatus = "VERIFIED",
             fulfillmentType = "DINE_IN",
-            isRepeatedScan = true,
-            scanCount = 2
+            isRepeatedScan = currentScanCount > 1,
+            scanCount = currentScanCount
           ),
           onScanAnother = { scanAgainCount++ },
           onBackToOrders = {}
@@ -299,26 +359,37 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    val statuses = listOf(
-      OrderPaymentDisplayStatus.PAID_VERIFIED to "Verified (Paid)",
-      OrderPaymentDisplayStatus.PENDING_VERIFICATION to "Pending Verification",
-      OrderPaymentDisplayStatus.REJECTED to "Rejected / Failed",
-      OrderPaymentDisplayStatus.REFUNDED to "Refunded"
-    )
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_qr_verified_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_tick_animation").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Verified Customer").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order successfully verified.").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_order_number").assertIsDisplayed()
+    composeTestRule.onNodeWithText("ORD-VER-901").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_customer_full_name").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Neema Juma").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_order_amount").assertIsDisplayed()
+    composeTestRule.onNodeWithText("TZS 2,400").assertIsDisplayed()
 
-    statuses.forEachIndexed { index, (paymentEnum, expectedLabel) ->
-      activePaymentStatus = paymentEnum
-      composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("admin_qr_verified_screen").assertIsDisplayed()
-      composeTestRule.onNodeWithText("Verified Customer").assertIsDisplayed()
-      composeTestRule.onNodeWithText("Order successfully verified.").assertIsDisplayed()
-      composeTestRule.onNodeWithText("ORD-VER-901").assertIsDisplayed()
-      composeTestRule.onNodeWithText("Nov 15, 2026 at 11:20 AM").assertIsDisplayed()
-      composeTestRule.onNodeWithText(expectedLabel).assertIsDisplayed()
-      composeTestRule.onNodeWithTag("verified_repeat_scan_note").assertIsDisplayed()
-      composeTestRule.onNodeWithTag("scan_another_qr_button").performScrollTo().performClick()
-      assertEquals(index + 1, scanAgainCount)
-    }
+    // Extra order details must NOT be displayed
+    assertTrue(composeTestRule.onAllNodesWithText("Date Ordered").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Payment Status").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Nov 15, 2026 at 11:20 AM").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Chapati", substring = true).fetchSemanticsNodes().isEmpty())
+
+    // Top-right scan count number badge displays "1" and updates to "2"
+    val badgeBounds1 = composeTestRule.onNodeWithTag("verified_scan_count_badge").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val screenBounds = composeTestRule.onNodeWithTag("admin_qr_verified_screen").fetchSemanticsNode().boundsInRoot
+    assertTrue(badgeBounds1.left > screenBounds.center.x)
+    assertTrue(badgeBounds1.top < screenBounds.center.y)
+    composeTestRule.onNodeWithText("1", useUnmergedTree = true).assertIsDisplayed()
+
+    currentScanCount = 2
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("2", useUnmergedTree = true).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("scan_another_qr_button").performScrollTo().performClick()
+    assertEquals(1, scanAgainCount)
   }
 
   @Test
@@ -455,8 +526,10 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    // 1. Open Admin Settings tab -> verify Product Settings & '+' empty frame are visible
+    // 1. Open Admin Settings tab -> open Product Settings -> verify '+' empty frame is visible
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_add_product_frame").performScrollTo().assertIsDisplayed().performClick()
@@ -704,6 +777,241 @@ class QrAndErrorUiRobolectricTest {
       }
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun staggeredEntrance_completesCleanlyAndRespectsReducedMotion() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val previousScale = try {
+      android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+      )
+    } catch (_: Throwable) {
+      1f
+    }
+
+    try {
+      // 1. Reduced-motion mode (ANIMATOR_DURATION_SCALE == 0f) renders immediately without delay
+      android.provider.Settings.Global.putFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        0f
+      )
+      assertTrue(isReducedMotionEnabled(context))
+
+      var showNormal by mutableStateOf(false)
+      composeTestRule.setContent {
+        PeterChapatiTheme {
+          androidx.compose.foundation.layout.Column {
+            androidx.compose.material3.Text(
+              text = "Stagger Header",
+              modifier = androidx.compose.ui.Modifier.staggeredEntrance(index = 0)
+            )
+            if (showNormal) {
+              androidx.compose.material3.Text(
+                text = "Stagger Delayed Card",
+                modifier = androidx.compose.ui.Modifier.staggeredEntrance(index = 4)
+              )
+            }
+          }
+        }
+      }
+
+      composeTestRule.onNodeWithText("Stagger Header").assertIsDisplayed()
+
+      // 2. Restore normal motion scale and verify delayed card settles to full visibility
+      android.provider.Settings.Global.putFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+      )
+      assertFalse(isReducedMotionEnabled(context))
+      showNormal = true
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithText("Stagger Delayed Card").assertIsDisplayed()
+    } finally {
+      android.provider.Settings.Global.putFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        previousScale
+      )
+    }
+  }
+
+  @Test
+  fun bottomBarCartBadge_isProperlyPositionedAndUnclippedInActiveAndInactiveTabs() {
+    var selectedTab by mutableStateOf(NavigationTab.HOME)
+    var count by mutableIntStateOf(3)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AppFloatingBottomBar(
+          selectedTab = selectedTab,
+          onSelectTab = { selectedTab = it },
+          cartItemCount = count
+        )
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    val inactiveBarBounds = composeTestRule.onNodeWithTag("floating_bottom_bar").fetchSemanticsNode().boundsInRoot
+    val inactiveBadgeBounds = composeTestRule.onNodeWithTag("cart_badge_indicator", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val inactiveBadgeTextBounds = composeTestRule.onNodeWithText("3", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+
+    assertTrue(inactiveBadgeBounds.top >= inactiveBarBounds.top)
+    assertTrue(inactiveBadgeBounds.bottom <= inactiveBarBounds.bottom)
+    assertTrue(inactiveBadgeTextBounds.top >= inactiveBadgeBounds.top)
+    assertTrue(inactiveBadgeTextBounds.bottom <= inactiveBadgeBounds.bottom)
+    assertTrue(inactiveBadgeTextBounds.left >= inactiveBadgeBounds.left)
+    assertTrue(inactiveBadgeTextBounds.right <= inactiveBadgeBounds.right)
+
+    // Switch to active Cart tab and test double-digit ("9+") badge
+    selectedTab = NavigationTab.CART
+    count = 14
+    composeTestRule.waitForIdle()
+
+    val activePillBounds = composeTestRule.onNodeWithTag("nav_cart_active").fetchSemanticsNode().boundsInRoot
+    val activeBadgeBounds = composeTestRule.onNodeWithTag("nav_badge_pill_active", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val activeBadgeTextBounds = composeTestRule.onNodeWithText("9+", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+
+    assertTrue(activeBadgeBounds.top >= activePillBounds.top)
+    assertTrue(activeBadgeBounds.bottom <= activePillBounds.bottom)
+    assertTrue(activeBadgeTextBounds.top >= activeBadgeBounds.top)
+    assertTrue(activeBadgeTextBounds.bottom <= activeBadgeBounds.bottom)
+    assertTrue(activeBadgeTextBounds.left >= activeBadgeBounds.left)
+    assertTrue(activeBadgeTextBounds.right <= activeBadgeBounds.right)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+  fun adminBottomBarOrdersBadge_isProperlyPositionedAndUnclippedInActiveAndInactiveTabs() {
+    val pendingSample = (1..3).map { idx ->
+      sampleOrder("ORD-ADM-B$idx", status = "PAYMENT_SUBMITTED", paymentStatus = "PENDING_VERIFICATION")
+    }
+    OrderRepository.setInMemoryOrdersForTest(pendingSample)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    val inactiveBarBounds = composeTestRule.onNodeWithTag("admin_floating_bottom_bar").fetchSemanticsNode().boundsInRoot
+    val inactiveBadgeBounds = composeTestRule.onNodeWithTag("admin_orders_badge_indicator", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val inactiveBadgeTextBounds = composeTestRule.onNodeWithText("3", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+
+    assertTrue(inactiveBadgeBounds.top >= inactiveBarBounds.top)
+    assertTrue(inactiveBadgeBounds.bottom <= inactiveBarBounds.bottom)
+    assertTrue(inactiveBadgeBounds.left >= inactiveBarBounds.left)
+    assertTrue(inactiveBadgeBounds.right <= inactiveBarBounds.right)
+    assertTrue(inactiveBadgeTextBounds.top >= inactiveBadgeBounds.top)
+    assertTrue(inactiveBadgeTextBounds.bottom <= inactiveBadgeBounds.bottom)
+    assertTrue(inactiveBadgeTextBounds.left >= inactiveBadgeBounds.left)
+    assertTrue(inactiveBadgeTextBounds.right <= inactiveBadgeBounds.right)
+
+    // Switch to active Orders tab with 12 pending orders ("9+" badge)
+    val manyPending = (1..12).map { idx ->
+      sampleOrder("ORD-ADM-M$idx", status = "PAYMENT_SUBMITTED", paymentStatus = "PENDING_VERIFICATION")
+    }
+    OrderRepository.setInMemoryOrdersForTest(manyPending)
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
+    composeTestRule.waitForIdle()
+
+    val activePillBounds = composeTestRule.onNodeWithTag("admin_nav_orders_active").fetchSemanticsNode().boundsInRoot
+    val activeBadgeBounds = composeTestRule.onNodeWithTag("admin_orders_badge_active", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val activeBadgeTextBounds = composeTestRule.onNodeWithText("9+", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+
+    assertTrue(activeBadgeBounds.top >= activePillBounds.top)
+    assertTrue(activeBadgeBounds.bottom <= activePillBounds.bottom)
+    assertTrue(activeBadgeBounds.left >= activePillBounds.left)
+    assertTrue(activeBadgeBounds.right <= activePillBounds.right)
+    assertTrue(activeBadgeTextBounds.top >= activeBadgeBounds.top)
+    assertTrue(activeBadgeTextBounds.bottom <= activeBadgeBounds.bottom)
+    assertTrue(activeBadgeTextBounds.left >= activeBadgeBounds.left)
+    assertTrue(activeBadgeTextBounds.right <= activeBadgeBounds.right)
+  }
+
+  @Test
+  fun adminProductSettings_canRemoveBuiltInAndCustomProducts_andSyncsToCustomerHome() {
+    var showCustomerView by mutableStateOf(false)
+
+    try {
+      composeTestRule.setContent {
+        PeterChapatiTheme {
+          if (!showCustomerView) {
+            AdminDashboardScreen(
+              onSignOut = {},
+              skipRepositoryInitForTest = true
+            )
+          } else {
+            HomeScreen(onSelectCategory = {})
+          }
+        }
+      }
+
+      // 1. Open Admin Settings -> Product Settings
+      composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
+
+      // 2. Add custom product "Samosa", then remove it from its card remove icon
+      composeTestRule.onNodeWithTag("admin_add_product_frame").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_product_name_input").performTextInput("Samosa")
+      composeTestRule.onNodeWithTag("admin_product_price_input").performTextInput("800")
+      composeTestRule.onNodeWithTag("admin_save_product_button").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_product_card_samosa").performScrollTo().assertIsDisplayed()
+
+      composeTestRule.onNodeWithTag("admin_card_remove_button_samosa", useUnmergedTree = true)
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_confirm_remove_product_button").performClick()
+      composeTestRule.waitForIdle()
+      assertTrue(composeTestRule.onAllNodesWithTag("admin_product_card_samosa").fetchSemanticsNodes().isEmpty())
+
+      // 3. Open built-in "beans" product editor and remove it via "Remove Product"
+      composeTestRule.onNodeWithTag("admin_product_card_beans").performScrollTo().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_remove_product_button").performScrollTo().assertIsDisplayed().performClick()
+      composeTestRule.waitForIdle()
+      assertTrue(composeTestRule.onAllNodesWithTag("admin_product_card_beans").fetchSemanticsNodes().isEmpty())
+
+      // 4. Switch to Customer Home and verify removed products & categories are hidden
+      showCustomerView = true
+      composeTestRule.waitForIdle()
+      assertTrue(composeTestRule.onAllNodesWithTag("product_card_samosa").fetchSemanticsNodes().isEmpty())
+      assertTrue(composeTestRule.onAllNodesWithTag("product_card_beans").fetchSemanticsNodes().isEmpty())
+      assertTrue(composeTestRule.onAllNodesWithTag("category_beans").fetchSemanticsNodes().isEmpty())
+      composeTestRule.onNodeWithTag("product_card_chapati").performScrollTo().assertIsDisplayed()
+    } finally {
+      MenuRepository.resetForTest()
     }
   }
 }

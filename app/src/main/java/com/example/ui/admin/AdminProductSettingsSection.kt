@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.MenuRepository
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
@@ -75,6 +78,7 @@ import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.MenuFoodImage
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.MenuItem
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -97,9 +101,13 @@ fun AdminProductSettingsSection(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val coroutineScope = rememberCoroutineScope()
   val menuItems by MenuRepository.menuItemsFlow.collectAsState()
   var isEditorOpen by remember { mutableStateOf(false) }
   var editingItem by remember { mutableStateOf<MenuItem?>(null) }
+  var pendingRemovalItem by remember { mutableStateOf<MenuItem?>(null) }
+  var isRemovingFromCard by remember { mutableStateOf(false) }
+  var sectionError by remember { mutableStateOf<AppError?>(null) }
 
   Surface(
     shape = RoundedCornerShape(20.dp),
@@ -108,6 +116,7 @@ fun AdminProductSettingsSection(
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
     modifier = modifier
       .fillMaxWidth()
+      .staggeredEntrance(index = 1, triggerKey = "admin_products")
       .testTag("admin_product_settings_card")
   ) {
     Column(
@@ -151,19 +160,31 @@ fun AdminProductSettingsSection(
         }
       }
 
+      sectionError?.let { err ->
+        AppInlineErrorBanner(
+          title = err.title,
+          message = err.message,
+          onDismiss = { sectionError = null },
+          testTag = "admin_product_section_error"
+        )
+      }
+
       // 2-column grid of current products + empty '+' frame slot at the end
       val slots = remember(menuItems) {
         menuItems.map { ProductCatalogSlot.Existing(it) } + ProductCatalogSlot.AddNew
       }
       val rows = remember(slots) { slots.chunked(2) }
+      val canRemoveProducts = menuItems.size > 1
 
       Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        rows.forEach { rowSlots ->
+        rows.forEachIndexed { rowIdx, rowSlots ->
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = (1 + rowIdx).coerceAtMost(5), triggerKey = "product_row_$rowIdx"),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
             rowSlots.forEach { slot ->
@@ -172,9 +193,15 @@ fun AdminProductSettingsSection(
                   androidx.compose.runtime.key(slot.item.id) {
                     AdminProductThumbnailCard(
                       item = slot.item,
+                      canRemove = canRemoveProducts,
                       onClick = {
+                        sectionError = null
                         editingItem = slot.item
                         isEditorOpen = true
+                      },
+                      onRemoveClick = {
+                        sectionError = null
+                        pendingRemovalItem = slot.item
                       },
                       modifier = Modifier.weight(1f)
                     )
@@ -183,6 +210,7 @@ fun AdminProductSettingsSection(
                 ProductCatalogSlot.AddNew -> {
                   AdminAddProductEmptyFrame(
                     onClick = {
+                      sectionError = null
                       editingItem = null
                       isEditorOpen = true
                     },
@@ -200,9 +228,67 @@ fun AdminProductSettingsSection(
     }
   }
 
+  pendingRemovalItem?.let { itemToRemove ->
+    AlertDialog(
+      onDismissRequest = { if (!isRemovingFromCard) pendingRemovalItem = null },
+      shape = RoundedCornerShape(20.dp),
+      containerColor = SurfacePure,
+      title = {
+        Text(
+          text = "Remove ${itemToRemove.name}?",
+          fontSize = 17.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface
+        )
+      },
+      text = {
+        Text(
+          text = "This removes ${itemToRemove.name} from the customer menu immediately.",
+          fontSize = 13.5.sp,
+          color = TextSubdued
+        )
+      },
+      confirmButton = {
+        Button(
+          enabled = !isRemovingFromCard,
+          onClick = {
+            isRemovingFromCard = true
+            coroutineScope.launch {
+              val result = MenuRepository.removeAdminMenuProduct(context, itemToRemove.id)
+              isRemovingFromCard = false
+              if (result.isSuccess) {
+                pendingRemovalItem = null
+              } else {
+                pendingRemovalItem = null
+                sectionError = AppErrorMapper.fromThrowable(
+                  result.exceptionOrNull(),
+                  ErrorContext.MENU
+                )
+              }
+            }
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.testTag("admin_confirm_remove_product_button")
+        ) {
+          Text("Remove", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(
+          enabled = !isRemovingFromCard,
+          onClick = { pendingRemovalItem = null }
+        ) {
+          Text("Cancel", color = TextSubdued)
+        }
+      }
+    )
+  }
+
   if (isEditorOpen) {
     AdminProductEditorDialog(
       existingItem = editingItem,
+      canRemove = menuItems.size > 1,
       onDismiss = { isEditorOpen = false },
       onSaved = { isEditorOpen = false }
     )
@@ -212,7 +298,9 @@ fun AdminProductSettingsSection(
 @Composable
 private fun AdminProductThumbnailCard(
   item: MenuItem,
+  canRemove: Boolean,
   onClick: () -> Unit,
+  onRemoveClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   Surface(
@@ -268,13 +356,38 @@ private fun AdminProductThumbnailCard(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
-      Text(
-        text = FormatUtils.formatTzs(item.priceTzs),
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = BrandBlue,
-        maxLines = 1
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = FormatUtils.formatTzs(item.priceTzs),
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = BrandBlue,
+          maxLines = 1
+        )
+        if (canRemove) {
+          Surface(
+            onClick = onRemoveClick,
+            shape = CircleShape,
+            color = Color(0xFFFEE2E2),
+            modifier = Modifier
+              .size(28.dp)
+              .testTag("admin_card_remove_button_${item.id}")
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = "Remove ${item.name}",
+                tint = Color(0xFFDC2626),
+                modifier = Modifier.size(15.dp)
+              )
+            }
+          }
+        }
+      }
     }
   }
 }
@@ -347,6 +460,7 @@ private fun AdminAddProductEmptyFrame(
 @Composable
 private fun AdminProductEditorDialog(
   existingItem: MenuItem?,
+  canRemove: Boolean,
   onDismiss: () -> Unit,
   onSaved: () -> Unit
 ) {
@@ -369,15 +483,18 @@ private fun AdminProductEditorDialog(
     }
   }
 
-  val isBuiltIn = existingItem != null && MenuRepository.isBuiltInMenuItem(existingItem.id)
-
-  Dialog(onDismissRequest = { if (!isSaving) onDismiss() }) {
+  Dialog(
+    onDismissRequest = { if (!isSaving) onDismiss() },
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
     Surface(
       shape = RoundedCornerShape(24.dp),
       color = SurfacePure,
       shadowElevation = 8.dp,
       modifier = Modifier
         .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .widthIn(max = 460.dp)
         .testTag("admin_product_editor_dialog")
     ) {
       Column(
@@ -641,7 +758,7 @@ private fun AdminProductEditorDialog(
           )
         }
 
-        if (existingItem != null && !isBuiltIn) {
+        if (existingItem != null && canRemove) {
           OutlinedButton(
             enabled = !isSaving,
             onClick = {
@@ -672,14 +789,14 @@ private fun AdminProductEditorDialog(
             Spacer(modifier = Modifier.width(6.dp))
             Text("Remove Product", fontSize = 13.sp, fontWeight = FontWeight.Bold)
           }
-        } else {
-          TextButton(
-            enabled = !isSaving,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Text("Cancel", color = TextSubdued, fontWeight = FontWeight.Medium)
-          }
+        }
+
+        TextButton(
+          enabled = !isSaving,
+          onClick = onDismiss,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text("Cancel", color = TextSubdued, fontWeight = FontWeight.Medium)
         }
       }
     }

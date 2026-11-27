@@ -46,6 +46,7 @@ import com.example.data.AuthRepository
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.ErrorContext
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
 
@@ -107,7 +108,9 @@ fun ForgotPasswordScreen(
         .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 0),
         horizontalArrangement = Arrangement.Start
       ) {
         AuthTopBackPillButton(
@@ -121,7 +124,8 @@ fun ForgotPasswordScreen(
       AuthBrandHeader(
         title = "Reset Password",
         subtitle = "Enter your account email to receive a password recovery link.",
-        logoTag = "forgot_logo"
+        logoTag = "forgot_logo",
+        modifier = Modifier.staggeredEntrance(index = 1)
       )
 
       Spacer(modifier = Modifier.height(22.dp))
@@ -130,7 +134,9 @@ fun ForgotPasswordScreen(
         shape = RoundedCornerShape(28.dp),
         color = AuthLightBlueTokens.CardSurface,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 2)
       ) {
         Column(
           modifier = Modifier
@@ -192,6 +198,7 @@ fun ForgotPasswordScreen(
       Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+          .staggeredEntrance(index = 3)
           .heightIn(min = 48.dp)
           .clip(CircleShape)
           .clickable(onClick = onBackToLogin)

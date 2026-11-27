@@ -133,6 +133,7 @@
         "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
         "expiresAtMillis": { "type": "number", "description": "Epoch expiration timestamp in ms" },
         "createdByAdminUid": { "type": "string", "description": "Admin UID who issued the token" },
+        "scanCount": { "type": "number", "description": "Number of times this order QR code has been verified/scanned" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

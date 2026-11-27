@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +31,7 @@ import com.example.data.AppPortal
 import com.example.data.AuthRepository
 import com.example.data.OrderRepository
 import com.example.data.SessionRestoreResult
+import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.FirebaseClient
 import com.example.model.CartItem
@@ -38,6 +40,7 @@ import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
 import com.example.ui.cart.CartScreen
+import com.example.ui.components.CustomerAnnouncementPopupDialog
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.NavigationTab
 import com.example.ui.onboarding.OnboardingScreen
@@ -49,7 +52,11 @@ import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppFlowState {
   SPLASH,
@@ -90,14 +97,14 @@ fun MainAppNavHost(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  val resolvedRestoreSession: suspend () -> SessionRestoreResult = restoreSessionAction ?: {
-    AuthRepository.restoreSession(context)
+  val resolvedRestoreSession: suspend () -> SessionRestoreResult = remember(restoreSessionAction, context) {
+    restoreSessionAction ?: { AuthRepository.restoreSession(context) }
   }
-  val resolvedOnboardingCompleted: () -> Boolean = onboardingCompletedProvider ?: {
-    UserSessionManager.hasCompletedOnboarding(context)
+  val resolvedOnboardingCompleted: () -> Boolean = remember(onboardingCompletedProvider, context) {
+    onboardingCompletedProvider ?: { UserSessionManager.hasCompletedOnboarding(context) }
   }
-  val resolvedSignOut: () -> Unit = signOutAction ?: {
-    AuthRepository.signOut(context)
+  val resolvedSignOut: () -> Unit = remember(signOutAction, context) {
+    signOutAction ?: { AuthRepository.signOut(context) }
   }
 
   var appFlowState by remember { mutableStateOf(initialFlowState) }
@@ -109,10 +116,11 @@ fun MainAppNavHost(
   var authNotice by remember { mutableStateOf<String?>(null) }
   var isRestoringSession by remember { mutableStateOf(false) }
 
-  var isLoggedIn by remember { mutableStateOf(isSignedInProvider()) }
+  val initialSignedIn = remember { isSignedInProvider() }
+  var isLoggedIn by remember { mutableStateOf(initialSignedIn) }
   var customerName by remember {
     mutableStateOf(
-      if (isSignedInProvider()) {
+      if (initialSignedIn) {
         UserSessionManager.getCustomerName(context, "Valued Customer")
       } else {
         "Valued Customer"
@@ -121,7 +129,7 @@ fun MainAppNavHost(
   }
   var customerEmail by remember {
     mutableStateOf(
-      if (isSignedInProvider()) {
+      if (initialSignedIn) {
         UserSessionManager.getCustomerEmail(context, "")
       } else {
         ""
@@ -130,7 +138,7 @@ fun MainAppNavHost(
   }
   var customerPhone by remember {
     mutableStateOf(
-      if (isSignedInProvider()) {
+      if (initialSignedIn) {
         UserSessionManager.getCustomerPhone(context, "")
       } else {
         ""
@@ -139,7 +147,7 @@ fun MainAppNavHost(
   }
   var customerPhotoUrl by remember {
     mutableStateOf(
-      if (isSignedInProvider()) {
+      if (initialSignedIn) {
         UserSessionManager.getUserPhotoUrl(context)
           ?: AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       } else {
@@ -151,17 +159,42 @@ fun MainAppNavHost(
   val cartItems = remember { mutableStateListOf<CartItem>() }
   val cartItemCount by remember { derivedStateOf { cartItems.sumOf { it.quantity } } }
 
-  // Live reactive active orders synced immediately across Customer & Admin workflows
+  // Live reactive active orders & storefront announcements synced across Customer & Admin workflows
   val liveActiveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   var activeOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
+  val activeAnnouncement by StorefrontConfigRepository.activeAnnouncementFlow.collectAsState()
+  var dismissedAnnouncementId by remember {
+    mutableStateOf(UserSessionManager.getDismissedAnnouncementId(context))
+  }
+
+  // Overlap session restoration with the splash animation so cold start routes promptly
+  val pendingRestoreDeferred: Deferred<Result<SessionRestoreResult>>? = remember(initialFlowState) {
+    if (initialFlowState == AppFlowState.SPLASH) {
+      coroutineScope.async {
+        try {
+          Result.success(resolvedRestoreSession())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Throwable) {
+          Result.failure(e)
+        }
+      }
+    } else {
+      null
+    }
+  }
 
   LaunchedEffect(liveActiveOrders) {
     activeOrders = liveActiveOrders
   }
 
   LaunchedEffect(Unit) {
+    withContext(Dispatchers.IO) {
+      StorefrontConfigRepository.initLocalCacheIfNeeded(context)
+    }
     if (isSignedInProvider()) {
       OrderRepository.initIfNeeded(context)
+      StorefrontConfigRepository.startRealtimeSync(context)
     }
   }
 
@@ -377,7 +410,9 @@ fun MainAppNavHost(
           isRestoringSession = true
           coroutineScope.launch {
             try {
-              when (val restore = resolvedRestoreSession()) {
+              val restore = pendingRestoreDeferred?.await()?.getOrThrow()
+                ?: resolvedRestoreSession()
+              when (restore) {
                 is SessionRestoreResult.Authenticated -> {
                   OrderRepository.initIfNeeded(context)
                   routeAfterAuthentication(
@@ -508,12 +543,14 @@ fun MainAppNavHost(
             }
           )
         } else {
+          val tabStateHolder = rememberSaveableStateHolder()
           Crossfade(
             targetState = currentTab,
-            animationSpec = tween(220),
+            animationSpec = tween(150),
             label = "tab_crossfade"
           ) { tab ->
-            when (tab) {
+            tabStateHolder.SaveableStateProvider(tab) {
+              when (tab) {
               NavigationTab.HOME -> {
                 HomeScreen(
                   selectedNavTab = NavigationTab.HOME,
@@ -651,6 +688,27 @@ fun MainAppNavHost(
                 )
               }
             }
+            }
+          }
+
+          val popupAnnouncement = activeAnnouncement
+          if (popupAnnouncement != null &&
+            popupAnnouncement.isActive &&
+            popupAnnouncement.title.isNotBlank() &&
+            popupAnnouncement.id != dismissedAnnouncementId
+          ) {
+            CustomerAnnouncementPopupDialog(
+              announcement = popupAnnouncement,
+              onDismiss = {
+                dismissedAnnouncementId = popupAnnouncement.id
+                UserSessionManager.markAnnouncementDismissed(context, popupAnnouncement.id)
+              },
+              onActionClick = { linkedProductId ->
+                dismissedAnnouncementId = popupAnnouncement.id
+                UserSessionManager.markAnnouncementDismissed(context, popupAnnouncement.id)
+                selectedProductCategory = linkedProductId
+              }
+            )
           }
         }
       }
