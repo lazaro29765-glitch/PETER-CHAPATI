@@ -660,10 +660,20 @@ class AdminHomeRobolectricTest {
     // Admin view itself must NOT display the customer pop-up overlay
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_announcement_popup_dialog").fetchSemanticsNodes().size)
 
-    // Switch to Customer App: pop-up appears right in front of the app
+    // Switch to Customer App: pop-up appears centered right in front of the app
     showCustomerApp = true
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("customer_announcement_popup_dialog").assertIsDisplayed()
+    val backdropBounds = composeTestRule.onNodeWithTag("customer_announcement_popup_backdrop")
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val popupBounds = composeTestRule.onNodeWithTag("customer_announcement_popup_dialog")
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val verticalDelta = kotlin.math.abs(popupBounds.center.y - backdropBounds.center.y)
+    assertTrue(
+      "Popup dialog must be centered vertically (delta=$verticalDelta, popup=$popupBounds, backdrop=$backdropBounds)",
+      verticalDelta < 40f
+    )
     composeTestRule.onNodeWithTag("customer_popup_title").assertTextEquals("Hot Batch Ready!")
     composeTestRule.onNodeWithTag("customer_popup_message").assertTextEquals("Fresh chapati is out of the pan now.")
 

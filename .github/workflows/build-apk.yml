@@ -109,6 +109,37 @@ jobs:
           fi
           echo "./debug.keystore is ready."
 
+      - name: Verify Firebase and Google Sign-In configuration
+        run: |
+          set -euo pipefail
+          for required_file in \
+            "app/google-services.json" \
+            "app/src/main/res/values/firebase_applet_config.xml" \
+            "debug.keystore.base64" \
+            ".env.example"; do
+            if [ ! -f "$required_file" ] || [ ! -s "$required_file" ]; then
+              echo "::error::Required configuration file missing or empty: $required_file"
+              exit 1
+            fi
+          done
+
+          grep -q '"package_name": "com.aistudio.monarch.bxqa"' app/google-services.json
+          grep -q '"certificate_hash": "cdb5a5fe9251c4f79f73b4572673ae17d722dff1"' app/google-services.json
+          grep -q '"client_type": 3' app/google-services.json
+          grep -q 'firestore_database_id' app/src/main/res/values/firebase_applet_config.xml
+          echo "Verified app/google-services.json, OAuth SHA-1, and Firebase database config."
+
+      - name: Accept Android SDK licenses
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_ROOT" ]; then
+            SDKMANAGER_BIN="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$SDKMANAGER_BIN" ] && [ -x "$SDKMANAGER_BIN" ]; then
+              yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+            fi
+          fi
+
       - name: Build debug APK
         id: build_apk
         run: gradle :app:assembleDebug --stacktrace --no-daemon

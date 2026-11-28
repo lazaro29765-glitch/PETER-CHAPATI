@@ -37,6 +37,9 @@ class FirestoreMenuRepository(
         val items = snapshot?.documents?.mapNotNull { doc ->
           val item = doc.toObject(FirestoreMenuItem::class.java) ?: return@mapNotNull null
           val resolvedCode = item.code.ifBlank { doc.id }
+          val resolvedAvailable = doc.getBoolean("isAvailable")
+            ?: doc.getBoolean("available")
+            ?: item.isAvailable
           MenuItem(
             id = resolvedCode,
             name = item.title,
@@ -45,7 +48,7 @@ class FirestoreMenuRepository(
             imageRes = MenuRepository.getImageResForCode(resolvedCode),
             imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
             displayOrder = item.displayOrder,
-            isAvailable = item.isAvailable
+            isAvailable = resolvedAvailable
           )
         }.orEmpty()
           .sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
@@ -65,6 +68,9 @@ class FirestoreMenuRepository(
       val items = snapshot.documents.mapNotNull { doc ->
         val item = doc.toObject(FirestoreMenuItem::class.java) ?: return@mapNotNull null
         val resolvedCode = item.code.ifBlank { doc.id }
+        val resolvedAvailable = doc.getBoolean("isAvailable")
+          ?: doc.getBoolean("available")
+          ?: item.isAvailable
         MenuItem(
           id = resolvedCode,
           name = item.title,
@@ -73,7 +79,7 @@ class FirestoreMenuRepository(
           imageRes = MenuRepository.getImageResForCode(resolvedCode),
           imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
           displayOrder = item.displayOrder,
-          isAvailable = item.isAvailable
+          isAvailable = resolvedAvailable
         )
       }.sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
       Result.success(items)

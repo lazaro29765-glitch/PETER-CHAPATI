@@ -6,6 +6,7 @@ import com.example.model.PastOrder
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 sealed interface UiState<out T> {
@@ -213,6 +214,8 @@ data class FirestoreMenuItem(
   val subtitle: String = "",
   val basePrice: Long = 0L,
   val displayOrder: Int = 0,
+  @get:PropertyName("isAvailable")
+  @PropertyName("isAvailable")
   val isAvailable: Boolean = true,
   val imageUrl: String? = null
 )

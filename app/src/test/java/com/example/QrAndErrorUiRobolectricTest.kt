@@ -1010,6 +1010,23 @@ class QrAndErrorUiRobolectricTest {
       assertTrue(composeTestRule.onAllNodesWithTag("product_card_beans").fetchSemanticsNodes().isEmpty())
       assertTrue(composeTestRule.onAllNodesWithTag("category_beans").fetchSemanticsNodes().isEmpty())
       composeTestRule.onNodeWithTag("product_card_chapati").performScrollTo().assertIsDisplayed()
+
+      // 5. Simulate Firestore refresh returning beans with isAvailable=false and samosa deleted
+      val isAvailableProp = com.example.data.firebase.FirestoreMenuItem::class.java
+        .getDeclaredMethod("isAvailable")
+        .getAnnotation(com.google.firebase.firestore.PropertyName::class.java)
+      assertEquals("isAvailable", isAvailableProp?.value)
+
+      val refreshedFromRemote = MenuRepository.mergeRemoteWithDefaults(
+        listOf(
+          MenuRepository.DEFAULT_APPROVED_MENU.first { it.id == "beans" }.copy(isAvailable = false)
+        )
+      )
+      MenuRepository.setCachedMenuItems(refreshedFromRemote)
+      composeTestRule.waitForIdle()
+      assertTrue(composeTestRule.onAllNodesWithTag("product_card_beans").fetchSemanticsNodes().isEmpty())
+      assertTrue(composeTestRule.onAllNodesWithTag("product_card_samosa").fetchSemanticsNodes().isEmpty())
+      composeTestRule.onNodeWithTag("product_card_chapati").performScrollTo().assertIsDisplayed()
     } finally {
       MenuRepository.resetForTest()
     }

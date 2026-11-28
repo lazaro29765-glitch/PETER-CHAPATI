@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -543,8 +544,9 @@ fun MainAppNavHost(
             }
           )
         } else {
-          val tabStateHolder = rememberSaveableStateHolder()
-          Crossfade(
+          Box(modifier = Modifier.fillMaxSize()) {
+            val tabStateHolder = rememberSaveableStateHolder()
+            Crossfade(
             targetState = currentTab,
             animationSpec = tween(150),
             label = "tab_crossfade"
@@ -709,6 +711,7 @@ fun MainAppNavHost(
                 selectedProductCategory = linkedProductId
               }
             )
+          }
           }
         }
       }

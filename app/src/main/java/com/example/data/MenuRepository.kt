@@ -133,11 +133,9 @@ object MenuRepository {
           }
           .collect { remoteItems ->
             _menuSyncError.value = null
-            if (remoteItems.isNotEmpty()) {
-              val merged = mergeRemoteWithDefaults(remoteItems)
-              setCachedMenuItems(merged)
-              MenuImagePrefetcher.prefetch(appContext, merged.map { it.imageUrl })
-            }
+            val merged = mergeRemoteWithDefaults(remoteItems)
+            setCachedMenuItems(merged)
+            MenuImagePrefetcher.prefetch(appContext, merged.map { it.imageUrl })
           }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -168,7 +166,7 @@ object MenuRepository {
       if (result.isSuccess) {
         lastRefreshMillis = System.currentTimeMillis()
         val remoteItems = result.getOrNull().orEmpty()
-        val merged = if (remoteItems.isNotEmpty()) mergeRemoteWithDefaults(remoteItems) else getSignatureKitchenMenu()
+        val merged = mergeRemoteWithDefaults(remoteItems)
         setCachedMenuItems(merged)
         MenuImagePrefetcher.prefetch(context, merged.map { it.imageUrl })
         Result.success(merged)
