@@ -128,6 +128,7 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     assertEquals(OrderPaymentDisplayStatus.PAID_VERIFIED, firstResult.paymentStatus)
     assertFalse(firstResult.isRepeatedScan)
     assertEquals(1, firstResult.scanCount)
+    assertTrue(firstResult.dateOrderedFormatted.isNotBlank())
 
     // Repeated scan by second allowlisted admin increments scanCount idempotently on same document
     signInVerifiedAdminTestUser("lazarobenitho.dev@gmail.com")
@@ -137,6 +138,7 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     val secondResult = (secondOutcome as QrVerificationOutcome.Verified).result
     assertTrue(secondResult.isRepeatedScan)
     assertEquals(2, secondResult.scanCount)
+    assertTrue(secondResult.usedAtFormatted.isNotBlank())
 
     val tokenDocAfter = firestore.collection(QrVerificationRepository.COLLECTION_QR_TOKENS)
       .document(token)

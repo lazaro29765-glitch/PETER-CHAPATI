@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -1355,11 +1356,9 @@ private fun RecentOrderDetailPullUpSheet(
         .widthIn(max = 560.dp)
         .fillMaxWidth()
         .heightIn(max = 700.dp)
-        .clickable(
-          interactionSource = remember { MutableInteractionSource() },
-          indication = null,
-          onClick = { /* Absorb clicks inside sheet */ }
-        )
+        .pointerInput(Unit) {
+          detectTapGestures { /* Absorb taps inside sheet without merging TalkBack semantics */ }
+        }
         .pointerInput(Unit) {
           var dragAccum = 0f
           detectVerticalDragGestures(

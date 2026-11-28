@@ -334,7 +334,7 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun adminQrVerifiedView_showsTick_orderNumber_fullName_amount_withoutOrderDetails_andTopRightScanCount() {
+  fun adminQrVerifiedView_showsTick_orderNumber_fullName_orderDateTime_amount_andTopRightScanCount() {
     var currentScanCount by mutableIntStateOf(1)
     var scanAgainCount = 0
 
@@ -350,7 +350,7 @@ class QrAndErrorUiRobolectricTest {
             paymentStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
             rawPaymentStatus = "VERIFIED",
             fulfillmentType = "DINE_IN",
-            isRepeatedScan = currentScanCount > 1,
+            isRepeatedScan = false,
             scanCount = currentScanCount
           ),
           onScanAnother = { scanAgainCount++ },
@@ -368,13 +368,13 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("ORD-VER-901").assertIsDisplayed()
     composeTestRule.onNodeWithTag("verified_customer_full_name").assertIsDisplayed()
     composeTestRule.onNodeWithText("Neema Juma").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("verified_order_amount").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_order_date_time").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Nov 15, 2026 at 11:20 AM").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_order_amount").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("TZS 2,400").assertIsDisplayed()
 
-    // Extra order details must NOT be displayed
-    assertTrue(composeTestRule.onAllNodesWithText("Date Ordered").fetchSemanticsNodes().isEmpty())
+    // Payment Status & itemized list remain omitted from summary card
     assertTrue(composeTestRule.onAllNodesWithText("Payment Status").fetchSemanticsNodes().isEmpty())
-    assertTrue(composeTestRule.onAllNodesWithText("Nov 15, 2026 at 11:20 AM").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Chapati", substring = true).fetchSemanticsNodes().isEmpty())
 
     // Top-right scan count number badge displays "1" and updates to "2"
@@ -609,6 +609,86 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
+  fun adminQrScannerScreen_repeatedScan_showsBlockSignQrUsed_timestamp_noTick_andDifferentSound() {
+    var verifiedBellCount = 0
+    var alreadyUsedSoundCount = 0
+    var scanMode by mutableIntStateOf(0) // 0 = first verified scan, 1 = second (already used) scan
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (scanMode == 0) {
+          AdminQrScannerScreen(
+            onBack = {},
+            initialUiState = AdminScannerUiState.Verified(
+              VerifiedOrderResult(
+                orderId = "ORD-DUP-1",
+                orderNumber = "ORD-DUP-1",
+                customerFullName = "Amina Juma",
+                amountTzs = 4800,
+                dateOrderedFormatted = "Nov 16, 2026 at 9:45 AM",
+                paymentStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
+                rawPaymentStatus = "VERIFIED",
+                fulfillmentType = "DELIVERY",
+                isRepeatedScan = false,
+                scanCount = 1
+              )
+            ),
+            skipCameraPreviewForTest = true,
+            onPlayVerifiedSound = { verifiedBellCount++ },
+            onPlayAlreadyUsedSound = { alreadyUsedSoundCount++ }
+          )
+        } else {
+          AdminQrScannerScreen(
+            onBack = {},
+            initialUiState = AdminScannerUiState.Verified(
+              VerifiedOrderResult(
+                orderId = "ORD-DUP-1",
+                orderNumber = "ORD-DUP-1",
+                customerFullName = "Amina Juma",
+                amountTzs = 4800,
+                dateOrderedFormatted = "Nov 16, 2026 at 9:45 AM",
+                usedAtFormatted = "Nov 16, 2026 at 10:05 AM",
+                paymentStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
+                rawPaymentStatus = "VERIFIED",
+                fulfillmentType = "DELIVERY",
+                isRepeatedScan = true,
+                scanCount = 2
+              )
+            ),
+            skipCameraPreviewForTest = true,
+            onPlayVerifiedSound = { verifiedBellCount++ },
+            onPlayAlreadyUsedSound = { alreadyUsedSoundCount++ }
+          )
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("verified_tick_animation").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("verified_order_date_time").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Nov 16, 2026 at 9:45 AM").assertIsDisplayed()
+    assertEquals(1, verifiedBellCount)
+    assertEquals(0, alreadyUsedSoundCount)
+
+    // Switch to duplicate scan result
+    scanMode = 1
+    composeTestRule.waitForIdle()
+
+    assertTrue(
+      "Verified tick animation must NOT be shown on duplicate QR scan",
+      composeTestRule.onAllNodesWithTag("verified_tick_animation").fetchSemanticsNodes().isEmpty()
+    )
+    composeTestRule.onNodeWithTag("admin_qr_already_used_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("qr_used_block_icon").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("qr_used_heading").assertIsDisplayed()
+    composeTestRule.onNodeWithText("QR Used").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("qr_used_timestamp_text").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Nov 16, 2026 at 10:05 AM").assertIsDisplayed()
+    assertEquals(1, verifiedBellCount)
+    assertEquals(1, alreadyUsedSoundCount)
+  }
+
+  @Test
   fun mainActivity_coldLaunchRendersSplashWithoutCrash() {
     val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
     val activity = controller.get()
@@ -618,7 +698,7 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun cartScreen_displaysSelectedDeliveryAddressInsteadOfHardcodedCurrentLocation() {
+  fun cartScreen_rendersItemsCleanly_withoutRemovedDeliveryLocationCard() {
     val selectedAddress = "Masaki, Chole Road"
     val cartItem = CartItem(
       id = "chapati",
@@ -643,7 +723,8 @@ class QrAndErrorUiRobolectricTest {
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText(selectedAddress).performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chapati").performScrollTo().assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().isEmpty())
   }
 
   @Test

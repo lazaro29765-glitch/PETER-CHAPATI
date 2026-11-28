@@ -432,12 +432,12 @@ class CustomerFixesRobolectricTest {
     // Verify pull-up detail sheet shows QR code, Owner Name, Date, Ordered Items list & Total Cost
     composeTestRule.onNodeWithTag("recent_order_detail_sheet").assertIsDisplayed()
     composeTestRule.onNodeWithTag("recent_order_detail_qr_image").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("recent_order_detail_owner").assertTextEquals("Amina Juma")
-    composeTestRule.onNodeWithTag("recent_order_detail_date").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_owner").performScrollTo().assertTextEquals("Amina Juma")
+    composeTestRule.onNodeWithTag("recent_order_detail_date").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("recent_order_detail_items").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("6x Chapati").assertIsDisplayed()
     composeTestRule.onNodeWithText("1x Beans").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("recent_order_detail_total").assertTextEquals("TZS 14,500")
+    composeTestRule.onNodeWithTag("recent_order_detail_total").performScrollTo().assertTextEquals("TZS 14,500")
 
     // Close pull-up sheet
     composeTestRule.onNodeWithTag("close_recent_order_sheet_button").performClick()

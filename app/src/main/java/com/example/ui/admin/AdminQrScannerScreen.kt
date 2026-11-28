@@ -45,7 +45,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -128,6 +130,7 @@ fun AdminQrScannerScreen(
   verifyTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
   skipCameraPreviewForTest: Boolean = false,
   onPlayVerifiedSound: (() -> Unit)? = null,
+  onPlayAlreadyUsedSound: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   BackHandler(onBack = onBack)
@@ -231,8 +234,9 @@ fun AdminQrScannerScreen(
 
         Column {
           Text(
-            text = when (uiState) {
-              is AdminScannerUiState.Verified -> "Order Verification"
+            text = when (val state = uiState) {
+              is AdminScannerUiState.Verified ->
+                if (state.result.isRepeatedScan) "QR Code Used" else "Order Verification"
               else -> "Scan Order QR"
             },
             fontSize = 18.sp,
@@ -253,6 +257,7 @@ fun AdminQrScannerScreen(
       if (verifiedState != null && verifiedState.result.scanCount > 0) {
         ScanCountNumberBadge(
           scanCount = verifiedState.result.scanCount,
+          isWarning = verifiedState.result.isRepeatedScan,
           testTag = "verified_scan_count_badge"
         )
       } else {
@@ -418,29 +423,47 @@ fun AdminQrScannerScreen(
         }
 
         is AdminScannerUiState.Verified -> {
-          AdminQrVerifiedView(
-            result = state.result,
-            showTopRightScanBadge = false,
-            onVerifiedSound = {
-              if (onPlayVerifiedSound != null) {
-                onPlayVerifiedSound()
-              } else {
-                com.example.util.SoundFeedbackHelper.playVerifiedBell(context)
-              }
-            },
-            onScanAnother = {
-              uiState = if (
-                skipCameraPreviewForTest ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-              ) {
-                AdminScannerUiState.Scanning
-              } else {
-                AdminScannerUiState.CheckingPermission
-              }
-            },
-            onBackToOrders = onBack,
-            modifier = Modifier.widthIn(max = 520.dp)
-          )
+          val resetToScanner = {
+            uiState = if (
+              skipCameraPreviewForTest ||
+              ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            ) {
+              AdminScannerUiState.Scanning
+            } else {
+              AdminScannerUiState.CheckingPermission
+            }
+          }
+          if (state.result.isRepeatedScan) {
+            AdminQrAlreadyUsedView(
+              result = state.result,
+              showTopRightScanBadge = false,
+              onAlreadyUsedSound = {
+                if (onPlayAlreadyUsedSound != null) {
+                  onPlayAlreadyUsedSound()
+                } else {
+                  com.example.util.SoundFeedbackHelper.playQrAlreadyUsedWarning(context)
+                }
+              },
+              onScanAnother = resetToScanner,
+              onBackToOrders = onBack,
+              modifier = Modifier.widthIn(max = 520.dp)
+            )
+          } else {
+            AdminQrVerifiedView(
+              result = state.result,
+              showTopRightScanBadge = false,
+              onVerifiedSound = {
+                if (onPlayVerifiedSound != null) {
+                  onPlayVerifiedSound()
+                } else {
+                  com.example.util.SoundFeedbackHelper.playVerifiedBell(context)
+                }
+              },
+              onScanAnother = resetToScanner,
+              onBackToOrders = onBack,
+              modifier = Modifier.widthIn(max = 520.dp)
+            )
+          }
         }
 
         is AdminScannerUiState.VerificationError -> {
@@ -596,12 +619,13 @@ private fun CameraQrAnalyzerPreview(
 @Composable
 private fun ScanCountNumberBadge(
   scanCount: Int,
+  isWarning: Boolean = false,
   testTag: String,
   modifier: Modifier = Modifier
 ) {
   Surface(
     shape = CircleShape,
-    color = Color(0xFF10B981),
+    color = if (isWarning) Color(0xFFDC2626) else Color(0xFF10B981),
     shadowElevation = 3.dp,
     border = BorderStroke(1.5.dp, Color.White),
     modifier = modifier
@@ -767,7 +791,7 @@ fun AdminQrVerifiedView(
         )
       }
 
-      // Summary Card: Order Number, Full Name, and Amount ONLY
+      // Summary Card: Order Number, Full Name, Order Date & Time, and Amount
       Surface(
         shape = RoundedCornerShape(22.dp),
         color = SurfacePure,
@@ -836,6 +860,31 @@ fun AdminQrVerifiedView(
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
+              text = "Order Date & Time",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+              text = result.dateOrderedFormatted.ifBlank { "Recently ordered" },
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextOnSurface,
+              textAlign = TextAlign.End,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.testTag("verified_order_date_time")
+            )
+          }
+
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
               text = "Amount",
               fontSize = 13.sp,
               color = TextSubdued
@@ -855,6 +904,306 @@ fun AdminQrVerifiedView(
         modifier = Modifier
           .fillMaxWidth()
           .staggeredEntrance(index = 2, triggerKey = result.orderId),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Button(
+          onClick = onScanAnother,
+          shape = RoundedCornerShape(9999.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+          contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("scan_another_qr_button")
+        ) {
+          Icon(
+            imageVector = Icons.Default.QrCodeScanner,
+            contentDescription = null,
+            tint = SurfacePure,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Scan Another Order",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = SurfacePure
+          )
+        }
+
+        OutlinedButton(
+          onClick = onBackToOrders,
+          shape = RoundedCornerShape(9999.dp),
+          border = BorderStroke(1.dp, BorderMuted),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("verified_back_to_orders_button")
+        ) {
+          Text(
+            text = "Back to Orders",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextOnSurface
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AdminQrAlreadyUsedView(
+  result: VerifiedOrderResult,
+  onScanAnother: () -> Unit,
+  onBackToOrders: () -> Unit,
+  onAlreadyUsedSound: () -> Unit = {},
+  showTopRightScanBadge: Boolean = true,
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+  val badgeScale = remember(result.orderId, result.scanCount) {
+    Animatable(if (reduceMotion) 1f else 0.72f)
+  }
+
+  LaunchedEffect(result.orderId, result.scanCount) {
+    onAlreadyUsedSound()
+  }
+
+  LaunchedEffect(result.orderId, result.scanCount, reduceMotion) {
+    if (reduceMotion) {
+      badgeScale.snapTo(1f)
+    } else {
+      badgeScale.animateTo(
+        targetValue = 1f,
+        animationSpec = spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMediumLow
+        )
+      )
+    }
+  }
+
+  val warningRed = Color(0xFFDC2626)
+  val usedWhenText = result.usedAtFormatted.ifBlank { "Previously scanned" }
+
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("admin_qr_already_used_screen")
+  ) {
+    if (showTopRightScanBadge && result.scanCount > 0) {
+      ScanCountNumberBadge(
+        scanCount = result.scanCount,
+        isWarning = true,
+        testTag = "verified_scan_count_badge",
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(top = 2.dp)
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .verticalScroll(rememberScrollState()),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+      Spacer(modifier = Modifier.height(6.dp))
+
+      // Crimson Block Sign Badge (replaces Verified Checkmark on duplicate scans)
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(104.dp)
+          .graphicsLayer {
+            scaleX = badgeScale.value
+            scaleY = badgeScale.value
+          }
+          .clip(CircleShape)
+          .background(warningRed.copy(alpha = 0.14f))
+          .testTag("qr_used_block_icon")
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .background(warningRed)
+        ) {
+          Icon(
+            imageVector = Icons.Default.Block,
+            contentDescription = "QR code blocked because it was already used",
+            tint = Color.White,
+            modifier = Modifier.size(44.dp)
+          )
+        }
+      }
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "${result.orderId}_used_${result.scanCount}")
+      ) {
+        Text(
+          text = "QR Used",
+          fontSize = 24.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = warningRed,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.testTag("qr_used_heading")
+        )
+        Text(
+          text = "This QR code has already been scanned.",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF991B1B),
+          textAlign = TextAlign.Center,
+          modifier = Modifier.testTag("qr_used_subtitle")
+        )
+      }
+
+      // Timestamp banner directly below heading showing when QR was used
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFFEF2F2),
+        border = BorderStroke(1.dp, warningRed.copy(alpha = 0.35f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 1, triggerKey = "${result.orderId}_used_${result.scanCount}")
+          .testTag("qr_used_timestamp_card")
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          Surface(
+            shape = CircleShape,
+            color = warningRed.copy(alpha = 0.12f),
+            modifier = Modifier.size(40.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Default.Schedule,
+                contentDescription = null,
+                tint = warningRed,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "First Scanned / Used On",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(0xFF991B1B)
+            )
+            Text(
+              text = usedWhenText,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color(0xFF7F1D1D),
+              modifier = Modifier.testTag("qr_used_timestamp_text")
+            )
+          }
+        }
+      }
+
+      // Summary Reference Card
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SurfacePure,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 2, triggerKey = "${result.orderId}_used_${result.scanCount}")
+          .testTag("qr_used_order_details_card")
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Order Number",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Text(
+              text = result.orderNumber,
+              fontSize = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = TextOnSurface,
+              modifier = Modifier.testTag("qr_used_order_number")
+            )
+          }
+
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Full Name",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+              text = result.customerFullName.ifBlank { "Customer" },
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Bold,
+              color = TextOnSurface,
+              textAlign = TextAlign.End,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Order Date & Time",
+              fontSize = 13.sp,
+              color = TextSubdued
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+              text = result.dateOrderedFormatted.ifBlank { "Recently ordered" },
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextOnSurface,
+              textAlign = TextAlign.End,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      }
+
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 3, triggerKey = "${result.orderId}_used_${result.scanCount}"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Button(

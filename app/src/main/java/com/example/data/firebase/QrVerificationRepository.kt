@@ -75,6 +75,7 @@ data class VerifiedOrderResult(
   val customerFullName: String = "",
   val amountTzs: Int = 0,
   val dateOrderedFormatted: String = "",
+  val usedAtFormatted: String = "",
   val paymentStatus: OrderPaymentDisplayStatus = OrderPaymentDisplayStatus.PAID_VERIFIED,
   val rawPaymentStatus: String = "VERIFIED",
   val fulfillmentType: String = "DELIVERY",
@@ -438,10 +439,15 @@ class QrVerificationRepository(
 
       val newScanCount: Int
       val isRepeatedScan: Boolean
+      val resolvedUsedAtFormatted: String
       if (existingVerificationSnap.exists()) {
         val existingDoc = existingVerificationSnap.toObject(OrderVerificationDoc::class.java)
         newScanCount = (existingDoc?.scanCount ?: 1) + 1
         isRepeatedScan = true
+        val priorUsedTimestamp = existingDoc?.verifiedAt
+          ?: existingDoc?.lastVerifiedAt
+          ?: existingDoc?.createdAt
+        resolvedUsedAtFormatted = formatDateOrdered(priorUsedTimestamp, "Previously scanned")
         verificationRef.update(
           mapOf(
             "tokenId" to cleanToken,
@@ -456,6 +462,7 @@ class QrVerificationRepository(
       } else {
         newScanCount = 1
         isRepeatedScan = false
+        resolvedUsedAtFormatted = ""
         verificationRef.set(
           mapOf(
             "orderId" to resolvedOrderId,
@@ -498,6 +505,7 @@ class QrVerificationRepository(
           customerFullName = resolvedCustomerFullName,
           amountTzs = authoritativeOrder.totalSpent,
           dateOrderedFormatted = formatDateOrdered(authoritativeOrder.createdAt, authoritativeOrder.orderedTime),
+          usedAtFormatted = resolvedUsedAtFormatted,
           paymentStatus = displayPayment,
           rawPaymentStatus = authoritativeOrder.paymentStatus,
           fulfillmentType = authoritativeOrder.fulfillmentType,
