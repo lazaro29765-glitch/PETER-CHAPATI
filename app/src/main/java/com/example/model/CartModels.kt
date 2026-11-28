@@ -72,7 +72,8 @@ data class PastOrder(
   val itemsSummary: String = "",
   val dateCompletedMillis: Long = System.currentTimeMillis(),
   val totalAmountTzs: Int = 0,
-  val items: List<CartItem> = emptyList()
+  val items: List<CartItem> = emptyList(),
+  val customerName: String = ""
 ) {
   val resolvedTotalAmountTzs: Int
     get() = if (totalAmountTzs > 0) totalAmountTzs else priceTzs.filter { it.isDigit() }.toIntOrNull() ?: 0

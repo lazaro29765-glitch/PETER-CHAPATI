@@ -105,8 +105,27 @@ enum class OrderFulfillmentType {
   DELIVERY
 }
 
-enum class MobilePaymentProvider(val code: String, val displayName: String) {
-  MIXX_BY_YAS("mixx_by_yas", "Lipa Namba Mixx by Yas")
+enum class MobilePaymentProvider(
+  val code: String,
+  val displayName: String,
+  val lipaTitle: String,
+  val defaultCompanyNumber: String,
+  val network: com.example.data.MobilePaymentNetwork
+) {
+  MIXX_BY_YAS(
+    code = "mixx_by_yas",
+    displayName = "MIXX BY YAS",
+    lipaTitle = "LIPA MIXX BY YAS",
+    defaultCompanyNumber = "1234567",
+    network = com.example.data.MobilePaymentNetwork.MIXX_BY_YAS
+  ),
+  MPESA(
+    code = "mpesa",
+    displayName = "MPESA",
+    lipaTitle = "LIPA MPESA",
+    defaultCompanyNumber = "123456",
+    network = com.example.data.MobilePaymentNetwork.MPESA
+  )
 }
 
 internal fun isValidEveningReservationTime(timeStr: String): Boolean {
@@ -428,7 +447,7 @@ fun FilledCartView(
 
   // Payment Modal State
   var showPaymentModal by remember { mutableStateOf(false) }
-  var selectedProvider by remember { mutableStateOf(MobilePaymentProvider.MIXX_BY_YAS) }
+  var selectedProvider by remember { mutableStateOf<MobilePaymentProvider?>(null) }
   var senderPhoneInput by remember { mutableStateOf("") }
   var senderNameInput by remember { mutableStateOf("") }
   var isSubmitting by remember { mutableStateOf(false) }
@@ -486,6 +505,7 @@ fun FilledCartView(
       senderNameInput = savedName
     }
 
+    selectedProvider = null
     showPaymentModal = true
   }
 
@@ -493,6 +513,12 @@ fun FilledCartView(
     if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
       showPaymentModal = false
       submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+      return
+    }
+
+    val chosenProvider = selectedProvider
+    if (chosenProvider == null) {
+      submissionError = "Please select a payment method (MIXX BY YAS or MPESA)"
       return
     }
 
@@ -540,7 +566,7 @@ fun FilledCartView(
         reservationTime = reservationTime.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
         partySize = null,
         specialInstructions = specialInstructions.trim().takeIf { it.isNotBlank() },
-        paymentProvider = selectedProvider.displayName,
+        paymentProvider = chosenProvider.lipaTitle,
         senderPhone = trimmedPhone,
         senderName = trimmedSender,
         paymentStatus = "PENDING_VERIFICATION"
@@ -1064,77 +1090,114 @@ fun FilledCartView(
             )
 
             Text(
-              text = "Payment Method:",
+              text = "Choose Payment Method:",
               fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = TextOnSurface
             )
 
-            // Lipa Namba Mixx by Yas Card
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = BrandBlue.copy(alpha = 0.08f),
-              border = androidx.compose.foundation.BorderStroke(1.5.dp, BrandBlue),
-              modifier = Modifier.fillMaxWidth().testTag("payment_method_mixx_by_yas")
+            // 2 Selectable Payment Method Icons: MIXX BY YAS and MPESA
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
+              MobilePaymentProvider.entries.forEach { provider ->
+                val isSelected = selectedProvider == provider
+                val tag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
+                  "payment_method_mixx_by_yas"
+                } else {
+                  "payment_method_mpesa"
+                }
                 Surface(
-                  shape = CircleShape,
-                  color = BrandBlue,
-                  modifier = Modifier.size(24.dp)
+                  onClick = {
+                    selectedProvider = provider
+                    if (submissionError?.contains("payment method", ignoreCase = true) == true) {
+                      submissionError = null
+                    }
+                  },
+                  shape = RoundedCornerShape(14.dp),
+                  color = if (isSelected) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
+                  border = androidx.compose.foundation.BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) BrandBlue else BorderMuted
+                  ),
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag(tag)
                 ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      imageVector = Icons.Default.Check,
-                      contentDescription = null,
-                      tint = SurfacePure,
-                      modifier = Modifier.size(14.dp)
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 10.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    com.example.ui.components.PaymentNetworkIcon(
+                      network = provider.network,
+                      size = 42.dp
+                    )
+                    Text(
+                      text = provider.displayName,
+                      fontSize = 12.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isSelected) BrandBlue else TextOnSurface
                     )
                   }
-                }
-                Column {
-                  Text(
-                    text = "Lipa Namba Mixx by Yas",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = BrandBlue
-                  )
-                  Text(
-                    text = "Official mobile payment for Peter Chapati",
-                    fontSize = 11.sp,
-                    color = TextSubdued
-                  )
                 }
               }
             }
 
-            // Real Business Payment Instructions for Lipa Namba Mixx by Yas
-            val currentInstruction = providerInstructions[selectedProvider.code]
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = SecondaryContainer,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                  text = "Payment Instructions (Lipa Namba Mixx by Yas):",
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = TextOnSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                val lipaNumber = currentInstruction?.accountNumber?.takeIf { it.isNotBlank() } ?: "Mixx by Yas"
-                val accountName = currentInstruction?.accountName?.takeIf { it.isNotBlank() } ?: "Peter Chapati"
-                Text(
-                  text = "1. Open your Mixx by Yas app or USSD.\n2. Choose 'Lipa Namba' and send TZS ${formatCurrency(total.toInt())} to:\n   Lipa Namba: $lipaNumber\n   Name: $accountName\n3. Enter your phone number and registered name below to submit.",
-                  fontSize = 11.5.sp,
-                  lineHeight = 16.sp,
-                  color = TextSubdued
-                )
+            // Company Pay-by-Phone Number shown once a user selects MIXX BY YAS or MPESA
+            AnimatedVisibility(visible = selectedProvider != null) {
+              selectedProvider?.let { chosen ->
+                val currentInstruction = providerInstructions[chosen.code]
+                val lipaNumber = chosen.defaultCompanyNumber
+                val accountName = currentInstruction?.accountName?.takeIf { it.isNotBlank() }
+                  ?: "Peter Chapati"
+
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = SecondaryContainer,
+                  border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("company_pay_number_card")
+                ) {
+                  Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically
+                    ) {
+                      Text(
+                        text = chosen.lipaTitle,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = BrandBlue,
+                        modifier = Modifier.testTag("company_pay_title")
+                      )
+                      Text(
+                        text = lipaNumber,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextOnSurface,
+                        modifier = Modifier.testTag("company_pay_number")
+                      )
+                    }
+
+                    HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
+
+                    Text(
+                      text = "1. Open your ${chosen.displayName} app or USSD.\n2. Choose '${chosen.lipaTitle}' and send TZS ${formatCurrency(total.toInt())} to:\n   Pay Number: $lipaNumber\n   Name: $accountName\n3. Enter your phone number and registered name below to submit.",
+                      fontSize = 11.5.sp,
+                      lineHeight = 16.sp,
+                      color = TextSubdued
+                    )
+                  }
+                }
               }
             }
 
@@ -1161,6 +1224,11 @@ fun FilledCartView(
                         senderPhoneInput = method.phoneNumber
                         if (method.accountName.isNotBlank()) {
                           senderNameInput = method.accountName
+                        }
+                        if (method.network == com.example.data.MobilePaymentNetwork.MPESA) {
+                          selectedProvider = MobilePaymentProvider.MPESA
+                        } else if (method.network == com.example.data.MobilePaymentNetwork.MIXX_BY_YAS) {
+                          selectedProvider = MobilePaymentProvider.MIXX_BY_YAS
                         }
                       }
                       .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")

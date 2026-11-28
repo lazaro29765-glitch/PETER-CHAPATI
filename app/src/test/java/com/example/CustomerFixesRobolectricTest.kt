@@ -27,9 +27,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MobilePaymentNetwork
+import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.model.CartItem
+import com.example.model.PastOrder
 import com.example.ui.account.AccountScreen
 import com.example.ui.cart.CartScreen
 import com.example.ui.cart.isValidEveningReservationTime
@@ -38,6 +40,7 @@ import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.LocalCartFlyController
 import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
+import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
 import org.junit.Assert.assertEquals
@@ -349,5 +352,96 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
+
+    // 6. Payment popup shows 2 payment icons (MIXX BY YAS and MPESA), initially hiding company number
+    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("payment_method_mpesa").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
+
+    // Choose MPESA -> shows LIPA MPESA and 123456
+    composeTestRule.onNodeWithTag("payment_method_mpesa").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("company_pay_title").assertTextEquals("LIPA MPESA")
+    composeTestRule.onNodeWithTag("company_pay_number").assertTextEquals("123456")
+
+    // Choose MIXX BY YAS -> shows LIPA MIXX BY YAS and 1234567
+    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("company_pay_title").assertTextEquals("LIPA MIXX BY YAS")
+    composeTestRule.onNodeWithTag("company_pay_number").assertTextEquals("1234567")
+  }
+
+  @Test
+  fun recentOrderClick_opensPullUpDetailSheet_withQrOwnerDateItemsAndTotalCost() {
+    val pastOrder = PastOrder(
+      id = "past_ord_1",
+      orderNumber = "ORD-PC-8821",
+      status = "Delivered",
+      isDelivered = true,
+      timeText = "07:45 PM",
+      priceTzs = "TZS 14,500",
+      paymentInfo = "LIPA MPESA (Amina Juma)",
+      fulfillmentSummary = "Delivery: Mikocheni B, Dar es Salaam",
+      itemsSummary = "Chapati x6, Beef Beans x1",
+      dateCompletedMillis = 1_760_000_000_000L,
+      totalAmountTzs = 14500,
+      customerName = "Amina Juma",
+      items = listOf(
+        CartItem(
+          id = "item_chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Fresh golden flatbread",
+          unitPrice = 1000,
+          quantity = 6,
+          imageRes = R.drawable.food_chapati
+        ),
+        CartItem(
+          id = "item_beans",
+          menuItemCode = "beans",
+          name = "Beans",
+          description = "Slow-cooked spiced beans",
+          unitPrice = 8500,
+          quantity = 1,
+          imageRes = R.drawable.food_beans,
+          selectedOption = "Packaged"
+        )
+      )
+    )
+    OrderRepository.setInMemoryPastOrdersForTest(listOf(pastOrder))
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        OrdersScreen(
+          onNavigateTab = {},
+          onBack = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Switch to Recent History tab
+    composeTestRule.onNodeWithTag("tab_recent_orders").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("recent_orders_view").assertIsDisplayed()
+
+    // Tap the recent order card to open the pull-up detail sheet
+    composeTestRule.onNodeWithTag("recent_order_card_past_ord_1").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    // Verify pull-up detail sheet shows QR code, Owner Name, Date, Ordered Items list & Total Cost
+    composeTestRule.onNodeWithTag("recent_order_detail_sheet").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_qr_image").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_owner").assertTextEquals("Amina Juma")
+    composeTestRule.onNodeWithTag("recent_order_detail_date").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_items").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("6x Chapati").assertIsDisplayed()
+    composeTestRule.onNodeWithText("1x Beans").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_total").assertTextEquals("TZS 14,500")
+
+    // Close pull-up sheet
+    composeTestRule.onNodeWithTag("close_recent_order_sheet_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("recent_order_detail_sheet").fetchSemanticsNodes().size)
   }
 }

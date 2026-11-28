@@ -544,7 +544,7 @@ object OrderRepository {
       status = if (order.isDineIn) "Seated / Completed" else "Delivered",
       isDelivered = true,
       timeText = order.orderedTime,
-      priceTzs = "TZS ${order.totalSpent}",
+      priceTzs = "TZS ${com.example.util.FormatUtils.formatNumber(order.totalSpent)}",
       paymentInfo = paymentInfoStr,
       fulfillmentSummary = if (order.isDineIn) {
         order.partySize?.let { "Dine-in ($it guests)" } ?: "Dine-in Reservation"
@@ -554,7 +554,10 @@ object OrderRepository {
       itemsSummary = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
       dateCompletedMillis = System.currentTimeMillis(),
       totalAmountTzs = order.totalSpent,
-      items = order.items
+      items = order.items,
+      customerName = order.senderName?.takeIf { it.isNotBlank() }
+        ?: com.example.data.UserSessionManager.getCustomerName(context, "").takeIf { it != "Valued Customer" }
+        ?: ""
     )
     val pastList = _pastOrdersFlow.value.toMutableList()
     pastList.removeAll { it.orderNumber == order.orderNumber }

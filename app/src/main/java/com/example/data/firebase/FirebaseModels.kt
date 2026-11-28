@@ -191,7 +191,7 @@ data class FirestoreOrder(
       status = if (fulfillmentType == "DINE_IN") "Seated / Completed" else "Delivered",
       isDelivered = true,
       timeText = orderedTime.ifBlank { "Completed" },
-      priceTzs = "TZS $totalSpent",
+      priceTzs = "TZS ${com.example.util.FormatUtils.formatNumber(totalSpent)}",
       paymentInfo = "${paymentProvider ?: "Mobile Money"} (${senderName ?: "Manual"})",
       fulfillmentSummary = if (fulfillmentType == "DINE_IN") {
         partySize?.let { "Dine-in ($it guests)" } ?: "Dine-in Reservation"
@@ -201,7 +201,8 @@ data class FirestoreOrder(
       itemsSummary = parsedItemsSummary,
       dateCompletedMillis = dateCompletedMillis ?: updatedAt?.toDate()?.time ?: createdAt?.toDate()?.time ?: System.currentTimeMillis(),
       totalAmountTzs = totalSpent,
-      items = parsedItems
+      items = parsedItems,
+      customerName = senderName?.takeIf { it.isNotBlank() } ?: ""
     )
   }
 }
