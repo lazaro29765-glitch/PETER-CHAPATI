@@ -116,6 +116,66 @@ jobs:
           echo "SUCCESS: Original Google AI Studio signing key verified."
           echo "./debug.keystore is ready."
 
+      # Automatically recreate app/google-services.json from the GOOGLE_SERVICES_JSON secret
+      # because Google AI Studio pushes can omit app/google-services.json on GitHub.
+      # Do NOT remove this step in future updates.
+      - name: Restore Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GOOGLE_SERVICES_JSON//[[:space:]]/}" ]; then
+            echo "::error::GitHub secret GOOGLE_SERVICES_JSON is missing or empty. Configure it in GitHub: Repository Settings -> Secrets and variables -> Actions -> New repository secret -> Name: GOOGLE_SERVICES_JSON -> Value: full contents of app/google-services.json."
+            exit 1
+          fi
+
+          mkdir -p app
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" | tr -d '\r' > app/google-services.json
+
+          if [ ! -f "app/google-services.json" ] || [ ! -s "app/google-services.json" ]; then
+            echo "::error::Failed to write app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json
+          import sys
+
+          path = "app/google-services.json"
+          try:
+              with open(path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::GitHub secret GOOGLE_SERVICES_JSON is not valid JSON ({exc}). Paste the complete unmodified contents of app/google-services.json into the GOOGLE_SERVICES_JSON secret.")
+              sys.exit(1)
+
+          if not isinstance(data, dict):
+              print("::error::GitHub secret GOOGLE_SERVICES_JSON must be a JSON object.")
+              sys.exit(1)
+
+          project_id = (data.get("project_info") or {}).get("project_id")
+          if not project_id:
+              print("::error::GOOGLE_SERVICES_JSON is invalid: missing project_info.project_id.")
+              sys.exit(1)
+
+          clients = data.get("client")
+          if not isinstance(clients, list) or not clients:
+              print("::error::GOOGLE_SERVICES_JSON is invalid: missing client array.")
+              sys.exit(1)
+
+          expected_pkg = "com.aistudio.monarch.bxqa"
+          if not any(
+              isinstance(c, dict)
+              and ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name") == expected_pkg
+              for c in clients
+          ):
+              print(f"::error::GOOGLE_SERVICES_JSON is invalid: missing Android package_name '{expected_pkg}'.")
+              sys.exit(1)
+
+          print(f"SUCCESS: Restored app/google-services.json from GOOGLE_SERVICES_JSON secret (project_id={project_id}, package={expected_pkg}).")
+          PY
+
       - name: Verify Firebase and Google Sign-In configuration
         run: |
           set -euo pipefail
@@ -135,9 +195,45 @@ jobs:
             exit 1
           fi
 
-          grep -q '"package_name": "com.aistudio.monarch.bxqa"' app/google-services.json
-          grep -q '"certificate_hash": "cdb5a5fe9251c4f79f73b4572673ae17d722dff1"' app/google-services.json
-          grep -q '"client_type": 3' app/google-services.json
+          python3 - <<'PY'
+          import json
+          import sys
+
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          expected_pkg = "com.aistudio.monarch.bxqa"
+          expected_sha1 = "cdb5a5fe9251c4f79f73b4572673ae17d722dff1"
+
+          clients = [
+              c for c in (data.get("client") or [])
+              if isinstance(c, dict)
+              and ((c.get("client_info") or {}).get("android_client_info") or {}).get("package_name") == expected_pkg
+          ]
+          if not clients:
+              print(f"::error::app/google-services.json does not contain package_name '{expected_pkg}'.")
+              sys.exit(1)
+
+          oauth_clients = clients[0].get("oauth_client") or []
+          has_sha1 = any(
+              isinstance(oc, dict)
+              and (oc.get("android_info") or {}).get("package_name") == expected_pkg
+              and str((oc.get("android_info") or {}).get("certificate_hash", "")).lower() == expected_sha1
+              for oc in oauth_clients
+          )
+          if not has_sha1:
+              print(f"::error::app/google-services.json is missing Android OAuth certificate_hash '{expected_sha1}' for '{expected_pkg}'.")
+              sys.exit(1)
+
+          has_web_client = any(
+              isinstance(oc, dict) and oc.get("client_type") == 3 and bool(oc.get("client_id"))
+              for oc in oauth_clients
+          )
+          if not has_web_client:
+              print("::error::app/google-services.json is missing OAuth client_type 3 (Web client ID for Google Sign-In).")
+              sys.exit(1)
+          PY
+
           grep -q 'firestore_database_id' app/src/main/res/values/firebase_applet_config.xml
 
           echo "Verified original signing key, Firebase configuration, and OAuth configuration."
