@@ -101,15 +101,22 @@ class CustomerFixesRobolectricTest {
 
     composeTestRule.onNodeWithTag(firstBannerTag).assertIsDisplayed()
 
-    composeTestRule.onNodeWithTag("promo_banner_pager").performTouchInput { swipeLeft() }
-    composeTestRule.mainClock.advanceTimeBy(500L)
+    // 2a. Auto-advances every 3 seconds when idle
+    composeTestRule.mainClock.advanceTimeBy(3600L)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(secondBannerTag).assertIsDisplayed()
 
+    // 2b. Swiping right immediately returns to first banner without waiting 3 seconds
     composeTestRule.onNodeWithTag("promo_banner_pager").performTouchInput { swipeRight() }
     composeTestRule.mainClock.advanceTimeBy(500L)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(firstBannerTag).assertIsDisplayed()
+
+    // 2c. Swiping left immediately moves to second banner without waiting 3 seconds
+    composeTestRule.onNodeWithTag("promo_banner_pager").performTouchInput { swipeLeft() }
+    composeTestRule.mainClock.advanceTimeBy(500L)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(secondBannerTag).assertIsDisplayed()
   }
 
   @Test

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -537,15 +539,22 @@ fun PromoBannerCarousel(
     pageCount = { pageCount }
   )
 
-  // Auto-advance every 3s when idle; immediately pauses and resets when user swipes either way
-  LaunchedEffect(banners.size, pagerState.settledPage, pagerState.isScrollInProgress) {
-    if (banners.size > 1 && !pagerState.isScrollInProgress) {
+  // Auto-advance every 3s when idle; cancels immediately when user drags and resets 3s countdown afterward
+  val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+  LaunchedEffect(banners.size, pageCount, isDragged) {
+    if (banners.size <= 1 || isDragged) return@LaunchedEffect
+    while (true) {
+      while (pagerState.isScrollInProgress) {
+        delay(50L)
+      }
       delay(3000L)
-      val nextPage = if (pagerState.currentPage + 1 < pageCount) pagerState.currentPage + 1 else initialPage
-      pagerState.animateScrollToPage(
-        page = nextPage,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-      )
+      if (!pagerState.isScrollInProgress && !isDragged) {
+        val nextPage = if (pagerState.currentPage + 1 < pageCount) pagerState.currentPage + 1 else initialPage
+        pagerState.animateScrollToPage(
+          page = nextPage,
+          animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+        )
+      }
     }
   }
 
@@ -569,14 +578,17 @@ fun PromoBannerCarousel(
       HorizontalPager(
         state = pagerState,
         beyondViewportPageCount = 1,
+        pageSpacing = 0.dp,
         modifier = Modifier
           .fillMaxSize()
+          .clipToBounds()
           .testTag("promo_banner_pager")
       ) { pageIndex ->
         val banner = banners[pageIndex % banners.size]
         Box(
           modifier = Modifier
             .fillMaxSize()
+            .clipToBounds()
             .testTag("promo_banner_${banner.id}")
         ) {
           // Left Content: Title, subtitle, and pure white Order now button
