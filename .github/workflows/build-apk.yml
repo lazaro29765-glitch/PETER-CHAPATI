@@ -66,48 +66,54 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare debug keystore
+      # Restore the exact original Google AI Studio signing key.
+      - name: Prepare original debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+
           KEYTOOL_BIN="${JAVA_HOME:+${JAVA_HOME}/bin/keytool}"
           if [ -z "$KEYTOOL_BIN" ] || [ ! -x "$KEYTOOL_BIN" ]; then
             KEYTOOL_BIN="$(command -v keytool || true)"
           fi
 
-          if [ ! -f "./debug.keystore" ] && [ -f "./debug.keystore.base64" ]; then
-            echo "Decoding ./debug.keystore from ./debug.keystore.base64..."
-            base64 -d "./debug.keystore.base64" > "./debug.keystore"
-          fi
-
-          if [ ! -f "./debug.keystore" ]; then
-            if [ -z "$KEYTOOL_BIN" ]; then
-              echo "::error::keytool was not found in the configured Java installation."
-              exit 1
-            fi
-
-            echo "Generating temporary ./debug.keystore..."
-            if ! "$KEYTOOL_BIN" -genkeypair \
-              -keystore "./debug.keystore" \
-              -storepass "android" \
-              -alias "androiddebugkey" \
-              -keypass "android" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US" >/dev/null; then
-              echo "::error::Failed to generate temporary ./debug.keystore."
-              exit 1
-            fi
-          fi
-
-          if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
-            echo "::error::./debug.keystore does not exist or is empty."
+          if [ -z "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            echo "::error::GitHub secret DEBUG_KEYSTORE_BASE64 is missing."
             exit 1
           fi
 
-          if [ -n "$KEYTOOL_BIN" ]; then
-            "$KEYTOOL_BIN" -list -v -keystore "./debug.keystore" -storepass "android" -alias "androiddebugkey" | grep -E "Alias name:|SHA1:|SHA256:" || true
+          if [ -z "$KEYTOOL_BIN" ]; then
+            echo "::error::keytool was not found."
+            exit 1
           fi
+
+          echo "Restoring original Google AI Studio debug keystore..."
+
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ./debug.keystore
+
+          if [ ! -s ./debug.keystore ]; then
+            echo "::error::Decoded debug.keystore is missing or empty."
+            exit 1
+          fi
+
+          KEY_INFO="$("$KEYTOOL_BIN" -list -v \
+            -keystore ./debug.keystore \
+            -storepass android \
+            -alias androiddebugkey)"
+
+          echo "$KEY_INFO" | grep -E "Alias name:|SHA1:|SHA256:"
+
+          ACTUAL_SHA1="$(echo "$KEY_INFO" | awk -F': ' '/SHA1:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+
+          EXPECTED_SHA1="cdb5a5fe9251c4f79f73b4572673ae17d722dff1"
+
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::The restored keystore SHA-1 does not match Firebase."
+            exit 1
+          fi
+
+          echo "SUCCESS: Original Google AI Studio signing key verified."
           echo "./debug.keystore is ready."
 
       - name: Verify Firebase and Google Sign-In configuration
@@ -125,7 +131,7 @@ jobs:
           done
 
           if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
-            echo "::error::Generated debug.keystore is missing or empty."
+            echo "::error::Original debug.keystore is missing or empty."
             exit 1
           fi
 
@@ -134,7 +140,7 @@ jobs:
           grep -q '"client_type": 3' app/google-services.json
           grep -q 'firestore_database_id' app/src/main/res/values/firebase_applet_config.xml
 
-          echo "Verified Firebase configuration, OAuth configuration, and debug keystore."
+          echo "Verified original signing key, Firebase configuration, and OAuth configuration."
 
       - name: Accept Android SDK licenses
         run: |
@@ -285,11 +291,10 @@ jobs:
           - ZIP SHA-256: \`${EXPECTED_ZIP_SHA256}\`
           - Mobile download tip: If your phone browser fails at 100% when downloading \`app-debug.apk\` directly, download \`app-debug-apk.zip\` instead and extract \`app-debug.apk\`.
           - Intended use: This APK is intended for testing and is not a Play Store production release.
-          - Signing: This APK is signed only with a debug keystore.
+          - Signing: This APK uses the original Google AI Studio debug keystore.
           EOF
           sed -i 's/^          //' "$NOTES_FILE"
 
-          # Create as draft first so /releases/latest/download/* never resolves until all assets are uploaded and verified.
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --draft --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE"
           else
@@ -348,7 +353,6 @@ jobs:
             unzip -tq "$VERIFY_ZIP_DL"
           fi
 
-          # Publish only after upload + full byte & zip verification succeeds for both assets
           gh release edit "$RELEASE_TAG" --draft=false --latest
           echo "Published and verified GitHub Release assets app-debug.apk (${REMOTE_BYTES} bytes) and app-debug-apk.zip (${REMOTE_ZIP_BYTES} bytes)."
 
