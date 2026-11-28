@@ -1,3 +1,4 @@
+
 name: Build Debug APK
 
 on:
@@ -112,10 +113,10 @@ jobs:
       - name: Verify Firebase and Google Sign-In configuration
         run: |
           set -euo pipefail
+
           for required_file in \
             "app/google-services.json" \
             "app/src/main/res/values/firebase_applet_config.xml" \
-            "debug.keystore.base64" \
             ".env.example"; do
             if [ ! -f "$required_file" ] || [ ! -s "$required_file" ]; then
               echo "::error::Required configuration file missing or empty: $required_file"
@@ -123,11 +124,17 @@ jobs:
             fi
           done
 
+          if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
+            echo "::error::Generated debug.keystore is missing or empty."
+            exit 1
+          fi
+
           grep -q '"package_name": "com.aistudio.monarch.bxqa"' app/google-services.json
           grep -q '"certificate_hash": "cdb5a5fe9251c4f79f73b4572673ae17d722dff1"' app/google-services.json
           grep -q '"client_type": 3' app/google-services.json
           grep -q 'firestore_database_id' app/src/main/res/values/firebase_applet_config.xml
-          echo "Verified app/google-services.json, OAuth SHA-1, and Firebase database config."
+
+          echo "Verified Firebase configuration, OAuth configuration, and debug keystore."
 
       - name: Accept Android SDK licenses
         run: |
