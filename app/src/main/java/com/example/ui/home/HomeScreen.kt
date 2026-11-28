@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.CartFlyOverlayLayer
+import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.rememberCartFlyController
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -188,10 +195,25 @@ fun HomeScreen(
     }
   }
 
+  val parentFlyController = LocalCartFlyController.current
+  val localFallbackController = if (parentFlyController == null) rememberCartFlyController() else null
+  val effectiveFlyController = parentFlyController ?: localFallbackController!!
+  val homeView = LocalView.current
+
+  CompositionLocalProvider(LocalCartFlyController provides effectiveFlyController) {
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(BackgroundCream)
+      .let { base ->
+        if (localFallbackController != null) {
+          base.onGloballyPositioned { coords ->
+            localFallbackController.updateOverlayRoot(coords, homeView)
+          }
+        } else {
+          base
+        }
+      }
       .testTag("home_screen_root")
   ) {
     AppPullToRefreshBox(
@@ -344,6 +366,11 @@ fun HomeScreen(
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 12.dp)
     )
+
+    if (localFallbackController != null) {
+      CartFlyOverlayLayer(controller = localFallbackController)
+    }
+  }
   }
 }
 
@@ -841,6 +868,10 @@ fun ProductCard(
   onCardClick: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val cartFlyController = LocalCartFlyController.current
+  val localView = LocalView.current
+  var imageCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
   Surface(
     onClick = onCardClick,
     shape = ProductCardShape,
@@ -859,6 +890,9 @@ fun ProductCard(
           .aspectRatio(4f / 3f)
           .clip(ProductImageShape)
           .background(CategoryChipBg)
+          .onGloballyPositioned { coords ->
+            imageCoords = coords
+          }
       ) {
         com.example.ui.components.MenuFoodImage(
           imageRes = item.imageRes,
@@ -919,7 +953,17 @@ fun ProductCard(
         }
 
         Surface(
-          onClick = onAdd,
+          onClick = {
+            val startRect = cartFlyController?.captureRectInOverlay(imageCoords, localView)
+            cartFlyController?.launchFly(
+              imageRes = item.imageRes,
+              imageUrl = item.imageUrl,
+              contentDescription = item.name,
+              startRectInOverlay = startRect,
+              startCornerRadius = 12.dp
+            )
+            onAdd()
+          },
           shape = CircleShape,
           color = BrandBlue,
           modifier = Modifier
@@ -1261,6 +1305,7 @@ fun SearchFoodDialog(
   onSelectItem: (String) -> Unit,
   onAddToCart: (MenuItem) -> Unit
 ) {
+  val cartFlyController = LocalCartFlyController.current
   var searchQuery by remember { mutableStateOf("") }
   val allMenuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
 
@@ -1288,6 +1333,7 @@ fun SearchFoodDialog(
       )
     },
     text = {
+      val dialogView = LocalView.current
       Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1320,6 +1366,7 @@ fun SearchFoodDialog(
           verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
           filteredItems.forEach { item ->
+            var thumbCoords by remember(item.id) { mutableStateOf<LayoutCoordinates?>(null) }
             Surface(
               shape = RoundedCornerShape(12.dp),
               color = SecondaryContainer,
@@ -1341,6 +1388,7 @@ fun SearchFoodDialog(
                   modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(8.dp))
+                    .onGloballyPositioned { coords -> thumbCoords = coords }
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1359,7 +1407,17 @@ fun SearchFoodDialog(
                 }
 
                 Button(
-                  onClick = { onAddToCart(item) },
+                  onClick = {
+                    val startRect = cartFlyController?.captureRectInOverlay(thumbCoords, dialogView)
+                    cartFlyController?.launchFly(
+                      imageRes = item.imageRes,
+                      imageUrl = item.imageUrl,
+                      contentDescription = item.name,
+                      startRectInOverlay = startRect,
+                      startCornerRadius = 8.dp
+                    )
+                    onAddToCart(item)
+                  },
                   shape = RoundedCornerShape(8.dp),
                   colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),

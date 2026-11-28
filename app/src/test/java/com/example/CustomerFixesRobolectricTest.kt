@@ -1,9 +1,20 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,9 +29,15 @@ import com.example.data.MobilePaymentNetwork
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.ui.account.AccountScreen
+import com.example.ui.components.CartFlyController
+import com.example.ui.components.CartFlyOverlayLayer
+import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
+import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -165,5 +182,89 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("saved_payment_card_1").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Juma Mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Juma Airtel").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun flyingCartAnimation_triggersOnHomeAndDetailAddToCart_supportsRapidClicks_andCleansUp() {
+    var cartCount by mutableIntStateOf(0)
+    var selectedProduct by mutableStateOf<String?>(null)
+    lateinit var controllerRef: CartFlyController
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        val flyController = rememberCartFlyController()
+        controllerRef = flyController
+        val rootView = LocalView.current
+        CompositionLocalProvider(LocalCartFlyController provides flyController) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .onGloballyPositioned { coords ->
+                flyController.updateOverlayRoot(coords, rootView)
+              }
+          ) {
+            if (selectedProduct != null) {
+              ProductDetailScreen(
+                productId = selectedProduct!!,
+                onBack = { selectedProduct = null },
+                onAddToCart = { item -> cartCount += item.quantity }
+              )
+            } else {
+              HomeScreen(
+                cartItemCount = cartCount,
+                onAddItemToCart = { cartCount += 1 },
+                onSelectCategory = { id -> selectedProduct = id }
+              )
+            }
+            CartFlyOverlayLayer(controller = flyController)
+          }
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Cart icon target bounds must be tracked dynamically
+    assertNotNull(controllerRef.cartTargetRectInOverlay)
+
+    // Pause clock so we can observe concurrent rapid-click flights mid-air
+    composeTestRule.mainClock.autoAdvance = false
+    composeTestRule.onNodeWithTag("add_button_chapati").performScrollTo().performClick()
+    composeTestRule.mainClock.advanceTimeBy(80L)
+    composeTestRule.onNodeWithTag("add_button_beans").performScrollTo().performClick()
+    composeTestRule.mainClock.advanceTimeBy(60L)
+
+    assertEquals(2, cartCount)
+    assertEquals(2, controllerRef.activeFlights.size)
+    assertEquals(1, composeTestRule.onAllNodesWithTag("flying_cart_product_1").fetchSemanticsNodes().size)
+    assertEquals(1, composeTestRule.onAllNodesWithTag("flying_cart_product_2").fetchSemanticsNodes().size)
+
+    // Advance past animation completion (560ms) -> cleans up & pulses cart icon twice
+    composeTestRule.mainClock.autoAdvance = true
+    composeTestRule.mainClock.advanceTimeBy(800L)
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, controllerRef.activeFlights.size)
+    assertEquals(2, controllerRef.cartPulseTrigger)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("flying_cart_product_1").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("flying_cart_product_2").fetchSemanticsNodes().size)
+
+    // Also verify ProductDetailScreen Add-to-Cart launches flight from hero image back to Home cart icon
+    composeTestRule.onNodeWithTag("product_card_chapati").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("product_detail_screen_chapati").assertIsDisplayed()
+
+    composeTestRule.mainClock.autoAdvance = false
+    composeTestRule.onNodeWithTag("add_to_cart_cta").performClick()
+    composeTestRule.mainClock.advanceTimeBy(120L)
+
+    assertEquals(8, cartCount) // default chapati detail quantity is 6 -> 2 + 6 = 8 (no duplicate add)
+    assertEquals(1, controllerRef.activeFlights.size)
+
+    composeTestRule.mainClock.autoAdvance = true
+    composeTestRule.mainClock.advanceTimeBy(800L)
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, controllerRef.activeFlights.size)
+    assertEquals(3, controllerRef.cartPulseTrigger)
   }
 }

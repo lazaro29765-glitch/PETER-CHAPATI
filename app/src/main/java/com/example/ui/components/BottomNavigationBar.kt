@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,11 +29,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +75,41 @@ fun AppFloatingBottomBar(
   cartItemCount: Int = 0,
   modifier: Modifier = Modifier,
 ) {
+  val cartFlyController = LocalCartFlyController.current
+  val localView = LocalView.current
+  val cartPulseTrigger = cartFlyController?.cartPulseTrigger ?: 0
+  val cartPulseScale = remember { Animatable(1f) }
+
+  LaunchedEffect(cartPulseTrigger) {
+    if (cartPulseTrigger > 0) {
+      try {
+        cartPulseScale.animateTo(
+          targetValue = 1.28f,
+          animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing)
+        )
+        cartPulseScale.animateTo(
+          targetValue = 0.94f,
+          animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing)
+        )
+        cartPulseScale.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 115, easing = FastOutSlowInEasing)
+        )
+      } finally {
+        cartPulseScale.snapTo(1f)
+      }
+    }
+  }
+
+  val cartBoxPulseModifier = Modifier.graphicsLayer {
+    val scale = cartPulseScale.value
+    scaleX = scale
+    scaleY = scale
+  }
+  val cartIconPositionModifier = Modifier.onGloballyPositioned { coords ->
+    cartFlyController?.updateCartTarget(coords, localView)
+  }
+
   Surface(
     shape = RoundedCornerShape(9999.dp),
     color = SurfacePure.copy(alpha = 0.96f),
@@ -101,14 +144,16 @@ fun AppFloatingBottomBar(
         )
       }
 
-      // 2. Cart (With dynamic numerical badge)
+      // 2. Cart (With dynamic numerical badge + arrival pulse + live coordinate tracking)
       if (selectedTab == NavigationTab.CART) {
         ActiveNavPill(
           icon = Icons.Outlined.ShoppingCart,
           label = "Cart",
           badgeCount = cartItemCount,
           onClick = { onSelectTab(NavigationTab.CART) },
-          testTag = "nav_cart_active"
+          testTag = "nav_cart_active",
+          iconBoxModifier = cartBoxPulseModifier,
+          iconModifier = cartIconPositionModifier
         )
       } else {
         NavTabItem(
@@ -116,7 +161,9 @@ fun AppFloatingBottomBar(
           label = "Cart",
           badgeCount = cartItemCount,
           onClick = { onSelectTab(NavigationTab.CART) },
-          testTag = "nav_cart"
+          testTag = "nav_cart",
+          iconBoxModifier = cartBoxPulseModifier,
+          iconModifier = cartIconPositionModifier
         )
       }
 
@@ -192,6 +239,8 @@ private fun ActiveNavPill(
   onClick: () -> Unit,
   testTag: String,
   badgeCount: Int = 0,
+  iconBoxModifier: Modifier = Modifier,
+  iconModifier: Modifier = Modifier,
 ) {
   Surface(
     onClick = onClick,
@@ -206,7 +255,7 @@ private fun ActiveNavPill(
       horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Box(
-        modifier = Modifier
+        modifier = iconBoxModifier
           .width(if (badgeCount > 0) 34.dp else 22.dp)
           .height(28.dp)
       ) {
@@ -214,7 +263,7 @@ private fun ActiveNavPill(
           imageVector = icon,
           contentDescription = label,
           tint = SurfacePure,
-          modifier = Modifier
+          modifier = iconModifier
             .size(20.dp)
             .align(if (badgeCount > 0) Alignment.CenterStart else Alignment.Center)
         )
@@ -244,6 +293,8 @@ private fun NavTabItem(
   onClick: () -> Unit,
   testTag: String,
   badgeCount: Int = 0,
+  iconBoxModifier: Modifier = Modifier,
+  iconModifier: Modifier = Modifier,
 ) {
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -255,7 +306,7 @@ private fun NavTabItem(
       .testTag(testTag)
   ) {
     Box(
-      modifier = Modifier
+      modifier = iconBoxModifier
         .width(36.dp)
         .height(28.dp)
     ) {
@@ -263,7 +314,7 @@ private fun NavTabItem(
         imageVector = icon,
         contentDescription = label,
         tint = TextSubdued,
-        modifier = Modifier
+        modifier = iconModifier
           .size(22.dp)
           .align(Alignment.Center)
       )

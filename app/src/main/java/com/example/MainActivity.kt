@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,7 +28,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.example.data.AppPortal
 import com.example.data.AuthRepository
 import com.example.data.OrderRepository
@@ -41,7 +44,10 @@ import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
 import com.example.ui.cart.CartScreen
+import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.CustomerAnnouncementPopupDialog
+import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.NavigationTab
 import com.example.ui.onboarding.OnboardingScreen
@@ -529,22 +535,32 @@ fun MainAppNavHost(
           appFlowState = AppFlowState.ADMIN
         }
       } else {
-        if (selectedProductCategory != null) {
-          ProductDetailScreen(
-            productId = selectedProductCategory!!,
-            onBack = { selectedProductCategory = null },
-            onAddToCart = { item ->
-              val existingIndex = cartItems.indexOfFirst { it.id == item.id }
-              if (existingIndex >= 0) {
-                val current = cartItems[existingIndex]
-                cartItems[existingIndex] = current.copy(quantity = current.quantity + item.quantity)
-              } else {
-                cartItems.add(item)
+        val cartFlyController = rememberCartFlyController()
+        val rootView = LocalView.current
+        CompositionLocalProvider(LocalCartFlyController provides cartFlyController) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .onGloballyPositioned { coords ->
+                cartFlyController.updateOverlayRoot(coords, rootView)
               }
-            }
-          )
-        } else {
-          Box(modifier = Modifier.fillMaxSize()) {
+          ) {
+            if (selectedProductCategory != null) {
+              ProductDetailScreen(
+                productId = selectedProductCategory!!,
+                onBack = { selectedProductCategory = null },
+                onAddToCart = { item ->
+                  val existingIndex = cartItems.indexOfFirst { it.id == item.id }
+                  if (existingIndex >= 0) {
+                    val current = cartItems[existingIndex]
+                    cartItems[existingIndex] = current.copy(quantity = current.quantity + item.quantity)
+                  } else {
+                    cartItems.add(item)
+                  }
+                }
+              )
+            } else {
+              Box(modifier = Modifier.fillMaxSize()) {
             val tabStateHolder = rememberSaveableStateHolder()
             Crossfade(
             targetState = currentTab,
@@ -712,6 +728,10 @@ fun MainAppNavHost(
               }
             )
           }
+          }
+            }
+
+            CartFlyOverlayLayer(controller = cartFlyController)
           }
         }
       }

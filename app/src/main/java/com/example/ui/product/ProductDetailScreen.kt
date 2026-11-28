@@ -48,6 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CartItem
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.LocalCartFlyController
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -156,6 +160,9 @@ fun ProductDetailScreen(
   val heroImageUrl = matchedMenuItem?.imageUrl
 
   val context = androidx.compose.ui.platform.LocalContext.current
+  val localView = LocalView.current
+  val cartFlyController = LocalCartFlyController.current
+  var heroImageCoords by remember(productId) { mutableStateOf<LayoutCoordinates?>(null) }
   val coroutineScope = rememberCoroutineScope()
   var isRefreshing by remember { mutableStateOf(false) }
   val totalPrice = basePrice * quantity
@@ -278,6 +285,9 @@ fun ProductDetailScreen(
             .height(if (isJuice) 224.dp else 256.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(SecondaryContainer)
+            .onGloballyPositioned { coords ->
+              heroImageCoords = coords
+            }
         ) {
           com.example.ui.components.MenuFoodImage(
             imageRes = heroImageRes,
@@ -872,6 +882,15 @@ fun ProductDetailScreen(
             } else {
               title
             }
+
+            val heroStartRect = cartFlyController?.captureRectInOverlay(heroImageCoords, localView)
+            cartFlyController?.launchFly(
+              imageRes = heroImageRes,
+              imageUrl = heroImageUrl,
+              contentDescription = title,
+              startRectInOverlay = heroStartRect,
+              startCornerRadius = 26.dp
+            )
 
             onAddToCart(
               CartItem(
