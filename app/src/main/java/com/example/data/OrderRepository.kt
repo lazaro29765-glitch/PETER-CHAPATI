@@ -546,7 +546,11 @@ object OrderRepository {
       timeText = order.orderedTime,
       priceTzs = "TZS ${order.totalSpent}",
       paymentInfo = paymentInfoStr,
-      fulfillmentSummary = if (order.isDineIn) "Dine-in (${order.partySize ?: 1} guests)" else "Delivery: ${order.deliveryAddress ?: "Current Location"}",
+      fulfillmentSummary = if (order.isDineIn) {
+        order.partySize?.let { "Dine-in ($it guests)" } ?: "Dine-in Reservation"
+      } else {
+        "Delivery: ${order.deliveryAddress ?: "Current Location"}"
+      },
       itemsSummary = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
       dateCompletedMillis = System.currentTimeMillis(),
       totalAmountTzs = order.totalSpent,

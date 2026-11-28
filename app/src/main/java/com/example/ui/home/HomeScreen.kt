@@ -37,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
@@ -92,10 +91,8 @@ import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.launch
 
-private val LocationBarShape = RoundedCornerShape(14.dp)
 private val ProductCardShape = RoundedCornerShape(16.dp)
 private val ProductImageShape = RoundedCornerShape(12.dp)
-private val MutedBorderStroke = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f))
 private val ProductCardBorderStroke = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.4f))
 
 enum class NavigationTab {
@@ -146,7 +143,6 @@ fun HomeScreen(
     else emptyList()
   }
 
-  var showLocationPicker by remember { mutableStateOf(false) }
   var showNotificationsDialog by remember { mutableStateOf(false) }
   var showSearchDialog by remember { mutableStateOf(false) }
 
@@ -258,7 +254,6 @@ fun HomeScreen(
         userName = userName,
         userPhotoUrl = userPhotoUrl,
         isLoggedIn = isLoggedIn,
-        onOpenLocationPicker = { showLocationPicker = true },
         onOpenNotifications = { showNotificationsDialog = true },
         onOpenSearch = { showSearchDialog = true },
         onProfileClick = { onNavigateTab(NavigationTab.ACCOUNT) }
@@ -310,22 +305,6 @@ fun HomeScreen(
 
       Spacer(modifier = Modifier.height(20.dp))
     }
-    }
-
-    // Location Picker Dialog
-    if (showLocationPicker) {
-      LocationPickerDialog(
-        currentLocation = currentLocationAddress,
-        onDismiss = { showLocationPicker = false },
-        onUseGps = {
-          onRefreshLocation()
-          showLocationPicker = false
-        },
-        onSelectAddress = {
-          onUpdateLocation(it)
-          showLocationPicker = false
-        }
-      )
     }
 
     // Notifications Dialog with genuine active order telemetry + active store announcement
@@ -452,56 +431,33 @@ fun HomeTopHeader(
       }
     )
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
-    // 2. Current location row directly below the name header
-    Surface(
-      onClick = { onOpenLocationPicker() },
-      shape = LocationBarShape,
-      color = SurfacePure,
-      shadowElevation = 1.dp,
-      border = MutedBorderStroke,
+    // 2. Frameless, borderless current location directly on app background below username
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       modifier = Modifier
         .fillMaxWidth()
         .staggeredEntrance(index = 1)
+        .padding(horizontal = 4.dp, vertical = 2.dp)
         .testTag("location_selector_row")
     ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.weight(1f)
-        ) {
-          Icon(
-            imageVector = Icons.Default.LocationOn,
-            contentDescription = "Current location",
-            tint = BrandBlue,
-            modifier = Modifier.size(16.dp)
-          )
-          Text(
-            text = currentLocation,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("home_current_location_text")
-          )
-        }
-
-        Icon(
-          imageVector = Icons.Default.ExpandMore,
-          contentDescription = "Change location",
-          tint = TextSubdued,
-          modifier = Modifier.size(20.dp)
-        )
-      }
+      Icon(
+        imageVector = Icons.Default.LocationOn,
+        contentDescription = "Current location",
+        tint = BrandBlue,
+        modifier = Modifier.size(16.dp)
+      )
+      Text(
+        text = currentLocation,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = TextSubdued,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("home_current_location_text")
+      )
     }
   }
 }

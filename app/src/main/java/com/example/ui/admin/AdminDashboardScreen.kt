@@ -1029,8 +1029,9 @@ private fun AdminPendingCustomerCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
                 Icon(Icons.Default.TableRestaurant, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(14.dp))
+                val partyText = order.partySize?.let { "Table for $it guests" } ?: "Reservation"
                 Text(
-                  text = "Dine-In: Table for ${order.partySize ?: 1} guests (${order.reservationTime ?: "ASAP"})",
+                  text = "Dine-In: $partyText (${order.reservationTime ?: "ASAP"})",
                   fontSize = 11.5.sp,
                   fontWeight = FontWeight.SemiBold,
                   color = BrandBlue
@@ -1293,8 +1294,9 @@ private fun AdminReadyStageList(
 
             // Fulfillment details
             if (order.isDineIn) {
+              val partyText = order.partySize?.let { " ($it guests)" } ?: ""
               Text(
-                text = "Dine-In: Ready to serve at table (${order.partySize ?: 1} guests)",
+                text = "Dine-In: Ready to serve at table$partyText",
                 fontSize = 11.5.sp,
                 color = BrandBlue,
                 fontWeight = FontWeight.SemiBold

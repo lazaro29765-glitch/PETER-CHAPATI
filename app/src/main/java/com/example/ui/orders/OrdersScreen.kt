@@ -658,13 +658,14 @@ fun ActiveOrderCardView(
                 color = TextSubdued
               )
               if (activeOrder.isDineIn) {
+                val partyText = activeOrder.partySize?.let { " · $it guests" } ?: ""
                 Surface(
                   shape = RoundedCornerShape(9999.dp),
                   color = BrandBlue.copy(alpha = 0.1f),
                   modifier = Modifier.padding(top = 4.dp)
                 ) {
                   Text(
-                    text = "Dine-In · ${activeOrder.partySize ?: 2} guests · ${activeOrder.reservationDate ?: "Today"} at ${activeOrder.reservationTime ?: "Scheduled"}",
+                    text = "Dine-In$partyText · ${activeOrder.reservationDate ?: "Today"} at ${activeOrder.reservationTime ?: "Scheduled"}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = BrandBlue,

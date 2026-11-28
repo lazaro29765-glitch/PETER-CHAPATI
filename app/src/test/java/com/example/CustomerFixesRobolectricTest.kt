@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,7 +29,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.MobilePaymentNetwork
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
+import com.example.model.CartItem
 import com.example.ui.account.AccountScreen
+import com.example.ui.cart.CartScreen
+import com.example.ui.cart.isValidEveningReservationTime
 import com.example.ui.components.CartFlyController
 import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.LocalCartFlyController
@@ -37,6 +41,7 @@ import com.example.ui.home.HomeScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -75,9 +80,15 @@ class CustomerFixesRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // 1. "Delivering to" is removed; current location appears cleanly below name
+    // 1. "Delivering to" is removed; current location appears cleanly and framelessly without dropdown click action
     assertEquals(0, composeTestRule.onAllNodesWithText("Delivering to").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("location_selector_row").assertIsDisplayed()
+    val locationRowNode = composeTestRule.onNodeWithTag("location_selector_row")
+      .assertIsDisplayed()
+      .fetchSemanticsNode()
+    assertFalse(
+      "Location row should not be clickable/dropdown",
+      SemanticsActions.OnClick in locationRowNode.config
+    )
     composeTestRule.onNodeWithTag("home_current_location_text", useUnmergedTree = true)
       .assertIsDisplayed()
       .assertTextEquals("Mikocheni B, Dar es Salaam")
@@ -266,5 +277,70 @@ class CustomerFixesRobolectricTest {
 
     assertEquals(0, controllerRef.activeFlights.size)
     assertEquals(3, controllerRef.cartPulseTrigger)
+  }
+
+  @Test
+  fun cartScreen_hidesDeliveryLocationAndPartySize_andEnforcesEveningReserveTimeFrom6Pm() {
+    // 1. Time helper checks
+    assertFalse(isValidEveningReservationTime("00:00"))
+    assertFalse(isValidEveningReservationTime("09:30"))
+    assertFalse(isValidEveningReservationTime("17:59"))
+    assertTrue(isValidEveningReservationTime("18:00"))
+    assertTrue(isValidEveningReservationTime("21:45"))
+    assertTrue(isValidEveningReservationTime("23:59"))
+
+    val sampleCart = listOf(
+      CartItem(
+        id = "chapati_default",
+        menuItemCode = "chapati",
+        name = "Chapati",
+        description = "Fresh golden flatbread",
+        unitPrice = 1000,
+        quantity = 2,
+        imageRes = R.drawable.food_chapati
+      )
+    )
+
+    var selectedInitialTime by mutableStateOf("17:59")
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        CartScreen(
+          cartItems = sampleCart,
+          onUpdateQuantity = { _, _ -> },
+          onClearCart = {},
+          onBrowseMenus = {},
+          onNavigateTab = {},
+          onBack = {},
+          currentAddress = "Mikocheni B, Dar es Salaam",
+          initialReservationTime = selectedInitialTime
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // 2. Delivery Location & Contact must be absent in Cart
+    assertEquals(0, composeTestRule.onAllNodesWithText("Delivery Location & Contact").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_directions_input").fetchSemanticsNodes().size)
+
+    // 3. Switch to Reserve Early -> Number of People must be absent
+    composeTestRule.onNodeWithTag("fulfillment_dine_in_option").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Number of People:").fetchSemanticsNodes().size)
+
+    // 4. Time below 6:00 PM (17:59) shows error and refuses to open Mobile Money Payment modal
+    composeTestRule.onNodeWithTag("reservation_time_error").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Mobile Money Payment").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithText("Unable to Continue").performScrollTo().assertIsDisplayed()
+
+    // 5. Time at 6:00 PM (18:00) allows proceeding to Payment modal
+    selectedInitialTime = "18:00"
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
   }
 }

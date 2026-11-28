@@ -194,7 +194,7 @@ data class FirestoreOrder(
       priceTzs = "TZS $totalSpent",
       paymentInfo = "${paymentProvider ?: "Mobile Money"} (${senderName ?: "Manual"})",
       fulfillmentSummary = if (fulfillmentType == "DINE_IN") {
-        "Dine-in (${partySize ?: 1} guests)"
+        partySize?.let { "Dine-in ($it guests)" } ?: "Dine-in Reservation"
       } else {
         "Delivery: ${deliveryAddress ?: "Current Location"}"
       },

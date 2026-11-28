@@ -22,19 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
@@ -69,10 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
@@ -113,6 +109,29 @@ enum class MobilePaymentProvider(val code: String, val displayName: String) {
   MIXX_BY_YAS("mixx_by_yas", "Lipa Namba Mixx by Yas")
 }
 
+internal fun isValidEveningReservationTime(timeStr: String): Boolean {
+  val parts = timeStr.trim().split(":")
+  if (parts.size != 2) return false
+  val hour = parts[0].toIntOrNull() ?: return false
+  val minute = parts[1].toIntOrNull() ?: return false
+  return hour in 18..23 && minute in 0..59
+}
+
+internal fun formatReservationDisplayTime(timeStr: String): String {
+  val parts = timeStr.trim().split(":")
+  if (parts.size != 2) return timeStr
+  val hour = parts[0].toIntOrNull() ?: return timeStr
+  val minute = parts[1].toIntOrNull() ?: return timeStr
+  if (hour !in 0..23 || minute !in 0..59) return timeStr
+  val period = if (hour >= 12) "PM" else "AM"
+  val displayHour = when {
+    hour == 0 -> 12
+    hour > 12 -> hour - 12
+    else -> hour
+  }
+  return String.format(Locale.US, "%d:%02d %s", displayHour, minute, period)
+}
+
 @Composable
 fun CartScreen(
   cartItems: List<CartItem>,
@@ -123,6 +142,7 @@ fun CartScreen(
   onNavigateTab: (NavigationTab) -> Unit,
   onBack: () -> Unit,
   currentAddress: String = "Prinsengracht 512, Dar es Salaam",
+  initialReservationTime: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val isEmpty = cartItems.isEmpty()
@@ -146,7 +166,8 @@ fun CartScreen(
         onClearCart = onClearCart,
         onOrderCreated = onOrderCreated,
         onBack = onBack,
-        defaultAddress = currentAddress
+        defaultAddress = currentAddress,
+        initialReservationTime = initialReservationTime
       )
     }
 
@@ -317,6 +338,7 @@ fun FilledCartView(
   onOrderCreated: (ActiveOrder) -> Unit,
   onBack: () -> Unit,
   defaultAddress: String = "Current Location",
+  initialReservationTime: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -325,25 +347,19 @@ fun FilledCartView(
   val subtotal = cartItems.sumOf { it.totalPrice }
   var fulfillmentType by remember { mutableStateOf(OrderFulfillmentType.DELIVERY) }
 
-  // Delivery Form State
-  var deliveryAddress by remember(defaultAddress) {
-    mutableStateOf(defaultAddress.trim().ifBlank { "Current Location" })
-  }
-  var deliveryDirections by remember { mutableStateOf("") }
-  var customerPhone by remember { mutableStateOf(UserSessionManager.getCustomerPhone(context, "+255 ")) }
-  var customerName by remember { mutableStateOf(UserSessionManager.getCustomerName(context, "Valued Customer")) }
-
-  // Dine-in Reservation Form State
+  // Dine-in Reservation Form State (Evening only, starting from 6:00 PM / 18:00)
   val calendar = remember { Calendar.getInstance() }
   val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-  val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
   var reservationDate by remember { mutableStateOf(dateFormat.format(Date())) }
-  var reservationTime by remember {
-    val h = (calendar.get(Calendar.HOUR_OF_DAY) + 1) % 24
-    mutableStateOf(String.format(Locale.US, "%02d:00", h))
+  var reservationTime by remember(initialReservationTime) {
+    val resolvedInitial = initialReservationTime?.trim()?.takeIf { it.isNotBlank() } ?: run {
+      val nextHour = calendar.get(Calendar.HOUR_OF_DAY) + 1
+      val eveningHour = if (nextHour in 18..23) nextHour else 18
+      String.format(Locale.US, "%02d:00", eveningHour)
+    }
+    mutableStateOf(resolvedInitial)
   }
-  var partySize by remember { mutableIntStateOf(2) }
   var specialInstructions by remember { mutableStateOf("") }
 
   // Delivery pricing defaults to 0 TZS (Free delivery) unless explicitly configured by Admin.
@@ -432,30 +448,33 @@ fun FilledCartView(
     )
   }
 
+  val parsedTimeParts = reservationTime.split(":")
+  val pickerInitialHour = parsedTimeParts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 18
+  val pickerInitialMinute = parsedTimeParts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+
   val timePickerDialog = remember {
     TimePickerDialog(
       context,
       { _, hourOfDay, minute ->
-        reservationTime = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+        val selected = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
+        reservationTime = selected
+        if (!isValidEveningReservationTime(selected)) {
+          submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later."
+        } else {
+          submissionError = null
+        }
       },
-      calendar.get(Calendar.HOUR_OF_DAY),
-      0,
+      pickerInitialHour,
+      pickerInitialMinute,
       true
     )
   }
 
   fun handleProceedToPayment() {
     submissionError = null
-    if (fulfillmentType == OrderFulfillmentType.DELIVERY) {
-      if (deliveryAddress.isBlank()) {
-        submissionError = "Please enter your delivery address"
-        return
-      }
-    } else {
-      if (partySize <= 0) {
-        submissionError = "Please enter number of guests"
-        return
-      }
+    if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
+      submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+      return
     }
 
     val savedPhone = com.example.data.UserSessionManager.getSavedPaymentPhone(context)
@@ -471,6 +490,12 @@ fun FilledCartView(
   }
 
   fun handleConfirmOrderWithPayment() {
+    if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
+      showPaymentModal = false
+      submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+      return
+    }
+
     if (!isPaymentConfigured) {
       submissionError = "Official payment accounts are currently awaiting owner verification. Please try again once verified."
       return
@@ -509,11 +534,11 @@ fun FilledCartView(
         serviceFee = serviceFee.toInt(),
         totalSpent = total.toInt(),
         fulfillmentType = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "DELIVERY" else "DINE_IN",
-        deliveryAddress = if (fulfillmentType == OrderFulfillmentType.DELIVERY) deliveryAddress.trim() else null,
-        deliveryDirections = deliveryDirections.trim().takeIf { fulfillmentType == OrderFulfillmentType.DELIVERY && it.isNotBlank() },
+        deliveryAddress = if (fulfillmentType == OrderFulfillmentType.DELIVERY) defaultAddress.trim().ifBlank { null } else null,
+        deliveryDirections = null,
         reservationDate = reservationDate.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
         reservationTime = reservationTime.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
-        partySize = partySize.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
+        partySize = null,
         specialInstructions = specialInstructions.trim().takeIf { it.isNotBlank() },
         paymentProvider = selectedProvider.displayName,
         senderPhone = trimmedPhone,
@@ -669,7 +694,10 @@ fun FilledCartView(
             // Option 1: Delivery
             val isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY
             Surface(
-              onClick = { fulfillmentType = OrderFulfillmentType.DELIVERY },
+              onClick = {
+                fulfillmentType = OrderFulfillmentType.DELIVERY
+                submissionError = null
+              },
               shape = RoundedCornerShape(12.dp),
               color = if (isDelivery) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
               border = androidx.compose.foundation.BorderStroke(
@@ -710,7 +738,14 @@ fun FilledCartView(
             // Option 2: Dine-In Reservation
             val isDineIn = fulfillmentType == OrderFulfillmentType.DINE_IN
             Surface(
-              onClick = { fulfillmentType = OrderFulfillmentType.DINE_IN },
+              onClick = {
+                fulfillmentType = OrderFulfillmentType.DINE_IN
+                submissionError = if (isValidEveningReservationTime(reservationTime)) {
+                  null
+                } else {
+                  "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+                }
+              },
               shape = RoundedCornerShape(12.dp),
               color = if (isDineIn) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
               border = androidx.compose.foundation.BorderStroke(
@@ -749,60 +784,9 @@ fun FilledCartView(
             }
           }
 
-          // FULFILLMENT INPUTS
-          if (fulfillmentType == OrderFulfillmentType.DELIVERY) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text(
-                text = "Delivery Location & Contact",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextOnSurface
-              )
-              Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SecondaryContainer,
-                modifier = Modifier.fillMaxWidth().testTag("delivery_location_card")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                  Text(
-                    text = "Delivery to:",
-                    fontSize = 12.sp,
-                    color = TextSubdued
-                  )
-                  Text(
-                    text = deliveryAddress,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandBlue,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-              OutlinedTextField(
-                value = deliveryDirections,
-                onValueChange = { deliveryDirections = it },
-                label = { Text("Directions / Landmark (Optional)", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().testTag("delivery_directions_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = BrandBlue,
-                  unfocusedBorderColor = BorderMuted
-                )
-              )
-              Text(
-                text = "✓ Hot deliveries dispatched to your current location.",
-                fontSize = 11.5.sp,
-                color = TextSubdued
-              )
-            }
-          } else {
-            // DINE-IN RESERVATION INPUTS
+          // FULFILLMENT INPUTS (Reserve Early only — no delivery location/contact or party size)
+          if (fulfillmentType == OrderFulfillmentType.DINE_IN) {
+            val isReserveTimeValid = isValidEveningReservationTime(reservationTime)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Text(
                 text = "Dine-In Reservation Details",
@@ -821,7 +805,7 @@ fun FilledCartView(
                   shape = RoundedCornerShape(10.dp),
                   color = BackgroundCream,
                   border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
-                  modifier = Modifier.weight(1f)
+                  modifier = Modifier.weight(1f).testTag("reservation_date_picker")
                 ) {
                   Row(
                     modifier = Modifier.padding(10.dp),
@@ -836,80 +820,59 @@ fun FilledCartView(
                   }
                 }
 
-                // Time Picker Pill
+                // Time Picker Pill (Evening 6:00 PM+)
                 Surface(
                   onClick = { timePickerDialog.show() },
                   shape = RoundedCornerShape(10.dp),
-                  color = BackgroundCream,
-                  border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
-                  modifier = Modifier.weight(1f)
+                  color = if (isReserveTimeValid) BackgroundCream else ErrorRed.copy(alpha = 0.08f),
+                  border = androidx.compose.foundation.BorderStroke(
+                    width = if (isReserveTimeValid) 1.dp else 1.5.dp,
+                    color = if (isReserveTimeValid) BorderMuted else ErrorRed
+                  ),
+                  modifier = Modifier.weight(1f).testTag("reservation_time_picker")
                 ) {
                   Row(
                     modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                   ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(16.dp))
+                    Icon(
+                      Icons.Default.Schedule,
+                      contentDescription = null,
+                      tint = if (isReserveTimeValid) BrandBlue else ErrorRed,
+                      modifier = Modifier.size(16.dp)
+                    )
                     Column {
-                      Text("Preferred Time", fontSize = 10.sp, color = TextSubdued)
-                      Text(reservationTime, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                      Text(
+                        text = "Time (From 6:00 PM)",
+                        fontSize = 10.sp,
+                        color = if (isReserveTimeValid) TextSubdued else ErrorRed
+                      )
+                      Text(
+                        text = formatReservationDisplayTime(reservationTime),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isReserveTimeValid) TextOnSurface else ErrorRed
+                      )
                     }
                   }
                 }
               }
 
-              // Number of People (Mandatory Party Size)
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  Icon(Icons.Default.Group, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
-                  Text("Number of People:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  modifier = Modifier
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(BackgroundCream)
-                    .padding(4.dp)
-                ) {
-                  Surface(
-                    onClick = { if (partySize > 1) partySize-- },
-                    shape = CircleShape,
-                    color = SurfacePure,
-                    modifier = Modifier.size(32.dp)
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      Text("−", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                  }
-
-                  Text(
-                    text = "$partySize",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(24.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                  )
-
-                  Surface(
-                    onClick = { if (partySize < 20) partySize++ },
-                    shape = CircleShape,
-                    color = BrandBlue,
-                    modifier = Modifier.size(32.dp)
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SurfacePure)
-                    }
-                  }
-                }
+              if (!isReserveTimeValid) {
+                Text(
+                  text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  color = ErrorRed,
+                  modifier = Modifier.testTag("reservation_time_error")
+                )
+              } else {
+                Text(
+                  text = "Evening reservations start from 6:00 PM onwards.",
+                  fontSize = 11.5.sp,
+                  color = TextSubdued
+                )
               }
 
               OutlinedTextField(
@@ -954,7 +917,7 @@ fun FilledCartView(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Text("Fulfillment", fontSize = 13.5.sp, color = TextSubdued)
           Text(
-            if (fulfillmentType == OrderFulfillmentType.DELIVERY) "Doorstep Delivery" else "Reserve Early ($partySize people)",
+            if (fulfillmentType == OrderFulfillmentType.DELIVERY) "Doorstep Delivery" else "Reserve Early",
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextOnSurface
@@ -1071,6 +1034,11 @@ fun FilledCartView(
     if (showPaymentModal) {
       AlertDialog(
         onDismissRequest = { if (!isSubmitting) showPaymentModal = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 24.dp)
+          .widthIn(max = 420.dp),
         shape = RoundedCornerShape(20.dp),
         containerColor = SurfacePure,
         title = {
