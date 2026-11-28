@@ -1,19 +1,14 @@
 package com.example.ui.home
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -62,7 +56,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -434,7 +427,7 @@ fun HomeTopHeader(
 
     Spacer(modifier = Modifier.height(10.dp))
 
-    // 2. Deliver to location address bar (clean, sleek, clickable card)
+    // 2. Current location row directly below the name header
     Surface(
       onClick = { onOpenLocationPicker() },
       shape = LocationBarShape,
@@ -449,31 +442,30 @@ fun HomeTopHeader(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 9.dp),
+          .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.weight(1f)
         ) {
-          Column {
-            Text(
-              text = "Delivering to",
-              fontSize = 10.sp,
-              fontWeight = FontWeight.Medium,
-              color = TextSubdued,
-              lineHeight = 12.sp
-            )
-            Text(
-              text = currentLocation,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
+          Icon(
+            imageVector = Icons.Default.LocationOn,
+            contentDescription = "Current location",
+            tint = BrandBlue,
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = currentLocation,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextOnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("home_current_location_text")
+          )
         }
 
         Icon(
@@ -554,32 +546,33 @@ fun PromoBannerCarousel(
   modifier: Modifier = Modifier,
 ) {
   if (banners.isEmpty()) return
-  var currentIndex by remember { mutableIntStateOf(0) }
-  var isInteracting by remember { mutableStateOf(false) }
+  val coroutineScope = rememberCoroutineScope()
+  val pageCount = if (banners.size > 1) banners.size * 1000 else banners.size
+  val initialPage = if (banners.size > 1) banners.size * 500 else 0
+  val pagerState = rememberPagerState(
+    initialPage = initialPage,
+    pageCount = { pageCount }
+  )
 
-  LaunchedEffect(banners.size) {
-    if (currentIndex >= banners.size) {
-      currentIndex = 0
+  // Auto-advance every 3s when idle; immediately pauses and resets when user swipes either way
+  LaunchedEffect(banners.size, pagerState.settledPage, pagerState.isScrollInProgress) {
+    if (banners.size > 1 && !pagerState.isScrollInProgress) {
+      delay(3000L)
+      val nextPage = if (pagerState.currentPage + 1 < pageCount) pagerState.currentPage + 1 else initialPage
+      pagerState.animateScrollToPage(
+        page = nextPage,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+      )
     }
   }
 
-  // Auto-scroll every 3 seconds: all contents move in 1 direction (always sliding to the left)
-  LaunchedEffect(banners.size, isInteracting) {
-    if (banners.size > 1 && !isInteracting) {
-      while (true) {
-        delay(3000L)
-        currentIndex = (currentIndex + 1) % banners.size
-      }
-    }
-  }
-
-  var dragTotal by remember { mutableFloatStateOf(0f) }
+  val activeBannerIndex = if (banners.isNotEmpty()) pagerState.currentPage % banners.size else 0
 
   Column(
     modifier = modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    // 1. THE FIXED BLUE BANNER (Container stays completely stationary in place)
+    // 1. THE FIXED BLUE BANNER (Container stays stationary while contents swipe freely left or right)
     Box(
       modifier = Modifier
         .padding(horizontal = 20.dp)
@@ -587,52 +580,17 @@ fun PromoBannerCarousel(
         .height(160.dp)
         .clip(RoundedCornerShape(24.dp))
         .background(Color(0xFF1A66FF)) // Pure solid blue interior
-        .pointerInput(banners.size) {
-          detectHorizontalDragGestures(
-            onDragStart = {
-              isInteracting = true
-              dragTotal = 0f
-            },
-            onDragEnd = {
-              if (dragTotal < -40f) {
-                // Swiped left -> move to next banner
-                currentIndex = (currentIndex + 1) % banners.size
-              } else if (dragTotal > 40f) {
-                // Swiped right -> previous banner
-                currentIndex = if (currentIndex - 1 < 0) banners.size - 1 else currentIndex - 1
-              }
-              isInteracting = false
-            },
-            onDragCancel = {
-              isInteracting = false
-            },
-            onHorizontalDrag = { _, dragAmount ->
-              dragTotal += dragAmount
-            }
-          )
-        }
         .testTag("promo_banner_fixed_container")
     ) {
-      // 2. CONTENTS CHANGE IN 1 DIRECTION (Always smoothly sliding to the left)
-      AnimatedContent(
-        targetState = currentIndex,
-        transitionSpec = {
-          // Slide in from right (+width), slide out to left (-width)
-          slideInHorizontally(
-            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-            initialOffsetX = { fullWidth -> fullWidth }
-          ) + fadeIn(
-            animationSpec = tween(durationMillis = 350)
-          ) togetherWith slideOutHorizontally(
-            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-            targetOffsetX = { fullWidth -> -fullWidth }
-          ) + fadeOut(
-            animationSpec = tween(durationMillis = 350)
-          )
-        },
-        label = "banner_contents_one_direction_slide"
-      ) { targetIndex ->
-        val banner = banners[targetIndex % banners.size]
+      // 2. BIDIRECTIONAL SWIPEABLE CONTENTS (User can swipe left or right anytime without waiting)
+      HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier
+          .fillMaxSize()
+          .testTag("promo_banner_pager")
+      ) { pageIndex ->
+        val banner = banners[pageIndex % banners.size]
         Box(
           modifier = Modifier
             .fillMaxSize()
@@ -724,7 +682,7 @@ fun PromoBannerCarousel(
       verticalAlignment = Alignment.CenterVertically
     ) {
       banners.indices.forEach { index ->
-        val isSelected = currentIndex == index
+        val isSelected = activeBannerIndex == index
         Box(
           modifier = Modifier
             .height(5.dp)
@@ -733,7 +691,17 @@ fun PromoBannerCarousel(
             .background(
               if (isSelected) Color(0xFF1A66FF) else Color(0xFFCBD5E1)
             )
-            .clickable { currentIndex = index }
+            .clickable {
+              val currentMod = pagerState.currentPage % banners.size
+              val targetPage = (pagerState.currentPage + (index - currentMod)).coerceIn(0, pageCount - 1)
+              coroutineScope.launch {
+                pagerState.animateScrollToPage(
+                  page = targetPage,
+                  animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                )
+              }
+            }
+            .testTag("promo_banner_dot_$index")
         )
       }
     }

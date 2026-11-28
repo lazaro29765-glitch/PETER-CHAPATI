@@ -1170,89 +1170,152 @@ fun FilledCartView(
               }
             }
 
-            // Saved Mobile Payment Option (configured in Settings)
-            val savedPhone = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentPhone(context) }
-            val savedName = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentName(context) }
-            val isUsingSaved = savedPhone.isNotBlank() && senderPhoneInput == savedPhone && (savedName.isBlank() || senderNameInput == savedName)
+            // Saved Mobile Payment Options (configured in Settings - supports multiple numbers & networks)
+            val savedMethods = remember(showPaymentModal) {
+              com.example.data.UserSessionManager.getSavedPaymentMethods(context)
+            }
+            if (savedMethods.isNotEmpty()) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                savedMethods.forEachIndexed { index, method ->
+                  val isUsingSaved = senderPhoneInput == method.phoneNumber &&
+                    (method.accountName.isBlank() || senderNameInput == method.accountName)
 
-            if (savedPhone.isNotBlank()) {
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
-                border = androidx.compose.foundation.BorderStroke(
-                  1.5.dp,
-                  if (isUsingSaved) BrandBlue else BorderMuted
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clickable {
-                    senderPhoneInput = savedPhone
-                    if (savedName.isNotBlank()) {
-                      senderNameInput = savedName
-                    }
-                  }
-                  .testTag("saved_payment_option_card")
-              ) {
-                Row(
-                  modifier = Modifier.padding(12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
                   Surface(
-                    shape = CircleShape,
-                    color = if (isUsingSaved) BrandBlue else Color(0xFFE5E7EB),
-                    modifier = Modifier.size(22.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
+                    border = androidx.compose.foundation.BorderStroke(
+                      1.5.dp,
+                      if (isUsingSaved) BrandBlue else BorderMuted
+                    ),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clickable {
+                        senderPhoneInput = method.phoneNumber
+                        if (method.accountName.isNotBlank()) {
+                          senderNameInput = method.accountName
+                        }
+                      }
+                      .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")
                   ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      if (isUsingSaved) {
-                        Icon(
-                          imageVector = Icons.Default.Check,
-                          contentDescription = null,
-                          tint = SurfacePure,
-                          modifier = Modifier.size(14.dp)
+                    Row(
+                      modifier = Modifier.padding(12.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                      com.example.ui.components.PaymentNetworkIcon(
+                        network = method.network,
+                        size = 32.dp
+                      )
+
+                      Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                          Text(
+                            text = method.network.displayName,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isUsingSaved) BrandBlue else TextOnSurface
+                          )
+                          if (method.isDefault) {
+                            Surface(
+                              shape = RoundedCornerShape(4.dp),
+                              color = Color(0xFFDCFCE7)
+                            ) {
+                              Text(
+                                text = "Default",
+                                fontSize = 9.5.sp,
+                                color = Color(0xFF15803D),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                              )
+                            }
+                          }
+                        }
+                        Text(
+                          text = "${method.phoneNumber}${if (method.accountName.isNotBlank()) " • ${method.accountName}" else ""}",
+                          fontSize = 12.sp,
+                          color = TextSubdued
                         )
                       }
+
+                      Text(
+                        text = if (isUsingSaved) "Applied" else "Use this",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandBlue
+                      )
                     }
                   }
+                }
+              }
+            } else {
+              val savedPhone = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentPhone(context) }
+              val savedName = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentName(context) }
+              val isUsingSaved = savedPhone.isNotBlank() && senderPhoneInput == savedPhone && (savedName.isBlank() || senderNameInput == savedName)
 
-                  Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(6.dp)
+              if (savedPhone.isNotBlank()) {
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
+                  border = androidx.compose.foundation.BorderStroke(
+                    1.5.dp,
+                    if (isUsingSaved) BrandBlue else BorderMuted
+                  ),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                      senderPhoneInput = savedPhone
+                      if (savedName.isNotBlank()) {
+                        senderNameInput = savedName
+                      }
+                    }
+                    .testTag("saved_payment_option_card")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                  ) {
+                    Surface(
+                      shape = CircleShape,
+                      color = if (isUsingSaved) BrandBlue else Color(0xFFE5E7EB),
+                      modifier = Modifier.size(22.dp)
                     ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        if (isUsingSaved) {
+                          Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = SurfacePure,
+                            modifier = Modifier.size(14.dp)
+                          )
+                        }
+                      }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
                       Text(
                         text = "Saved Mobile Payment",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isUsingSaved) BrandBlue else TextOnSurface
                       )
-                      Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color(0xFFDCFCE7),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                      ) {
-                        Text(
-                          text = "Saved in Settings",
-                          fontSize = 9.5.sp,
-                          color = Color(0xFF15803D),
-                          fontWeight = FontWeight.Bold,
-                          modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                      }
+                      Text(
+                        text = "$savedPhone${if (savedName.isNotBlank()) " • $savedName" else ""}",
+                        fontSize = 12.sp,
+                        color = TextSubdued
+                      )
                     }
+
                     Text(
-                      text = "$savedPhone${if (savedName.isNotBlank()) " • $savedName" else ""}",
-                      fontSize = 12.sp,
-                      color = TextSubdued
+                      text = if (isUsingSaved) "Applied" else "Use this",
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = BrandBlue
                     )
                   }
-
-                  Text(
-                    text = if (isUsingSaved) "Applied" else "Use this",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandBlue
-                  )
                 }
               }
             }

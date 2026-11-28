@@ -2,6 +2,40 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class MobilePaymentNetwork(
+  val id: String,
+  val displayName: String,
+  val brandColorHex: Long
+) {
+  MIXX_BY_YAS("mixx_by_yas", "Mixx by Yas", 0xFF0057B8),
+  HALOPESA("halopesa", "Halopesa", 0xFFFF6D00),
+  MPESA("mpesa", "Mpesa", 0xFFE60000),
+  AIRTEL_MONEY("airtel_money", "Airtel Money", 0xFFD90429);
+
+  companion object {
+    fun fromString(raw: String?): MobilePaymentNetwork {
+      val clean = raw?.trim()?.lowercase().orEmpty()
+      return when {
+        clean.contains("halopesa") || clean.contains("halo") -> HALOPESA
+        clean.contains("mpesa") || clean.contains("m-pesa") || clean.contains("vodacom") -> MPESA
+        clean.contains("airtel") -> AIRTEL_MONEY
+        else -> MIXX_BY_YAS
+      }
+    }
+  }
+}
+
+data class SavedPaymentMethod(
+  val id: String = UUID.randomUUID().toString(),
+  val phoneNumber: String,
+  val accountName: String,
+  val network: MobilePaymentNetwork = MobilePaymentNetwork.MIXX_BY_YAS,
+  val isDefault: Boolean = false
+)
 
 /**
  * Manages ordinary local session UI preferences and saved mobile money preferences.
@@ -27,6 +61,7 @@ object UserSessionManager {
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
   private const val KEY_SAVED_PAYMENT_PROVIDER = "saved_payment_provider"
+  private const val KEY_SAVED_PAYMENT_METHODS_JSON = "saved_payment_methods_json"
 
   private val ADMIN_EMAIL_ALLOWLIST = setOf(
     "peterchapati.dev@gmail.com",
@@ -184,30 +219,188 @@ object UserSessionManager {
     }
   }
 
+  fun getSavedPaymentMethods(context: Context): List<SavedPaymentMethod> {
+    val prefs = getPrefs(context)
+    val rawJson = prefs.getString(KEY_SAVED_PAYMENT_METHODS_JSON, null)
+    if (!rawJson.isNullOrBlank()) {
+      try {
+        val arr = JSONArray(rawJson)
+        val list = mutableListOf<SavedPaymentMethod>()
+        for (i in 0 until arr.length()) {
+          val obj = arr.optJSONObject(i) ?: continue
+          val phone = obj.optString("phoneNumber", "").trim()
+          if (phone.isBlank()) continue
+          list.add(
+            SavedPaymentMethod(
+              id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() },
+              phoneNumber = phone,
+              accountName = obj.optString("accountName", "").trim(),
+              network = MobilePaymentNetwork.fromString(obj.optString("network", "")),
+              isDefault = obj.optBoolean("isDefault", i == 0)
+            )
+          )
+        }
+        if (list.isNotEmpty()) {
+          return normalizeDefaultFlag(list)
+        }
+      } catch (_: Exception) {
+      }
+    }
+
+    // Migrate legacy single saved payment entry if present
+    val legacyPhone = prefs.getString(KEY_SAVED_PAYMENT_PHONE, null)?.trim().orEmpty()
+    if (legacyPhone.isNotBlank()) {
+      val legacyName = prefs.getString(KEY_SAVED_PAYMENT_NAME, null)?.trim().orEmpty()
+      val legacyNetwork = MobilePaymentNetwork.fromString(
+        prefs.getString(KEY_SAVED_PAYMENT_PROVIDER, null)
+      )
+      return listOf(
+        SavedPaymentMethod(
+          id = "legacy_default",
+          phoneNumber = legacyPhone,
+          accountName = legacyName,
+          network = legacyNetwork,
+          isDefault = true
+        )
+      )
+    }
+
+    return emptyList()
+  }
+
+  fun addOrUpdateSavedPaymentMethod(
+    context: Context,
+    method: SavedPaymentMethod
+  ): List<SavedPaymentMethod> {
+    val cleanPhone = method.phoneNumber.trim()
+    val cleanName = method.accountName.trim()
+    if (cleanPhone.isBlank()) return getSavedPaymentMethods(context)
+
+    val current = getSavedPaymentMethods(context).toMutableList()
+    val existingById = current.indexOfFirst { it.id == method.id }
+    val existingByNumberAndNetwork = current.indexOfFirst {
+      it.phoneNumber == cleanPhone && it.network == method.network
+    }
+    val targetIndex = when {
+      existingById >= 0 -> existingById
+      existingByNumberAndNetwork >= 0 -> existingByNumberAndNetwork
+      else -> -1
+    }
+
+    val updatedItem = method.copy(
+      id = if (targetIndex >= 0) current[targetIndex].id else method.id.ifBlank { UUID.randomUUID().toString() },
+      phoneNumber = cleanPhone,
+      accountName = cleanName,
+      isDefault = method.isDefault || current.isEmpty() || (targetIndex >= 0 && current[targetIndex].isDefault)
+    )
+
+    if (updatedItem.isDefault) {
+      for (i in current.indices) {
+        current[i] = current[i].copy(isDefault = false)
+      }
+    }
+
+    if (targetIndex >= 0) {
+      current[targetIndex] = updatedItem
+    } else {
+      current.add(updatedItem)
+    }
+
+    val normalized = normalizeDefaultFlag(current)
+    persistSavedPaymentMethods(context, normalized)
+    return normalized
+  }
+
+  fun removeSavedPaymentMethod(context: Context, methodId: String): List<SavedPaymentMethod> {
+    val filtered = getSavedPaymentMethods(context).filterNot { it.id == methodId }
+    val normalized = normalizeDefaultFlag(filtered)
+    persistSavedPaymentMethods(context, normalized)
+    return normalized
+  }
+
+  fun setDefaultSavedPaymentMethod(context: Context, methodId: String): List<SavedPaymentMethod> {
+    val current = getSavedPaymentMethods(context)
+    if (current.none { it.id == methodId }) return current
+    val updated = current.map { it.copy(isDefault = it.id == methodId) }
+    persistSavedPaymentMethods(context, updated)
+    return updated
+  }
+
+  private fun normalizeDefaultFlag(methods: List<SavedPaymentMethod>): List<SavedPaymentMethod> {
+    if (methods.isEmpty()) return emptyList()
+    val firstDefaultIdx = methods.indexOfFirst { it.isDefault }.let { if (it >= 0) it else 0 }
+    return methods.mapIndexed { idx, item -> item.copy(isDefault = idx == firstDefaultIdx) }
+  }
+
+  private fun persistSavedPaymentMethods(context: Context, methods: List<SavedPaymentMethod>) {
+    val arr = JSONArray()
+    methods.forEach { item ->
+      arr.put(
+        JSONObject().apply {
+          put("id", item.id)
+          put("phoneNumber", item.phoneNumber)
+          put("accountName", item.accountName)
+          put("network", item.network.id)
+          put("isDefault", item.isDefault)
+        }
+      )
+    }
+
+    val primary = methods.firstOrNull { it.isDefault } ?: methods.firstOrNull()
+    getPrefs(context).edit().apply {
+      putString(KEY_SAVED_PAYMENT_METHODS_JSON, arr.toString())
+      if (primary != null) {
+        putString(KEY_SAVED_PAYMENT_PHONE, primary.phoneNumber)
+        putString(KEY_SAVED_PAYMENT_NAME, primary.accountName)
+        putString(KEY_SAVED_PAYMENT_PROVIDER, primary.network.displayName)
+      } else {
+        remove(KEY_SAVED_PAYMENT_PHONE)
+        remove(KEY_SAVED_PAYMENT_NAME)
+        remove(KEY_SAVED_PAYMENT_PROVIDER)
+      }
+      apply()
+    }
+  }
+
   fun getSavedPaymentPhone(context: Context): String {
+    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
+      ?: getSavedPaymentMethods(context).firstOrNull()
+    if (primary != null) return primary.phoneNumber
     return getPrefs(context).getString(KEY_SAVED_PAYMENT_PHONE, null)
       ?: getPrefs(context).getString(KEY_CUSTOMER_PHONE, null)
       ?: ""
   }
 
   fun getSavedPaymentName(context: Context): String {
+    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
+      ?: getSavedPaymentMethods(context).firstOrNull()
+    if (primary != null) return primary.accountName
     return getPrefs(context).getString(KEY_SAVED_PAYMENT_NAME, null)
       ?: getPrefs(context).getString(KEY_CUSTOMER_NAME, null)
       ?: ""
   }
 
   fun getSavedPaymentProvider(context: Context): String {
-    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PROVIDER, "Lipa Namba Mixx by Yas")
-      ?: "Lipa Namba Mixx by Yas"
+    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
+      ?: getSavedPaymentMethods(context).firstOrNull()
+    if (primary != null) return primary.network.displayName
+    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PROVIDER, MobilePaymentNetwork.MIXX_BY_YAS.displayName)
+      ?: MobilePaymentNetwork.MIXX_BY_YAS.displayName
   }
 
-  fun savePaymentMethod(context: Context, phone: String, name: String, provider: String = "Lipa Namba Mixx by Yas") {
-    getPrefs(context).edit().apply {
-      putString(KEY_SAVED_PAYMENT_PHONE, phone.trim())
-      putString(KEY_SAVED_PAYMENT_NAME, name.trim())
-      putString(KEY_SAVED_PAYMENT_PROVIDER, provider.trim())
-      apply()
-    }
+  fun savePaymentMethod(context: Context, phone: String, name: String, provider: String = MobilePaymentNetwork.MIXX_BY_YAS.displayName) {
+    val cleanPhone = phone.trim()
+    val cleanName = name.trim()
+    if (cleanPhone.isBlank()) return
+    addOrUpdateSavedPaymentMethod(
+      context = context,
+      method = SavedPaymentMethod(
+        phoneNumber = cleanPhone,
+        accountName = cleanName,
+        network = MobilePaymentNetwork.fromString(provider),
+        isDefault = true
+      )
+    )
   }
 
   fun getDeliveryFeePref(context: Context): Int {
@@ -238,6 +431,7 @@ object UserSessionManager {
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)
       remove(KEY_SAVED_PAYMENT_PROVIDER)
+      remove(KEY_SAVED_PAYMENT_METHODS_JSON)
       apply()
     }
   }

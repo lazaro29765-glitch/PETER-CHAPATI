@@ -1,5 +1,10 @@
 package com.example.ui.account
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.data.SavedPaymentMethod
 import com.example.data.UserSessionManager
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirestoreUserRepository
@@ -99,27 +105,143 @@ fun AccountScreen(
   var profilePhone by remember(userPhone) { mutableStateOf(userPhone) }
   var userAddress by remember(currentAddress) { mutableStateOf(currentAddress) }
 
-  var showHelpDialog by remember { mutableStateOf(false) }
-  var showEditProfileDialog by remember { mutableStateOf(false) }
-  var showPrivacyDialog by remember { mutableStateOf(false) }
-  var showSecurityDialog by remember { mutableStateOf(false) }
+  var activeSubPage by remember { mutableStateOf(AccountSubPage.NONE) }
   var showLogoutDialog by remember { mutableStateOf(false) }
-  var showPaymentSettingsDialog by remember { mutableStateOf(false) }
-  var savedPaymentPhone by remember {
-    mutableStateOf(com.example.data.UserSessionManager.getSavedPaymentPhone(context))
-  }
-  var savedPaymentName by remember {
-    mutableStateOf(com.example.data.UserSessionManager.getSavedPaymentName(context))
-  }
-  var savedPaymentProvider by remember {
-    mutableStateOf(com.example.data.UserSessionManager.getSavedPaymentProvider(context))
-  }
 
+  var savedPaymentMethods by remember {
+    mutableStateOf(UserSessionManager.getSavedPaymentMethods(context))
+  }
+  val primaryPayment = savedPaymentMethods.firstOrNull { it.isDefault } ?: savedPaymentMethods.firstOrNull()
+  val savedPaymentPhone = primaryPayment?.phoneNumber ?: UserSessionManager.getSavedPaymentPhone(context)
+  val savedPaymentName = primaryPayment?.accountName ?: UserSessionManager.getSavedPaymentName(context)
 
   var isRefreshing by remember { mutableStateOf(false) }
 
+  val hasActiveSession = isLoggedIn ||
+    UserSessionManager.isLoggedIn(context) ||
+    com.example.data.AuthRepository.isFirebaseSignedIn()
+  val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession) {
+    if (!hasActiveSession) {
+      null
+    } else {
+      userPhotoUrl?.takeIf { it.isNotBlank() }
+        ?: UserSessionManager.getUserPhotoUrl(context)
+        ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+    }
+  }
+
+  AnimatedContent(
+    targetState = activeSubPage,
+    transitionSpec = {
+      fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+    },
+    label = "account_subpage_transition",
+    modifier = modifier.fillMaxSize()
+  ) { currentSubPage ->
+    if (currentSubPage != AccountSubPage.NONE) {
+      when (currentSubPage) {
+        AccountSubPage.SAVED_PAYMENT_METHODS -> {
+          SavedPaymentMethodsFullPage(
+            savedMethods = savedPaymentMethods,
+            onAddOrUpdateMethod = { method ->
+              savedPaymentMethods = UserSessionManager.addOrUpdateSavedPaymentMethod(context, method)
+              if (profilePhone.isBlank() && method.phoneNumber.isNotBlank()) {
+                profilePhone = method.phoneNumber
+              }
+              if ((profileName.isBlank() || profileName == "Valued Customer") && method.accountName.isNotBlank()) {
+                profileName = method.accountName
+              }
+              onProfileUpdated(profileName, profilePhone)
+              val currentUser = try {
+                FirebaseClient.getAuth().currentUser
+              } catch (_: Exception) {
+                null
+              }
+              if (currentUser != null && (method.phoneNumber.isNotBlank() || method.accountName.isNotBlank())) {
+                coroutineScope.launch {
+                  FirestoreUserRepository(context).upsertCustomerProfile(
+                    user = currentUser,
+                    fallbackFullName = profileName.takeIf { it.isNotBlank() && it != "Valued Customer" },
+                    fallbackPhone = profilePhone.takeIf { it.isNotBlank() }
+                  )
+                }
+              }
+            },
+            onRemoveMethod = { methodId ->
+              savedPaymentMethods = UserSessionManager.removeSavedPaymentMethod(context, methodId)
+            },
+            onSetDefaultMethod = { methodId ->
+              savedPaymentMethods = UserSessionManager.setDefaultSavedPaymentMethod(context, methodId)
+            },
+            onBack = { activeSubPage = AccountSubPage.NONE }
+          )
+        }
+        AccountSubPage.EDIT_PROFILE -> {
+          EditProfileFullPage(
+            initialName = profileName,
+            initialPhone = profilePhone,
+            initialAddress = userAddress,
+            userEmail = userEmail,
+            userPhotoUrl = resolvedPhotoUrl,
+            onSaveProfile = { editName, editPhone, editAddress ->
+              if (editName.isNotBlank()) profileName = editName.trim()
+              if (editPhone.isNotBlank()) profilePhone = editPhone.trim()
+              if (editAddress.isNotBlank()) {
+                userAddress = editAddress.trim()
+                onAddressUpdated(userAddress)
+              }
+              UserSessionManager.saveSession(
+                context = context,
+                email = userEmail,
+                fullName = profileName,
+                phone = profilePhone
+              )
+              onProfileUpdated(profileName, profilePhone)
+              val currentUser = try {
+                FirebaseClient.getAuth().currentUser
+              } catch (_: Exception) {
+                null
+              }
+              if (currentUser != null) {
+                coroutineScope.launch {
+                  FirestoreUserRepository(context).upsertCustomerProfile(
+                    user = currentUser,
+                    fallbackFullName = profileName,
+                    fallbackPhone = profilePhone
+                  )
+                }
+              }
+              activeSubPage = AccountSubPage.NONE
+            },
+            onBack = { activeSubPage = AccountSubPage.NONE }
+          )
+        }
+        AccountSubPage.PRIVACY -> {
+          PrivacyPolicyFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
+        }
+        AccountSubPage.LOGIN_AND_SECURITY -> {
+          LoginSecurityFullPage(
+            isLoggedIn = isLoggedIn,
+            profileName = profileName,
+            userEmail = userEmail,
+            profilePhone = profilePhone,
+            onSwitchAccount = {
+              activeSubPage = AccountSubPage.NONE
+              onOpenLogin()
+            },
+            onBack = { activeSubPage = AccountSubPage.NONE }
+          )
+        }
+        AccountSubPage.HELP_SUPPORT -> {
+          HelpSupportFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
+        }
+        AccountSubPage.NONE -> Unit
+      }
+      return@AnimatedContent
+    }
+
   Box(
-    modifier = modifier
+    modifier = Modifier
       .fillMaxSize()
       .background(BackgroundCream)
       .testTag("account_screen_root")
@@ -139,9 +261,7 @@ fun AccountScreen(
                 profilePhone = restored.phone
               }
             }
-            savedPaymentPhone = com.example.data.UserSessionManager.getSavedPaymentPhone(context)
-            savedPaymentName = com.example.data.UserSessionManager.getSavedPaymentName(context)
-            savedPaymentProvider = com.example.data.UserSessionManager.getSavedPaymentProvider(context)
+            savedPaymentMethods = UserSessionManager.getSavedPaymentMethods(context)
             val elapsed = System.currentTimeMillis() - startMs
             if (elapsed < 380L) delay(380L - elapsed)
           } finally {
@@ -211,7 +331,7 @@ fun AccountScreen(
           modifier = Modifier.size(40.dp)
         ) {
           IconButton(
-            onClick = { showHelpDialog = true },
+            onClick = { activeSubPage = AccountSubPage.HELP_SUPPORT },
             modifier = Modifier.fillMaxSize().testTag("settings_help_button")
           ) {
             Icon(
@@ -232,19 +352,6 @@ fun AccountScreen(
         ?: savedPaymentName.takeIf { it.isNotBlank() }
         ?: "Valued Customer"
       val displayPhone = profilePhone.ifBlank { savedPaymentPhone }
-
-      val hasActiveSession = isLoggedIn ||
-        com.example.data.UserSessionManager.isLoggedIn(context) ||
-        com.example.data.AuthRepository.isFirebaseSignedIn()
-      val resolvedPhotoUrl = remember(userPhotoUrl, hasActiveSession) {
-        if (!hasActiveSession) {
-          null
-        } else {
-          userPhotoUrl?.takeIf { it.isNotBlank() }
-            ?: com.example.data.UserSessionManager.getUserPhotoUrl(context)
-            ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
-        }
-      }
 
       Surface(
         shape = RoundedCornerShape(20.dp),
@@ -324,7 +431,7 @@ fun AccountScreen(
 
           // Edit Profile Action Button
           IconButton(
-            onClick = { showEditProfileDialog = true },
+            onClick = { activeSubPage = AccountSubPage.EDIT_PROFILE },
             modifier = Modifier
               .size(48.dp)
               .testTag("edit_profile_button")
@@ -422,12 +529,25 @@ fun AccountScreen(
 
             HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
 
-            // Row 2: Saved Mobile Payment Method
+            // Row 2: Saved Mobile Payment Method (supports multiple numbers & networks)
+            val savedPaymentSubtitle = when {
+              savedPaymentMethods.isNotEmpty() -> {
+                val primary = savedPaymentMethods.firstOrNull { it.isDefault } ?: savedPaymentMethods.first()
+                val extraCount = savedPaymentMethods.size - 1
+                if (extraCount > 0) {
+                  "${primary.phoneNumber} (${primary.network.displayName}) • +$extraCount more"
+                } else {
+                  "${primary.phoneNumber} (${primary.network.displayName})"
+                }
+              }
+              savedPaymentPhone.isNotBlank() -> "$savedPaymentPhone (${if (savedPaymentName.isNotBlank()) savedPaymentName else "Mixx by Yas"})"
+              else -> "Add numbers for Mixx by Yas, Halopesa, Mpesa & Airtel Money"
+            }
             SettingsLinkRow(
               icon = Icons.Default.Phone,
               title = "Saved Mobile Payment",
-              subtitle = if (savedPaymentPhone.isNotBlank()) "$savedPaymentPhone (${if (savedPaymentName.isNotBlank()) savedPaymentName else "Mixx by Yas"})" else "Save mobile payment details for quick orders",
-              onClick = { showPaymentSettingsDialog = true },
+              subtitle = savedPaymentSubtitle,
+              onClick = { activeSubPage = AccountSubPage.SAVED_PAYMENT_METHODS },
               testTag = "settings_saved_payment"
             )
 
@@ -437,7 +557,7 @@ fun AccountScreen(
             SettingsLinkRow(
               icon = Icons.Default.Security,
               title = "Privacy",
-              onClick = { showPrivacyDialog = true },
+              onClick = { activeSubPage = AccountSubPage.PRIVACY },
               testTag = "settings_privacy"
             )
 
@@ -447,7 +567,7 @@ fun AccountScreen(
             SettingsLinkRow(
               icon = Icons.Default.Lock,
               title = "Login & security",
-              onClick = { showSecurityDialog = true },
+              onClick = { activeSubPage = AccountSubPage.LOGIN_AND_SECURITY },
               testTag = "settings_security"
             )
           }
@@ -526,172 +646,6 @@ fun AccountScreen(
     }
     }
 
-    // Dialogs for functional buttons
-    if (showHelpDialog) {
-      androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showHelpDialog = false },
-        title = {
-          Text("Help & Customer Support", fontWeight = FontWeight.Bold)
-        },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("We're here to assist you with your orders and inquiries.", fontSize = 13.sp, color = TextSubdued)
-            Text("📞 Hotline: +255 754 000 111", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text("💬 WhatsApp: +255 754 000 111", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text("✉️ Email: support@peterchapati.co.tz", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text("🕒 Kitchen Hours: 6:30 AM – 10:00 PM Daily", fontSize = 12.sp, color = TextSubdued)
-          }
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = { showHelpDialog = false },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = DarkGreenButton)
-          ) {
-            Text("Close")
-          }
-        }
-      )
-    }
-
-    if (showEditProfileDialog) {
-      var editName by remember { mutableStateOf(profileName) }
-      var editPhone by remember { mutableStateOf(profilePhone) }
-      var editAddress by remember { mutableStateOf(userAddress) }
-
-      androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showEditProfileDialog = false },
-        title = { Text("Edit Profile", fontWeight = FontWeight.Bold) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.material3.OutlinedTextField(
-              value = editName,
-              onValueChange = { editName = it },
-              label = { Text("Full Name") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth()
-            )
-            androidx.compose.material3.OutlinedTextField(
-              value = editPhone,
-              onValueChange = { editPhone = it },
-              label = { Text("Phone Number") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth()
-            )
-            androidx.compose.material3.OutlinedTextField(
-              value = editAddress,
-              onValueChange = { editAddress = it },
-              label = { Text("Delivery Address") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth()
-            )
-          }
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = {
-              if (editName.isNotBlank()) profileName = editName.trim()
-              if (editPhone.isNotBlank()) profilePhone = editPhone.trim()
-              if (editAddress.isNotBlank()) {
-                userAddress = editAddress.trim()
-                onAddressUpdated(userAddress)
-              }
-              com.example.data.UserSessionManager.saveSession(
-                context = context,
-                email = userEmail,
-                fullName = profileName,
-                phone = profilePhone
-              )
-              onProfileUpdated(profileName, profilePhone)
-              val currentUser = try {
-                FirebaseClient.getAuth().currentUser
-              } catch (_: Exception) {
-                null
-              }
-              if (currentUser != null) {
-                coroutineScope.launch {
-                  FirestoreUserRepository(context).upsertCustomerProfile(
-                    user = currentUser,
-                    fallbackFullName = profileName,
-                    fallbackPhone = profilePhone
-                  )
-                }
-              }
-              showEditProfileDialog = false
-            },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = DarkGreenButton)
-          ) {
-            Text("Save")
-          }
-        },
-        dismissButton = {
-          androidx.compose.material3.TextButton(onClick = { showEditProfileDialog = false }) {
-            Text("Cancel")
-          }
-        }
-      )
-    }
-
-    if (showPrivacyDialog) {
-      androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showPrivacyDialog = false },
-        title = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Your privacy is protected with end-to-end security.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("• Location data is solely used to deliver fresh food swiftly to your exact door.", fontSize = 12.sp, color = TextSubdued)
-            Text("• Order history is encrypted and never sold or shared with external advertising networks.", fontSize = 12.sp, color = TextSubdued)
-            Text("• Payment credentials through mobile money (M-Pesa, Tigo Pesa) are processed directly by certified gateways.", fontSize = 12.sp, color = TextSubdued)
-          }
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = { showPrivacyDialog = false },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = DarkGreenButton)
-          ) {
-            Text("Understood")
-          }
-        }
-      )
-    }
-
-    if (showSecurityDialog) {
-      androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showSecurityDialog = false },
-        title = { Text("Login & Security", fontWeight = FontWeight.Bold) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (isLoggedIn) {
-              Text("Status: Authenticated as $profileName", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-              Text("✉️ Email: $userEmail", fontSize = 12.sp, color = TextSubdued)
-              if (profilePhone.isNotBlank()) {
-                Text("📞 Phone: $profilePhone", fontSize = 12.sp, color = TextSubdued)
-              }
-              Text("🛡️ Authenticated session: Active", fontSize = 12.sp, color = TextSubdued)
-            } else {
-              Text("Status: Browsing as Guest", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-              Text("You are not signed in. Log in to synchronize past orders and delivery spots.", fontSize = 12.sp, color = TextSubdued)
-            }
-          }
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = {
-              showSecurityDialog = false
-              onOpenLogin()
-            },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = DarkGreenButton)
-          ) {
-            Text(if (isLoggedIn) "Switch Account" else "Log In")
-          }
-        },
-        dismissButton = {
-          androidx.compose.material3.TextButton(onClick = { showSecurityDialog = false }) {
-            Text("Close")
-          }
-        }
-      )
-    }
-
     if (showLogoutDialog) {
       androidx.compose.material3.AlertDialog(
         onDismissRequest = { showLogoutDialog = false },
@@ -717,85 +671,6 @@ fun AccountScreen(
       )
     }
 
-    if (showPaymentSettingsDialog) {
-      var editPhone by remember(savedPaymentPhone) { mutableStateOf(savedPaymentPhone) }
-      var editName by remember(savedPaymentName) { mutableStateOf(savedPaymentName) }
-
-      androidx.compose.material3.AlertDialog(
-        onDismissRequest = { showPaymentSettingsDialog = false },
-        title = { Text("Saved Mobile Payment", fontWeight = FontWeight.Bold) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-              text = "Save your mobile number and registered name to quickly fill payment details during checkout.",
-              fontSize = 12.5.sp,
-              color = TextSubdued
-            )
-            androidx.compose.material3.OutlinedTextField(
-              value = editPhone,
-              onValueChange = { editPhone = it },
-              label = { Text("Sender Mobile Number (e.g. 07XXXXXXXX)") },
-              placeholder = { Text("07XXXXXXXX") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth().testTag("saved_payment_phone_field")
-            )
-            androidx.compose.material3.OutlinedTextField(
-              value = editName,
-              onValueChange = { editName = it },
-              label = { Text("Sender Full Name (as on SIM)") },
-              placeholder = { Text("e.g. Juma Hamisi") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth().testTag("saved_payment_name_field")
-            )
-          }
-        },
-        confirmButton = {
-          androidx.compose.material3.Button(
-            onClick = {
-              savedPaymentPhone = editPhone.trim()
-              savedPaymentName = editName.trim()
-              com.example.data.UserSessionManager.savePaymentMethod(
-                context = context,
-                phone = savedPaymentPhone,
-                name = savedPaymentName,
-                provider = "Lipa Namba Mixx by Yas"
-              )
-              if (profilePhone.isBlank() && savedPaymentPhone.isNotBlank()) {
-                profilePhone = savedPaymentPhone
-              }
-              if ((profileName.isBlank() || profileName == "Valued Customer") && savedPaymentName.isNotBlank()) {
-                profileName = savedPaymentName
-              }
-              onProfileUpdated(profileName, profilePhone)
-              val currentUser = try {
-                FirebaseClient.getAuth().currentUser
-              } catch (_: Exception) {
-                null
-              }
-              if (currentUser != null && (savedPaymentPhone.isNotBlank() || savedPaymentName.isNotBlank())) {
-                coroutineScope.launch {
-                  FirestoreUserRepository(context).upsertCustomerProfile(
-                    user = currentUser,
-                    fallbackFullName = profileName.takeIf { it.isNotBlank() && it != "Valued Customer" },
-                    fallbackPhone = profilePhone.takeIf { it.isNotBlank() }
-                  )
-                }
-              }
-              showPaymentSettingsDialog = false
-            },
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = BrandBlue)
-          ) {
-            Text("Save Payment Details")
-          }
-        },
-        dismissButton = {
-          androidx.compose.material3.TextButton(onClick = { showPaymentSettingsDialog = false }) {
-            Text("Cancel", color = TextSubdued)
-          }
-        }
-      )
-    }
-
     // Floating Bottom Navigation Bar with cart badge
     AppFloatingBottomBar(
       selectedTab = NavigationTab.ACCOUNT,
@@ -806,6 +681,7 @@ fun AccountScreen(
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 12.dp)
     )
+  }
   }
 }
 

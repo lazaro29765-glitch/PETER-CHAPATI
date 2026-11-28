@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 private val SmoothStaggerEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -73,14 +72,12 @@ fun Modifier.staggeredEntrance(
 
   LaunchedEffect(triggerKey) {
     try {
-      val clampedDelay = index.coerceIn(0, maxStaggerIndex) * stepDelayMs
-      if (clampedDelay > 0L) {
-        delay(clampedDelay)
-      }
+      val clampedDelayMs = (index.coerceIn(0, maxStaggerIndex) * stepDelayMs).toInt()
       progress.animateTo(
         targetValue = 1f,
         animationSpec = tween(
           durationMillis = durationMs,
+          delayMillis = clampedDelayMs,
           easing = SmoothStaggerEaseOut
         )
       )
