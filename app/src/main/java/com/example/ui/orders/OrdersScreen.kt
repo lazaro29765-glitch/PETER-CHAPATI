@@ -1336,17 +1336,19 @@ private fun RecentOrderDetailPullUpSheet(
     }
   }
 
-  Box(
-    modifier = Modifier
-      .fillMaxSize()
-      .background(Color.Black.copy(alpha = 0.46f))
-      .clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        onClick = onDismiss
-      )
-      .testTag("recent_order_detail_backdrop")
-  ) {
+  Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color.Black.copy(alpha = 0.46f))
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .testTag("recent_order_detail_backdrop")
+    )
+
     Surface(
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
       color = BackgroundCream,
@@ -1357,7 +1359,7 @@ private fun RecentOrderDetailPullUpSheet(
         .fillMaxWidth()
         .heightIn(max = 700.dp)
         .pointerInput(Unit) {
-          detectTapGestures { /* Absorb taps inside sheet without merging TalkBack semantics */ }
+          detectTapGestures { /* Absorb taps inside sheet without triggering backdrop */ }
         }
         .pointerInput(Unit) {
           var dragAccum = 0f
@@ -1501,15 +1503,21 @@ private fun RecentOrderDetailPullUpSheet(
                   border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
                   modifier = Modifier.size(168.dp)
                 ) {
-                  Image(
-                    bitmap = qrBitmap,
-                    contentDescription = "Order QR code for ${order.orderNumber}",
-                    contentScale = ContentScale.Fit,
+                  Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                       .fillMaxSize()
                       .padding(10.dp)
-                      .testTag("recent_order_detail_qr_image")
-                  )
+                  ) {
+                    Image(
+                      bitmap = qrBitmap,
+                      contentDescription = "Order QR code for ${order.orderNumber}",
+                      contentScale = ContentScale.Fit,
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("recent_order_detail_qr_image")
+                    )
+                  }
                 }
               }
               Text(
