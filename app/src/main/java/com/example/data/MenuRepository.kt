@@ -93,13 +93,57 @@ object MenuRepository {
   private var lastRefreshMillis: Long = 0L
   private const val REFRESH_COOLDOWN_MS = 60_000L
 
-  fun getCategories(): List<CategoryItem> = listOf(
-    CategoryItem("chapati", "Chapati", R.drawable.cat_chapati, isBold = true),
-    CategoryItem("beans", "Beans", R.drawable.cat_beans),
-    CategoryItem("juice", "Juice", R.drawable.cat_juice),
-    CategoryItem("milk", "Milk", R.drawable.cat_milk),
-    CategoryItem("maini", "Livers", R.drawable.cat_maini)
-  )
+  fun getCategories(): List<CategoryItem> = buildBeltCategories(_menuItemsFlow.value)
+
+  fun buildBeltCategories(
+    menuItems: List<MenuItem>,
+    maxItems: Int = 5
+  ): List<CategoryItem> {
+    val activeItems = menuItems.filter { it.isAvailable }
+    if (activeItems.isEmpty() || maxItems <= 0) return emptyList()
+
+    val selectedItems = if (activeItems.size <= maxItems) {
+      activeItems
+    } else {
+      val prioritized = activeItems.filter {
+        !isBuiltInMenuItem(it.id) || !it.imageUrl.isNullOrBlank()
+      }
+      val chosenIds = LinkedHashSet<String>()
+      prioritized.takeLast(maxItems).forEach { chosenIds.add(it.id.lowercase()) }
+      for (item in activeItems) {
+        if (chosenIds.size >= maxItems) break
+        chosenIds.add(item.id.lowercase())
+      }
+      activeItems.filter { chosenIds.contains(it.id.lowercase()) }.take(maxItems)
+    }
+
+    return selectedItems.map(::mapMenuItemToCategoryItem)
+  }
+
+  private fun mapMenuItemToCategoryItem(item: MenuItem): CategoryItem {
+    val lowerId = item.id.lowercase()
+    val beltLabel = when (lowerId) {
+      "milk" -> if (item.name.equals("Hot Milk", ignoreCase = true)) "Milk" else item.name
+      "juice" -> if (item.name.equals("Fresh Juice", ignoreCase = true)) "Juice" else item.name
+      "maini" -> if (item.name.equals("Maini Roast", ignoreCase = true)) "Livers" else item.name
+      else -> item.name
+    }
+    val beltDrawable = when (lowerId) {
+      "chapati" -> R.drawable.cat_chapati
+      "beans" -> R.drawable.cat_beans
+      "juice" -> R.drawable.cat_juice
+      "milk" -> R.drawable.cat_milk
+      "maini" -> R.drawable.cat_maini
+      else -> item.imageRes
+    }
+    return CategoryItem(
+      id = item.id,
+      name = beltLabel,
+      imageRes = beltDrawable,
+      imageUrl = item.imageUrl,
+      isBold = lowerId == "chapati"
+    )
+  }
 
   fun getSignatureKitchenMenu(): List<MenuItem> {
     return if (cachedMenuItems.isEmpty()) DEFAULT_APPROVED_MENU else cachedMenuItems

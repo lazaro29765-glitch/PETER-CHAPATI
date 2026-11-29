@@ -1112,4 +1112,24 @@ class QrAndErrorUiRobolectricTest {
       MenuRepository.resetForTest()
     }
   }
+
+  @Test
+  fun adminQrScannerScreen_verifyingShowsPancakeFlipLoaderWithoutCaptionText() {
+    composeTestRule.mainClock.autoAdvance = false
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminQrScannerScreen(
+          onBack = {},
+          initialUiState = AdminScannerUiState.Verifying,
+          skipCameraPreviewForTest = true
+        )
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(320L)
+
+    composeTestRule.onNodeWithTag("qr_scanner_verifying_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("qr_scanner_pancake_loader").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Verifying customer order...").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Checking camera access...").fetchSemanticsNodes().isEmpty())
+  }
 }

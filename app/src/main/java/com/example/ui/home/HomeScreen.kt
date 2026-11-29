@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,6 +109,7 @@ data class CategoryItem(
   val id: String,
   val name: String,
   val imageRes: Int,
+  val imageUrl: String? = null,
   val isBold: Boolean = false
 )
 
@@ -150,7 +152,6 @@ fun HomeScreen(
 
   val context = androidx.compose.ui.platform.LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  val categories = remember { com.example.data.MenuRepository.getCategories() }
   val menuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
   var isLoadingMenu by remember { mutableStateOf(false) }
   var isRefreshing by remember { mutableStateOf(false) }
@@ -263,10 +264,9 @@ fun HomeScreen(
 
       Spacer(modifier = Modifier.height(16.dp))
 
-      // 2. EQUALLY SPACED CATEGORIES (Chapati, Beans, Juice, Milk, Livers)
-      val visibleCategories = remember(categories, menuItems) {
-        val activeIds = menuItems.map { it.id.lowercase() }.toSet()
-        categories.filter { activeIds.contains(it.id.lowercase()) }
+      // 2. BALANCED CIRCLE-FRAMED PRODUCT BELT (All active/uploaded products, max 5)
+      val visibleCategories = remember(menuItems) {
+        com.example.data.MenuRepository.buildBeltCategories(menuItems, maxItems = 5)
       }
       CategoriesRow(
         categories = visibleCategories,
@@ -470,12 +470,14 @@ fun CategoriesRow(
   onSelectCategory: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  // Equally spaced across screen with comfortable touch targets for 5 categories (including Livers)
+  if (categories.isEmpty()) return
+  // Evenly balanced slots across screen width for 1 to 5 products (supports 4 well-balanced or 5 max)
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
+      .padding(horizontal = 16.dp)
+      .testTag("home_product_belt_row"),
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     categories.forEach { category ->
@@ -483,6 +485,7 @@ fun CategoriesRow(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
+          .weight(1f)
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null
@@ -496,8 +499,9 @@ fun CategoriesRow(
             .background(CategoryChipBg)
             .border(1.dp, Color.Black.copy(alpha = 0.05f), CircleShape)
         ) {
-          Image(
-            painter = painterResource(id = category.imageRes),
+          com.example.ui.components.MenuFoodImage(
+            imageRes = category.imageRes,
+            imageUrl = category.imageUrl,
             contentDescription = category.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -508,7 +512,10 @@ fun CategoriesRow(
           text = category.name,
           fontSize = 11.5.sp,
           fontWeight = if (category.isBold) FontWeight.SemiBold else FontWeight.Medium,
-          color = TextOnSurface
+          color = TextOnSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center
         )
       }
     }

@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,6 +96,7 @@ import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.PancakeFlipLoader
 import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -291,15 +291,14 @@ fun AdminQrScannerScreen(
     ) {
       when (val state = uiState) {
         AdminScannerUiState.CheckingPermission -> {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(24.dp)
           ) {
-            CircularProgressIndicator(color = BrandBlue)
-            Text(
-              text = "Checking camera access...",
-              fontSize = 14.sp,
-              color = TextSubdued
+            PancakeFlipLoader(
+              loaderSize = 116.dp,
+              contentDescriptionText = "Preparing QR scanner",
+              modifier = Modifier.testTag("qr_scanner_permission_loader")
             )
           }
         }
@@ -403,20 +402,18 @@ fun AdminQrScannerScreen(
             modifier = Modifier
               .widthIn(max = 520.dp)
               .fillMaxWidth()
+              .testTag("qr_scanner_verifying_card")
           ) {
-            Column(
+            Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 48.dp, horizontal = 24.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(vertical = 44.dp, horizontal = 24.dp),
+              contentAlignment = Alignment.Center
             ) {
-              CircularProgressIndicator(color = BrandBlue)
-              Text(
-                text = "Verifying customer order...",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextOnSurface
+              PancakeFlipLoader(
+                loaderSize = 136.dp,
+                contentDescriptionText = "Verifying customer order",
+                modifier = Modifier.testTag("qr_scanner_pancake_loader")
               )
             }
           }

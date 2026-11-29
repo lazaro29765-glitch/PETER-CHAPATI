@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.MenuRepository
 import com.example.data.MobilePaymentNetwork
 import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
@@ -40,9 +41,11 @@ import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.LocalCartFlyController
 import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
+import com.example.ui.home.MenuItem
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -443,5 +446,77 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("close_recent_order_sheet_button").performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("recent_order_detail_sheet").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun homeCircleBelt_displaysAll4Balanced_andCapsAt5WhileIncludingNewlyUploadedProduct() {
+    var selectedCategoryId: String? = null
+    // Tiny valid 1x1 PNG data URI to exercise uploaded imageUrl prioritization & rendering
+    val sampleDataUri =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+
+    try {
+      // 1. Start with 4 products -> belt must show 4 evenly balanced items
+      val fourProducts = MenuRepository.DEFAULT_APPROVED_MENU.take(4)
+      MenuRepository.setCachedMenuItems(fourProducts)
+
+      composeTestRule.setContent {
+        PeterChapatiTheme {
+          HomeScreen(
+            onSelectCategory = { selectedCategoryId = it }
+          )
+        }
+      }
+      composeTestRule.waitForIdle()
+
+      val fourBeltChildren = composeTestRule.onNodeWithTag("home_product_belt_row")
+        .assertIsDisplayed()
+        .fetchSemanticsNode()
+        .children
+      assertEquals("Expected 4 items on circle belt when 4 products exist", 4, fourBeltChildren.size)
+      val widthsForFour = fourBeltChildren.map { it.boundsInRoot.width }
+      assertTrue(
+        "4 belt slots must be evenly balanced, got widths=$widthsForFour",
+        widthsForFour.max() - widthsForFour.min() <= 2f
+      )
+      assertTrue(abs(fourBeltChildren.first().boundsInRoot.left - fourBeltChildren.last().boundsInRoot.right) > 0f)
+
+      // 2. Add a 5th and 6th product (including newly uploaded product) -> belt caps at 5 max AND shows uploaded product
+      val uploadedProduct = MenuItem(
+        id = "zanzibar_mandazi",
+        name = "Mandazi",
+        subtitle = "Soft coconut mandazi",
+        priceTzs = 700,
+        imageRes = R.drawable.food_chapati,
+        imageUrl = sampleDataUri,
+        displayOrder = 6,
+        isAvailable = true
+      )
+      val sixProducts = MenuRepository.DEFAULT_APPROVED_MENU + uploadedProduct
+      assertEquals(6, sixProducts.size)
+      MenuRepository.setCachedMenuItems(sixProducts)
+      composeTestRule.waitForIdle()
+
+      val sixBeltChildren = composeTestRule.onNodeWithTag("home_product_belt_row")
+        .assertIsDisplayed()
+        .fetchSemanticsNode()
+        .children
+      assertEquals("Expected max 5 items on circle belt when 6 products exist", 5, sixBeltChildren.size)
+      composeTestRule.onNodeWithTag("category_zanzibar_mandazi").assertIsDisplayed().performClick()
+      assertEquals("zanzibar_mandazi", selectedCategoryId)
+
+      // 3. With 7 products (2 custom uploaded items), belt still caps at 5 and keeps both new products
+      val secondUploaded = uploadedProduct.copy(
+        id = "vitumbua",
+        name = "Vitumbua",
+        displayOrder = 7
+      )
+      val beltOfSeven = MenuRepository.buildBeltCategories(sixProducts + secondUploaded, maxItems = 5)
+      assertEquals(5, beltOfSeven.size)
+      assertTrue(beltOfSeven.any { it.id == "zanzibar_mandazi" })
+      assertTrue(beltOfSeven.any { it.id == "vitumbua" })
+    } finally {
+      MenuRepository.resetForTest()
+    }
   }
 }
