@@ -130,7 +130,7 @@ fun HomeScreen(
   onNavigateTab: (NavigationTab) -> Unit = {},
   onAddItemToCart: (MenuItem) -> Unit = {},
   onSelectCategory: (String) -> Unit = {},
-  currentLocationAddress: String = "Prinsengracht 512, Dar es Salaam",
+  currentLocationAddress: String = "Current Location",
   onRefreshLocation: () -> Unit = {},
   onUpdateLocation: (String) -> Unit = {},
   cartItemCount: Int = 0,
@@ -232,6 +232,7 @@ fun HomeScreen(
             }
             com.example.data.StorefrontConfigRepository.refreshFromServer(context)
             com.example.data.OrderRepository.refreshFromServer(context)
+            onRefreshLocation()
             val elapsed = System.currentTimeMillis() - startMs
             if (elapsed < 380L) delay(380L - elapsed)
           } finally {
@@ -357,7 +358,7 @@ fun HomeScreen(
 
 @Composable
 fun HomeTopHeader(
-  currentLocation: String = "Prinsengracht 512, Dar es Salaam",
+  currentLocation: String = "Current Location",
   userName: String = "Valued Customer",
   userPhotoUrl: String? = null,
   isLoggedIn: Boolean = false,

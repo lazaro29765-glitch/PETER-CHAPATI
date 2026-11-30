@@ -1,6 +1,11 @@
 package com.example
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
+import android.location.Address
+import android.location.Location
+import android.location.LocationManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,7 +50,10 @@ import com.example.ui.home.MenuItem
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
+import com.example.util.LocationHelper
+import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,6 +63,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -518,5 +527,55 @@ class CustomerFixesRobolectricTest {
     } finally {
       MenuRepository.resetForTest()
     }
+  }
+
+  @Test
+  fun locationHelper_neverFallsBackToMasaki_andUsesNewestFixAcrossAnyCity() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val shadowApp = Shadows.shadowOf(app)
+
+    // 1. Without location permission, must not fabricate Masaki or Prinsengracht
+    shadowApp.denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val withoutPerm = runBlocking { LocationHelper.fetchCurrentLocationAddress(context) }
+    assertFalse(withoutPerm.contains("Masaki", ignoreCase = true))
+    assertFalse(withoutPerm.contains("Prinsengracht", ignoreCase = true))
+
+    // 2. Grant permission, install an older Masaki GPS fix and a fresher Arusha Network fix -> must choose Arusha
+    shadowApp.grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val shadowLm = Shadows.shadowOf(locationManager)
+
+    val now = System.currentTimeMillis()
+    val staleMasaki = Location(LocationManager.GPS_PROVIDER).apply {
+      latitude = -6.7520
+      longitude = 39.2770
+      time = now - 3_600_000L // 1 hour old
+      accuracy = 15f
+    }
+    val freshArusha = Location(LocationManager.NETWORK_PROVIDER).apply {
+      latitude = -3.3869
+      longitude = 36.6830
+      time = now - 5_000L // 5 seconds old
+      accuracy = 25f
+    }
+    shadowLm.setLastKnownLocation(LocationManager.GPS_PROVIDER, staleMasaki)
+    shadowLm.setLastKnownLocation(LocationManager.NETWORK_PROVIDER, freshArusha)
+
+    val best = LocationHelper.getBestLastKnownLocation(locationManager)
+    assertNotNull(best)
+    assertEquals(-3.3869, best!!.latitude, 0.0001)
+    assertEquals(36.6830, best.longitude, 0.0001)
+
+    // Even when Geocoder is unavailable, returns actual coordinates rather than hardcoded Masaki
+    val resolvedAddress = runBlocking { LocationHelper.fetchCurrentLocationAddress(context) }
+    assertFalse(resolvedAddress.contains("Masaki", ignoreCase = true))
+    assertTrue("Expected real Arusha coordinates, got: $resolvedAddress", resolvedAddress.contains("-3.3869"))
+
+    // 3. Geocoded Address outside Dar es Salaam preserves real street & city cleanly
+    val arushaAddr = Address(Locale.getDefault()).apply {
+      thoroughfare = "Sokoine Road"
+      locality = "Arusha"
+    }
+    assertEquals("Sokoine Road, Arusha", LocationHelper.formatAddress(arushaAddr))
   }
 }

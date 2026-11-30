@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.AppPortal
 import com.example.data.AuthRepository
 import com.example.data.OrderRepository
@@ -321,7 +324,12 @@ fun MainAppNavHost(
     }
   }
 
-  var currentLocationAddress by remember { mutableStateOf("Prinsengracht 512, Dar es Salaam") }
+  var currentLocationAddress by remember {
+    mutableStateOf(
+      if (LocationHelper.hasLocationPermission(context)) "Detecting current location..."
+      else "Location permission needed"
+    )
+  }
 
   fun refreshLocation() {
     coroutineScope.launch {
@@ -332,6 +340,22 @@ fun MainAppNavHost(
     }
   }
 
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, appFlowState) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME &&
+        appFlowState == AppFlowState.MAIN &&
+        LocationHelper.hasLocationPermission(context)
+      ) {
+        refreshLocation()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
+
   val permissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions()
   ) { permissions ->
@@ -339,6 +363,8 @@ fun MainAppNavHost(
       permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
     if (locationGranted) {
       refreshLocation()
+    } else {
+      currentLocationAddress = "Location permission needed"
     }
   }
 
