@@ -1127,7 +1127,7 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.mainClock.advanceTimeBy(320L)
 
-    composeTestRule.onNodeWithTag("qr_scanner_verifying_card").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("qr_scanner_verifying_card").fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("qr_scanner_pancake_loader").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithText("Verifying customer order...").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Checking camera access...").fetchSemanticsNodes().isEmpty())

@@ -29,8 +29,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.SurfacePure
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -204,7 +204,7 @@ fun PancakeFlipLoader(
           )
           // Eyelet hole
           drawCircle(
-            color = SurfacePure,
+            color = BackgroundCream,
             radius = handleThickness * 0.20f,
             center = Offset(handleStart.x + handleLength * 0.87f, handleStart.y)
           )

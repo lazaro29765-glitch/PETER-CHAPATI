@@ -395,27 +395,15 @@ fun AdminQrScannerScreen(
         }
 
         AdminScannerUiState.Verifying -> {
-          Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-            modifier = Modifier
-              .widthIn(max = 520.dp)
-              .fillMaxWidth()
-              .testTag("qr_scanner_verifying_card")
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(24.dp)
           ) {
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 44.dp, horizontal = 24.dp),
-              contentAlignment = Alignment.Center
-            ) {
-              PancakeFlipLoader(
-                loaderSize = 136.dp,
-                contentDescriptionText = "Verifying customer order",
-                modifier = Modifier.testTag("qr_scanner_pancake_loader")
-              )
-            }
+            PancakeFlipLoader(
+              loaderSize = 136.dp,
+              contentDescriptionText = "Verifying customer order",
+              modifier = Modifier.testTag("qr_scanner_pancake_loader")
+            )
           }
         }
 
