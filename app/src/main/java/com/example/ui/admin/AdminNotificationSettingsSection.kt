@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -429,10 +428,11 @@ fun AdminNotificationSettingsSection(
             .testTag("admin_post_notification_button")
         ) {
           if (isPosting) {
-            CircularProgressIndicator(
-              color = Color.White,
-              strokeWidth = 2.dp,
-              modifier = Modifier.size(18.dp)
+            com.example.ui.components.PancakeFlipLoader(
+              loaderSize = 28.dp,
+              handleAccentColor = Color(0xFFDBEAFE),
+              eyeletColor = BrandBlue,
+              contentDescriptionText = "Posting announcement"
             )
             Spacer(modifier = Modifier.width(8.dp))
           }

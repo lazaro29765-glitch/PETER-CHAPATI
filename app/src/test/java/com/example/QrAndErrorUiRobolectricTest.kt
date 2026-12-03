@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -44,7 +46,9 @@ import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.HomeScreen
+import com.example.ui.home.MenuSection
 import com.example.ui.home.NavigationTab
+import com.example.ui.orders.OrderQrScreen
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
@@ -1131,5 +1135,64 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("qr_scanner_pancake_loader").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithText("Verifying customer order...").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Checking camera access...").fetchSemanticsNodes().isEmpty())
+  }
+
+  @Test
+  fun appPullToRefreshBox_whenRefreshing_rendersChapatiFlippingLoader() {
+    composeTestRule.mainClock.autoAdvance = false
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        com.example.ui.components.AppPullToRefreshBox(
+          isRefreshing = true,
+          onRefresh = {},
+          testTag = "test_pull_to_refresh"
+        ) {
+          androidx.compose.foundation.layout.Box(
+            modifier = androidx.compose.ui.Modifier.fillMaxSize()
+          )
+        }
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(200L)
+
+    composeTestRule.onNodeWithTag("test_pull_to_refresh_indicator").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Refreshing", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  @Test
+  fun customerLoadingStates_renderChapatiFlippingLoader() {
+    composeTestRule.mainClock.autoAdvance = false
+    var screenMode by mutableStateOf("home_menu")
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        when (screenMode) {
+          "home_menu" -> MenuSection(
+            menuItems = emptyList(),
+            onAddItem = {},
+            isLoading = true
+          )
+          "order_qr" -> OrderQrScreen(
+            order = sampleOrder("ORD-TEST-QR", status = "PREPARING"),
+            onBack = {},
+            tokenFlowProvider = { kotlinx.coroutines.flow.emptyFlow() }
+          )
+          "auth_cta" -> com.example.ui.auth.AuthPillCtaButton(
+            text = "Sign In",
+            onClick = {},
+            isLoading = true
+          )
+        }
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(200L)
+    composeTestRule.onNodeWithTag("home_menu_loading_loader").assertIsDisplayed()
+
+    screenMode = "order_qr"
+    composeTestRule.mainClock.advanceTimeBy(60L)
+    composeTestRule.onNodeWithTag("order_qr_loading_loader").assertIsDisplayed()
+
+    screenMode = "auth_cta"
+    composeTestRule.mainClock.advanceTimeBy(200L)
+    composeTestRule.onNodeWithTag("auth_button_pancake_loader", useUnmergedTree = true).assertIsDisplayed()
   }
 }

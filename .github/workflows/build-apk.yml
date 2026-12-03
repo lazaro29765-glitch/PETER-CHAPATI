@@ -251,7 +251,7 @@ jobs:
 
       - name: Build debug APK
         id: build_apk
-        run: gradle :app:assembleDebug --no-build-cache --stacktrace --no-daemon
+        run: gradle :app:assembleDebug -PciReleaseOptimize -x lintVitalDebug --no-build-cache --stacktrace --no-daemon
 
       - name: Verify debug APK
         id: verify_apk

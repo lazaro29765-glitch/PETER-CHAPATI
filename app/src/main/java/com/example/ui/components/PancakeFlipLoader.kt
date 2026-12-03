@@ -46,25 +46,30 @@ import kotlin.math.sin
 fun PancakeFlipLoader(
   modifier: Modifier = Modifier,
   loaderSize: Dp = 128.dp,
-  contentDescriptionText: String = "Verifying QR code"
+  contentDescriptionText: String = "Loading",
+  manualPhase: Float? = null,
+  handleAccentColor: Color = BrandBlue,
+  eyeletColor: Color = BackgroundCream
 ) {
   val context = LocalContext.current
   val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
 
-  val phase = if (reduceMotion) {
-    0.45f
-  } else {
-    val transition = rememberInfiniteTransition(label = "pancake_flip_loader")
-    val animatedPhase by transition.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec = infiniteRepeatable(
-        animation = tween(durationMillis = 1150, easing = LinearEasing),
-        repeatMode = RepeatMode.Restart
-      ),
-      label = "pancake_flip_phase"
-    )
-    animatedPhase
+  val phase = when {
+    reduceMotion -> 0.45f
+    manualPhase != null -> manualPhase.coerceIn(0f, 1f)
+    else -> {
+      val transition = rememberInfiniteTransition(label = "pancake_flip_loader")
+      val animatedPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+          animation = tween(durationMillis = 1150, easing = LinearEasing),
+          repeatMode = RepeatMode.Restart
+        ),
+        label = "pancake_flip_phase"
+      )
+      animatedPhase
+    }
   }
 
   Box(
@@ -197,14 +202,14 @@ fun PancakeFlipLoader(
           )
           // Accent grip sleeve
           drawRoundRect(
-            color = BrandBlue,
+            color = handleAccentColor,
             topLeft = Offset(handleStart.x + handleLength * 0.42f, handleStart.y - handleThickness * 0.54f),
             size = Size(handleLength * 0.58f, handleThickness * 1.08f),
             cornerRadius = CornerRadius(handleThickness / 2f, handleThickness / 2f)
           )
           // Eyelet hole
           drawCircle(
-            color = BackgroundCream,
+            color = eyeletColor,
             radius = handleThickness * 0.20f,
             center = Offset(handleStart.x + handleLength * 0.87f, handleStart.y)
           )

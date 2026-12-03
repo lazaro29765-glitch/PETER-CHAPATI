@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -620,10 +619,11 @@ private fun AdminBannerEditorDialog(
             .testTag("admin_save_banner_button")
         ) {
           if (isSaving) {
-            CircularProgressIndicator(
-              color = Color.White,
-              strokeWidth = 2.dp,
-              modifier = Modifier.size(18.dp)
+            com.example.ui.components.PancakeFlipLoader(
+              loaderSize = 28.dp,
+              handleAccentColor = Color(0xFFDBEAFE),
+              eyeletColor = BrandBlue,
+              contentDescriptionText = "Publishing banner"
             )
             Spacer(modifier = Modifier.width(8.dp))
           }

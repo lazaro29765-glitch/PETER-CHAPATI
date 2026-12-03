@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -267,6 +266,7 @@ fun AdminCustomersTab(
           }
 
           GoogleSignInButton(
+            isLoading = isSigningIn,
             onClick = {
               if (isSigningIn) return@GoogleSignInButton
               isSigningIn = true
@@ -329,17 +329,11 @@ fun AdminCustomersTab(
             .verticalScroll(rememberScrollState()),
           contentAlignment = Alignment.Center
         ) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            CircularProgressIndicator(color = BrandBlue)
-            Text(
-              text = "Loading registered customers...",
-              fontSize = 13.sp,
-              color = TextSubdued
-            )
-          }
+          com.example.ui.components.PancakeFlipLoader(
+            loaderSize = 112.dp,
+            contentDescriptionText = "Loading registered customers",
+            modifier = Modifier.testTag("admin_customers_loading_loader")
+          )
         }
       }
 

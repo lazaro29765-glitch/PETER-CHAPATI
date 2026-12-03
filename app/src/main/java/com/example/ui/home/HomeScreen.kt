@@ -751,32 +751,17 @@ fun MenuSection(
     }
 
     if (isLoading) {
-      Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = SurfacePure,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(vertical = 12.dp)
+          .padding(vertical = 28.dp),
+        contentAlignment = Alignment.Center
       ) {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center
-        ) {
-          androidx.compose.material3.CircularProgressIndicator(
-            color = BrandBlue,
-            modifier = Modifier.size(36.dp)
-          )
-          Spacer(modifier = Modifier.height(12.dp))
-          Text(
-            text = "Connecting to PETER CHAPATI menu...",
-            fontSize = 13.5.sp,
-            color = TextSubdued
-          )
-        }
+        com.example.ui.components.PancakeFlipLoader(
+          loaderSize = 108.dp,
+          contentDescriptionText = "Loading menu",
+          modifier = Modifier.testTag("home_menu_loading_loader")
+        )
       }
     } else if (errorMessage != null && menuItems.isEmpty()) {
       com.example.ui.components.AppErrorCard(

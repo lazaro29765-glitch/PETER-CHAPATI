@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1410,7 +1409,13 @@ fun FilledCartView(
             modifier = Modifier.testTag("submit_order_button")
           ) {
             if (isSubmitting) {
-              CircularProgressIndicator(color = SurfacePure, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+              com.example.ui.components.PancakeFlipLoader(
+                loaderSize = 30.dp,
+                handleAccentColor = Color(0xFFDBEAFE),
+                eyeletColor = BrandBlue,
+                contentDescriptionText = "Submitting order",
+                modifier = Modifier.testTag("submit_order_loading_loader")
+              )
             } else {
               Text("Submit Order")
             }

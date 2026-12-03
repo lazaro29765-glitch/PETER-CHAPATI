@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -234,10 +233,12 @@ fun AuthPillCtaButton(
         .padding(horizontal = 24.dp)
     ) {
       if (isLoading) {
-        CircularProgressIndicator(
-          color = Color.White,
-          strokeWidth = 2.2.dp,
-          modifier = Modifier.size(20.dp)
+        com.example.ui.components.PancakeFlipLoader(
+          loaderSize = (buttonHeight - 8.dp).coerceIn(28.dp, 38.dp),
+          handleAccentColor = Color(0xFFDBEAFE),
+          eyeletColor = AuthLightBlueTokens.PrimaryBlueDark,
+          contentDescriptionText = "Loading",
+          modifier = Modifier.testTag("auth_button_pancake_loader")
         )
       } else {
         Row(

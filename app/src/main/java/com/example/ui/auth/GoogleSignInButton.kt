@@ -97,6 +97,7 @@ fun GoogleSignInButton(
   modifier: Modifier = Modifier,
   text: String = "Google",
   enabled: Boolean = true,
+  isLoading: Boolean = false,
   buttonHeight: androidx.compose.ui.unit.Dp = 50.dp
 ) {
   Button(
@@ -123,7 +124,16 @@ fun GoogleSignInButton(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      GoogleLogoIcon(modifier = Modifier.size(18.dp))
+      if (isLoading) {
+        com.example.ui.components.PancakeFlipLoader(
+          loaderSize = (buttonHeight - 12.dp).coerceIn(26.dp, 34.dp),
+          eyeletColor = Color.White,
+          contentDescriptionText = "Connecting to Google",
+          modifier = Modifier.testTag("google_button_pancake_loader")
+        )
+      } else {
+        GoogleLogoIcon(modifier = Modifier.size(18.dp))
+      }
       Spacer(modifier = Modifier.width(10.dp))
       Text(
         text = text,

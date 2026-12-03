@@ -376,6 +376,7 @@ fun LoginScreen(
         onClick = { handleGoogleSignIn() },
         text = if (isGoogleLoading) "Signing in with Google..." else "Sign in with Google",
         enabled = !isLoading && !isGoogleLoading,
+        isLoading = isGoogleLoading,
         modifier = Modifier
           .staggeredEntrance(index = 4)
           .widthIn(min = 210.dp, max = 300.dp)

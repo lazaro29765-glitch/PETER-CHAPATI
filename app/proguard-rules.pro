@@ -19,3 +19,18 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+
+# Preserve Firestore POJO/data model classes and PropertyName fields used with toObject() / set()
+-keep class com.example.data.firebase.** { *; }
+-keepclassmembers class com.example.data.firebase.** { *; }
+
+# Preserve Google Sign-In / Credential Manager Play Services provider
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Preserve CameraX and ML Kit barcode scanning metadata providers
+-keep class androidx.camera.** { *; }
+-keep class com.google.mlkit.** { *; }
+

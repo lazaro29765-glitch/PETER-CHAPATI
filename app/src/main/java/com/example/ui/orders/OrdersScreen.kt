@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -388,21 +387,15 @@ fun OrdersScreen(
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 48.dp)
+                    .padding(vertical = 44.dp)
                     .testTag("orders_loading_indicator"),
                   contentAlignment = Alignment.Center
                 ) {
-                  Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                  ) {
-                    CircularProgressIndicator(color = BrandBlue)
-                    Text(
-                      text = "Loading your orders...",
-                      fontSize = 13.5.sp,
-                      color = TextSubdued
-                    )
-                  }
+                  com.example.ui.components.PancakeFlipLoader(
+                    loaderSize = 112.dp,
+                    contentDescriptionText = "Loading your orders",
+                    modifier = Modifier.testTag("orders_loading_pancake_loader")
+                  )
                 }
               }
 

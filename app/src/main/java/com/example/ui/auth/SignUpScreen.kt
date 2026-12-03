@@ -569,6 +569,7 @@ fun SignUpScreen(
               onClick = { handleGoogleSignUp() },
               text = if (isGoogleLoading) "Connecting to Google..." else "Sign up with Google",
               enabled = !isLoading && !isGoogleLoading,
+              isLoading = isGoogleLoading,
               buttonHeight = 46.dp,
               modifier = Modifier
                 .fillMaxWidth(0.8f)
