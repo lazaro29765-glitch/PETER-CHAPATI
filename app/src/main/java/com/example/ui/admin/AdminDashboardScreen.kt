@@ -291,8 +291,7 @@ fun AdminDashboardScreen(
                 AdminNavTab.HOME -> {
                   AdminHomeSection(
                     activeOrders = liveOrders,
-                    pastOrders = pastOrders,
-                    onOpenPendingOrders = { selectedTab = AdminNavTab.ORDERS }
+                    pastOrders = pastOrders
                   )
                 }
 

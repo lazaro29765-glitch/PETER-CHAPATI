@@ -247,29 +247,34 @@ class AdminHomeRobolectricTest {
     composeTestRule.onNodeWithText("Earnings today").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_today_income_value").assertIsDisplayed().assertTextEquals("TZS 13,000")
 
-    // Today's Earnings, Margin, Profit Gained, and Graph must be removed
+    // Margin and Profit Gained must remain removed; Pending and Completed cards must be removed from homepage
     assertEquals(0, composeTestRule.onAllNodesWithText("Today's Earnings").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Profit Gained").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Margin", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_today_profit_value").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_edit_margin_button").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_chart_card").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_canvas").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_pending_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_completed_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Pending Orders").fetchSemanticsNodes().size)
 
-    // Pending Orders card below Earnings today displays count ("Pending 2")
-    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Pending 2")
-    composeTestRule.onNodeWithText("ORD-P1 · Asha Customer", useUnmergedTree = true).assertIsDisplayed()
+    // Minimalist Income Growth graph card is rendered with range toggles
+    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Income Growth").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_income_growth_canvas").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_growth_range_7d").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_growth_range_14d").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_growth_range_30d").assertIsDisplayed()
 
-    // Completed card below Pending Orders displays count ("Completed 1") and completed order
-    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_count").assertIsDisplayed().assertTextEquals("Completed 1")
-    composeTestRule.onNodeWithText("ORD-H2").assertIsDisplayed()
+    // Previous Days Income card shows previous days (e.g., Yesterday at 0)
+    composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Previous Days Income").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Yesterday ·", substring = true).performScrollTo().assertIsDisplayed()
 
-    // Clicking Pending Orders card navigates directly to Orders pipeline tab
-    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().performClick()
+    // Orders pipeline tab still holds pending orders cleanly
+    composeTestRule.onNodeWithTag("admin_nav_orders").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_orders_pipeline_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("pending_card_ORD-P1").assertIsDisplayed()
 
     // Settings tab shows the structured list of settings without any profile card below Settings
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
@@ -288,7 +293,7 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
-  fun adminDashboard_homepageEmptyOrders_showsZeroEarningsPendingAndCompletedWithoutMockData() {
+  fun adminDashboard_homepageEmptyOrders_showsZeroEarningsGrowthGraphAndPreviousDaysWithoutMockData() {
     OrderRepository.setInMemoryOrdersForTest(emptyList())
     OrderRepository.setInMemoryPastOrdersForTest(emptyList())
 
@@ -306,13 +311,13 @@ class AdminHomeRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithText("LazaroMandele", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_today_income_value").assertTextEquals("TZS 0")
-    composeTestRule.onNodeWithTag("admin_home_pending_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertTextEquals("Pending 0")
-    composeTestRule.onNodeWithTag("admin_home_pending_empty", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_count").assertTextEquals("Completed 0")
-    composeTestRule.onNodeWithTag("admin_home_completed_empty").assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_income_profit_chart_card").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_income_growth_canvas").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_income_growth_period_total").assertTextEquals("7D total · TZS 0")
+    composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_previous_days_total").assertTextEquals("TZS 0")
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_pending_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_completed_card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Guest", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("No phone", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("CID-1001", substring = true).fetchSemanticsNodes().size)
@@ -426,23 +431,53 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
-  fun adminHomeCompletedCard_showsOnlyFiveRecentOrdersWithOrderNumberAndPrice_andExpandsOnShowMore() {
-    val baseNow = System.currentTimeMillis()
-    val completedList = (1..7).map { idx ->
+  fun adminHomePreviousDaysCard_aggregatesPreviousDaysIncomeAndExpandsOn14D() {
+    val cal = java.util.Calendar.getInstance()
+    fun millisDaysAgo(daysAgo: Int): Long {
+      return (cal.clone() as java.util.Calendar).apply {
+        add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
+        set(java.util.Calendar.HOUR_OF_DAY, 11)
+        set(java.util.Calendar.MINUTE, 0)
+      }.timeInMillis
+    }
+
+    val pastByDay = listOf(
       PastOrder(
-        id = "past_$idx",
-        orderNumber = "ORD-C0$idx",
+        id = "p_yest",
+        orderNumber = "ORD-YEST",
         status = "Completed",
         isDelivered = true,
-        timeText = "0$idx:00 PM",
-        priceTzs = "TZS ${idx * 1000}",
-        itemsSummary = "Chapati x$idx",
-        dateCompletedMillis = baseNow - (idx * 60_000L),
-        totalAmountTzs = idx * 1000
+        timeText = "11:00 AM",
+        priceTzs = "TZS 12,000",
+        itemsSummary = "Chapati x10",
+        dateCompletedMillis = millisDaysAgo(1),
+        totalAmountTzs = 12000
+      ),
+      PastOrder(
+        id = "p_3d",
+        orderNumber = "ORD-3D",
+        status = "Completed",
+        isDelivered = true,
+        timeText = "11:00 AM",
+        priceTzs = "TZS 8,000",
+        itemsSummary = "Maini x1",
+        dateCompletedMillis = millisDaysAgo(3),
+        totalAmountTzs = 8000
+      ),
+      PastOrder(
+        id = "p_9d",
+        orderNumber = "ORD-9D",
+        status = "Completed",
+        isDelivered = true,
+        timeText = "11:00 AM",
+        priceTzs = "TZS 15,000",
+        itemsSummary = "Beans x3",
+        dateCompletedMillis = millisDaysAgo(9),
+        totalAmountTzs = 15000
       )
-    }
+    )
     OrderRepository.setInMemoryOrdersForTest(emptyList())
-    OrderRepository.setInMemoryPastOrdersForTest(completedList)
+    OrderRepository.setInMemoryPastOrdersForTest(pastByDay)
 
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -454,27 +489,21 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("admin_home_completed_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_count").assertTextEquals("Completed 7")
+    // In default 7D range, previous days total = 12,000 + 8,000 = 20,000
+    composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_previous_days_total").assertTextEquals("TZS 20,000")
+    composeTestRule.onNodeWithText("Yesterday ·", substring = true).performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("TZS 12,000").assertIsDisplayed()
+    composeTestRule.onNodeWithText("TZS 8,000").performScrollTo().assertIsDisplayed()
 
-    // First 5 most recent orders shown with order number and price only (no item summary or time text)
-    (1..5).forEach { idx ->
-      composeTestRule.onNodeWithText("ORD-C0$idx").assertIsDisplayed()
-    }
-    assertEquals(0, composeTestRule.onAllNodesWithText("ORD-C06").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("ORD-C07").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("Chapati x1", substring = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("01:00 PM", substring = true).fetchSemanticsNodes().size)
-
-    // Bottom "Show more" reveals the remaining completed orders
-    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Show more").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performClick()
+    // Switch to 14D range: includes 9 days ago (15,000) -> total = 35,000 and reveals Show more
+    composeTestRule.onNodeWithTag("admin_growth_range_14d").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithText("ORD-C06").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("ORD-C07").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_completed_show_more").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_previous_days_total").performScrollTo().assertTextEquals("TZS 35,000")
+    composeTestRule.onNodeWithTag("admin_home_previous_days_show_more").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("TZS 15,000").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_previous_days_show_more").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Show less").assertIsDisplayed()
   }
 
@@ -517,7 +546,8 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_pending_count", useUnmergedTree = true).assertTextEquals("Pending 1")
+    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
 
     // Orders tab pull-to-refresh preserves live pending order
     composeTestRule.onNodeWithTag("admin_nav_orders").performClick()

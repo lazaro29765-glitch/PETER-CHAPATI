@@ -477,6 +477,8 @@ class CustomerFixesRobolectricTest {
         }
       }
       composeTestRule.waitForIdle()
+      MenuRepository.setCachedMenuItems(fourProducts)
+      composeTestRule.waitForIdle()
 
       val fourBeltChildren = composeTestRule.onNodeWithTag("home_product_belt_row")
         .assertIsDisplayed()
