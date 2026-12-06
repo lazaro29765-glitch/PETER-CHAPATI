@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,6 +37,7 @@ import com.example.data.MobilePaymentNetwork
 import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
+import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.model.PastOrder
 import com.example.ui.account.AccountScreen
@@ -47,10 +49,18 @@ import com.example.ui.components.LocalCartFlyController
 import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.MenuItem
+import com.example.ui.home.NavigationTab
+import com.example.ui.home.rankAssistedSearchMatches
 import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.MemoryCacheSettings
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
@@ -78,9 +88,28 @@ class CustomerFixesRobolectricTest {
   @Before
   fun setUp() {
     context = ApplicationProvider.getApplicationContext()
+    if (FirebaseApp.getApps(context).isEmpty()) {
+      val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
+      val databaseId = if (resId != 0) context.getString(resId) else "demo-database"
+      val app = FirebaseApp.initializeApp(
+        context,
+        FirebaseOptions.Builder()
+          .setApplicationId("com.aistudio.monarch.bxqa")
+          .setProjectId("demo-no-project")
+          .setApiKey("fake-api-key-for-emulator")
+          .build()
+      )
+      val firestore = FirebaseFirestore.getInstance(app, databaseId)
+      firestore.useEmulator("127.0.0.1", 8085)
+      firestore.firestoreSettings = FirebaseFirestoreSettings.Builder()
+        .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+        .build()
+      FirebaseAuth.getInstance(app).useEmulator("127.0.0.1", 9099)
+    }
+    OrderRepository.clearInMemoryOrdersForTest()
     UserSessionManager.clearSession(context)
     StorefrontConfigRepository.resetForTest()
-    com.example.data.MenuRepository.resetForTest()
+    MenuRepository.resetForTest()
   }
 
   @Test
@@ -579,5 +608,155 @@ class CustomerFixesRobolectricTest {
       locality = "Arusha"
     }
     assertEquals("Sokoine Road, Arusha", LocationHelper.formatAddress(arushaAddr))
+  }
+
+  @Test
+  fun homeNotifications_opensFullScreenWithoutDialog_andNavigatesBackOrToOrders() {
+    var navigatedTab: NavigationTab? = null
+    val sampleOrder = ActiveOrder(
+      orderNumber = "ORD-77",
+      refNumber = "REF-77",
+      orderedTime = "06:30 PM",
+      status = "PREPARING",
+      items = listOf(
+        CartItem(
+          id = "chapati",
+          name = "Chapati",
+          description = "Fresh",
+          unitPrice = 1000,
+          quantity = 6,
+          imageRes = R.drawable.food_chapati
+        )
+      ),
+      totalSpent = 6000,
+      paymentStatus = "VERIFIED",
+      fulfillmentType = "DELIVERY"
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        HomeScreen(
+          activeOrders = listOf(sampleOrder),
+          onNavigateTab = { navigatedTab = it }
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Open Notifications from top bar icon -> full-screen view (never a dialog)
+    composeTestRule.onNodeWithTag("notification_button").performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, composeTestRule.onAllNodes(isDialog()).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("notifications_full_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("notification_order_card_ORD-77").assertIsDisplayed()
+
+    // Back button returns cleanly to Home
+    composeTestRule.onNodeWithTag("notifications_back_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("notifications_full_screen").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("home_product_belt_row").assertIsDisplayed()
+
+    // Re-open and tap View Order CTA -> navigates to Orders tab
+    composeTestRule.onNodeWithTag("notification_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("view_orders_notification_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(NavigationTab.ORDERS, navigatedTab)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("notifications_full_screen").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun homeSearch_opensFrostedGlassOverlay_andStreamsAssistedProductListPerLetter() {
+    val addedIds = mutableListOf<String>()
+    var selectedItemId: String? = null
+    MenuRepository.setCachedMenuItems(MenuRepository.DEFAULT_APPROVED_MENU)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        HomeScreen(
+          onAddItemToCart = { addedIds.add(it.id) },
+          onSelectCategory = { selectedItemId = it }
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    MenuRepository.setCachedMenuItems(MenuRepository.DEFAULT_APPROVED_MENU)
+    composeTestRule.waitForIdle()
+
+    // Click search icon -> opens frosted glass overlay (no dialog), typing bar only, no list while empty
+    composeTestRule.onNodeWithTag("search_icon_button").performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, composeTestRule.onAllNodes(isDialog()).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("search_glass_overlay").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("search_glass_bar").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_assisted_list").fetchSemanticsNodes().size)
+
+    // Typing a single letter "c" immediately shows assisted products matching "c" (and excludes "Hot Milk")
+    composeTestRule.onNodeWithTag("search_food_input").performTextInput("c")
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("search_assisted_list").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("search_item_chapati").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_item_milk").fetchSemanticsNodes().size)
+
+    // Typing another letter "h" ("ch") narrows results further so "Maini Roast" is excluded
+    composeTestRule.onNodeWithTag("search_food_input").performTextInput("h")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("search_item_chapati").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_item_maini").fetchSemanticsNodes().size)
+
+    // Quick-add directly from assisted suggestion row
+    composeTestRule.onNodeWithTag("search_add_chapati").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(listOf("chapati"), addedIds)
+
+    // Clear query -> hides assisted list again
+    composeTestRule.onNodeWithTag("search_clear_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_assisted_list").fetchSemanticsNodes().size)
+
+    // Type "m" -> shows Hot Milk and Maini Roast, then typing "i" ("mi") narrows to Hot Milk and taps it
+    composeTestRule.onNodeWithTag("search_food_input").performTextInput("m")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("search_item_milk").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("search_item_maini").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("search_food_input").performTextInput("i")
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_item_maini").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("search_item_milk").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals("milk", selectedItemId)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_glass_overlay").fetchSemanticsNodes().size)
+
+    // Reopen search, test empty state and close button
+    composeTestRule.onNodeWithTag("search_icon_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("search_food_input").performTextInput("zzz")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("search_empty_results").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("search_close_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("search_glass_overlay").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun rankAssistedSearchMatches_ranksPrefixMatchesFirst_andExcludesUnavailableItems() {
+    val items = listOf(
+      MenuItem(id = "sub", name = "Beans", subtitle = "Rich chapati combo", priceTzs = 2000, imageRes = R.drawable.food_beans, displayOrder = 1, isAvailable = true),
+      MenuItem(id = "word", name = "Spiced Chapati", subtitle = "Soft", priceTzs = 1200, imageRes = R.drawable.food_chapati, displayOrder = 2, isAvailable = true),
+      MenuItem(id = "prefix", name = "Chapati", subtitle = "Golden", priceTzs = 1000, imageRes = R.drawable.food_chapati, displayOrder = 3, isAvailable = true),
+      MenuItem(id = "hidden", name = "Chapati Roll", subtitle = "Sold out", priceTzs = 1500, imageRes = R.drawable.food_chapati, displayOrder = 0, isAvailable = false)
+    )
+
+    assertTrue(rankAssistedSearchMatches("", items).isEmpty())
+    assertTrue(rankAssistedSearchMatches("   ", items).isEmpty())
+
+    val rankedC = rankAssistedSearchMatches("c", items)
+    assertEquals(listOf("prefix", "word", "sub"), rankedC.map { it.id })
   }
 }

@@ -34,7 +34,7 @@ import com.example.ui.auth.SignUpScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.MenuItem
 import com.example.ui.home.NavigationTab
-import com.example.ui.home.NotificationsDialog
+import com.example.ui.home.NotificationsScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.NotificationHelper
@@ -775,7 +775,7 @@ class AuthUiRobolectricTest {
     )
     composeTestRule.setContent {
       PeterChapatiTheme {
-        NotificationsDialog(
+        NotificationsScreen(
           activeOrders = sampleOrders,
           onDismiss = {},
           onViewOrders = {}
@@ -783,6 +783,8 @@ class AuthUiRobolectricTest {
       }
     }
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("notifications_full_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("notifications_back_button").assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #PC-901 has been accepted.").assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #PC-902 is ready for collection.").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithText("Lazaro", substring = true).fetchSemanticsNodes().size)

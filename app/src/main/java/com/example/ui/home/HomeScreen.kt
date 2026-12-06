@@ -1,7 +1,11 @@
 package com.example.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,10 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
@@ -64,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -147,8 +150,8 @@ fun HomeScreen(
     else emptyList()
   }
 
-  var showNotificationsDialog by remember { mutableStateOf(false) }
-  var showSearchDialog by remember { mutableStateOf(false) }
+  var showNotificationsScreen by remember { mutableStateOf(false) }
+  var showSearchOverlay by remember { mutableStateOf(false) }
 
   val context = androidx.compose.ui.platform.LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -199,6 +202,12 @@ fun HomeScreen(
   val effectiveFlyController = parentFlyController ?: localFallbackController!!
   val homeView = LocalView.current
 
+  val glassBlurRadius by animateDpAsState(
+    targetValue = if (showSearchOverlay) 20.dp else 0.dp,
+    animationSpec = tween(durationMillis = 200),
+    label = "home_glass_blur"
+  )
+
   CompositionLocalProvider(LocalCartFlyController provides effectiveFlyController) {
   Box(
     modifier = modifier
@@ -215,53 +224,66 @@ fun HomeScreen(
       }
       .testTag("home_screen_root")
   ) {
-    AppPullToRefreshBox(
-      isRefreshing = isRefreshing,
-      onRefresh = {
-        if (isRefreshing) return@AppPullToRefreshBox
-        isRefreshing = true
-        coroutineScope.launch {
-          val startMs = System.currentTimeMillis()
-          try {
-            val result = com.example.data.MenuRepository.refreshMenuFromFirestore(
-              context = context,
-              force = true
-            )
-            if (result.isSuccess) {
-              menuError = null
-            }
-            com.example.data.StorefrontConfigRepository.refreshFromServer(context)
-            com.example.data.OrderRepository.refreshFromServer(context)
-            onRefreshLocation()
-            val elapsed = System.currentTimeMillis() - startMs
-            if (elapsed < 380L) delay(380L - elapsed)
-          } finally {
-            isRefreshing = false
-          }
-        }
-      },
-      indicatorModifier = Modifier.statusBarsPadding(),
-      testTag = "home_pull_to_refresh",
-      modifier = Modifier.fillMaxSize()
+    // Underlying home content & bottom bar — blurred like frosted glass when search is active
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(if (glassBlurRadius > 0.dp) Modifier.blur(glassBlurRadius) else Modifier)
+        .testTag("home_blur_container")
     ) {
-      // Main Scrollable Body
-      Column(
-        modifier = Modifier
-          .fillMaxSize()
-          .verticalScroll(rememberScrollState())
-          .statusBarsPadding()
-          .padding(bottom = 110.dp) // Clearance for floating navigation bar
+      AppPullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+          if (isRefreshing) return@AppPullToRefreshBox
+          isRefreshing = true
+          coroutineScope.launch {
+            val startMs = System.currentTimeMillis()
+            try {
+              val result = com.example.data.MenuRepository.refreshMenuFromFirestore(
+                context = context,
+                force = true
+              )
+              if (result.isSuccess) {
+                menuError = null
+              }
+              com.example.data.StorefrontConfigRepository.refreshFromServer(context)
+              com.example.data.OrderRepository.refreshFromServer(context)
+              onRefreshLocation()
+              val elapsed = System.currentTimeMillis() - startMs
+              if (elapsed < 380L) delay(380L - elapsed)
+            } finally {
+              isRefreshing = false
+            }
+          }
+        },
+        indicatorModifier = Modifier.statusBarsPadding(),
+        testTag = "home_pull_to_refresh",
+        modifier = Modifier.fillMaxSize()
       ) {
-      // 1. TOP HEADER & PROFILE (Clean, well-arranged, no delivery/pickup bar)
-      HomeTopHeader(
-        currentLocation = currentLocationAddress,
-        userName = userName,
-        userPhotoUrl = userPhotoUrl,
-        isLoggedIn = isLoggedIn,
-        onOpenNotifications = { showNotificationsDialog = true },
-        onOpenSearch = { showSearchDialog = true },
-        onProfileClick = { onNavigateTab(NavigationTab.ACCOUNT) }
-      )
+        // Main Scrollable Body
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(bottom = 110.dp) // Clearance for floating navigation bar
+        ) {
+        // 1. TOP HEADER & PROFILE (Clean, well-arranged, no delivery/pickup bar)
+        HomeTopHeader(
+          currentLocation = currentLocationAddress,
+          userName = userName,
+          userPhotoUrl = userPhotoUrl,
+          isLoggedIn = isLoggedIn,
+          onOpenNotifications = {
+            showSearchOverlay = false
+            showNotificationsScreen = true
+          },
+          onOpenSearch = {
+            showNotificationsScreen = false
+            showSearchOverlay = true
+          },
+          onProfileClick = { onNavigateTab(NavigationTab.ACCOUNT) }
+        )
 
       Spacer(modifier = Modifier.height(16.dp))
 
@@ -310,26 +332,29 @@ fun HomeScreen(
     }
     }
 
-    // Notifications Dialog with genuine active order telemetry + active store announcement
-    if (showNotificationsDialog) {
-      NotificationsDialog(
-        activeOrders = currentActiveOrders,
-        activeOrder = currentActiveOrders.firstOrNull(),
-        activeAnnouncement = activeAnnouncement?.takeIf { it.isActive && it.title.isNotBlank() },
-        onDismiss = { showNotificationsDialog = false },
-        onViewOrders = {
-          showNotificationsDialog = false
-          onNavigateTab(NavigationTab.ORDERS)
-        }
+      // 5. FLOATING DOCKED BOTTOM NAVIGATION BAR WITH REARRANGED ORDER & DYNAMIC BADGE
+      com.example.ui.components.AppFloatingBottomBar(
+        selectedTab = selectedNavTab,
+        onSelectTab = onNavigateTab,
+        cartItemCount = cartItemCount,
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp, vertical = 12.dp)
       )
     }
 
-    // Search Dialog
-    if (showSearchDialog) {
-      SearchFoodDialog(
-        onDismiss = { showSearchDialog = false },
+    // Frosted-glass search overlay with live assisted product list as letters are typed
+    AnimatedVisibility(
+      visible = showSearchOverlay,
+      enter = fadeIn(animationSpec = tween(180)),
+      exit = fadeOut(animationSpec = tween(150))
+    ) {
+      GlassSearchOverlay(
+        menuItems = menuItems,
+        onDismiss = { showSearchOverlay = false },
         onSelectItem = { itemId ->
-          showSearchDialog = false
+          showSearchOverlay = false
           onSelectCategory(itemId)
         },
         onAddToCart = { item ->
@@ -338,16 +363,23 @@ fun HomeScreen(
       )
     }
 
-    // 5. FLOATING DOCKED BOTTOM NAVIGATION BAR WITH REARRANGED ORDER & DYNAMIC BADGE
-    com.example.ui.components.AppFloatingBottomBar(
-      selectedTab = selectedNavTab,
-      onSelectTab = onNavigateTab,
-      cartItemCount = cartItemCount,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(horizontal = 20.dp, vertical = 12.dp)
-    )
+    // Full-screen dedicated Notifications screen
+    AnimatedVisibility(
+      visible = showNotificationsScreen,
+      enter = fadeIn(animationSpec = tween(180)),
+      exit = fadeOut(animationSpec = tween(150))
+    ) {
+      NotificationsScreen(
+        activeOrders = currentActiveOrders,
+        activeOrder = currentActiveOrders.firstOrNull(),
+        activeAnnouncement = activeAnnouncement?.takeIf { it.isActive && it.title.isNotBlank() },
+        onDismiss = { showNotificationsScreen = false },
+        onViewOrders = {
+          showNotificationsScreen = false
+          onNavigateTab(NavigationTab.ORDERS)
+        }
+      )
+    }
 
     if (localFallbackController != null) {
       CartFlyOverlayLayer(controller = localFallbackController)
@@ -1080,336 +1112,5 @@ fun LocationPickerDialog(
   )
 }
 
-@Composable
-fun NotificationsDialog(
-  activeOrders: List<com.example.model.ActiveOrder> = emptyList(),
-  activeOrder: com.example.model.ActiveOrder? = null,
-  activeAnnouncement: com.example.data.firebase.CustomerAnnouncement? = null,
-  onDismiss: () -> Unit,
-  onViewOrders: () -> Unit
-) {
-  val ordersList = if (activeOrders.isNotEmpty()) activeOrders else if (activeOrder != null) listOf(activeOrder) else emptyList()
 
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(20.dp),
-    containerColor = SurfacePure,
-    title = {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Icon(
-          imageVector = Icons.Default.Notifications,
-          contentDescription = null,
-          tint = BrandBlue
-        )
-        Text(
-          text = "Notifications",
-          fontWeight = FontWeight.Bold,
-          fontSize = 18.sp,
-          color = TextOnSurface
-        )
-      }
-    },
-    text = {
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        if (activeAnnouncement != null && activeAnnouncement.isActive && activeAnnouncement.title.isNotBlank()) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFFEFF6FF),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-              Text(
-                text = activeAnnouncement.title,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = BrandBlue
-              )
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                text = activeAnnouncement.message,
-                fontSize = 12.5.sp,
-                color = TextOnSurface,
-                lineHeight = 17.sp
-              )
-            }
-          }
-        }
-
-        if (ordersList.isNotEmpty()) {
-          ordersList.forEach { order ->
-            val notificationTitle: String
-            val notificationBody: String
-
-            when {
-              order.status in listOf("READY", "OUT_FOR_DELIVERY") -> {
-                notificationTitle = "Order Ready"
-                notificationBody = "Order ${order.orderNumber} is ready for collection."
-              }
-              order.status == "PREPARING" -> {
-                notificationTitle = "Order in Kitchen"
-                notificationBody = "Order ${order.orderNumber} is being prepared."
-              }
-              order.paymentStatus == "VERIFIED" || order.status in listOf("ACCEPTED", "PAYMENT_VERIFIED") -> {
-                notificationTitle = "Order Accepted"
-                notificationBody = "Order ${order.orderNumber} has been accepted."
-              }
-              else -> {
-                notificationTitle = "Order Received"
-                notificationBody = "Order ${order.orderNumber} has been placed and is awaiting review."
-              }
-            }
-
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = SecondaryContainer,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = notificationTitle,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandBlue
-                  )
-                  Text(
-                    text = order.orderNumber,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSubdued
-                  )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = notificationBody,
-                  fontSize = 12.5.sp,
-                  color = TextOnSurface,
-                  lineHeight = 17.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = "Status: ${order.status} · ${order.orderedTime}",
-                  fontSize = 11.sp,
-                  color = TextSubdued
-                )
-              }
-            }
-          }
-        } else if (activeAnnouncement == null || !activeAnnouncement.isActive) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = SecondaryContainer,
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-              Text(
-                text = "No new notifications",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface
-              )
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                text = "When you place an order, live cooking and delivery tracking alerts will appear here.",
-                fontSize = 12.sp,
-                color = TextSubdued,
-                lineHeight = 16.sp
-              )
-            }
-          }
-        }
-      }
-    },
-    confirmButton = {
-      if (ordersList.isNotEmpty()) {
-        Button(
-          onClick = onViewOrders,
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          shape = RoundedCornerShape(10.dp),
-          modifier = Modifier.testTag("view_orders_notification_button")
-        ) {
-          Text(if (ordersList.size > 1) "View All Orders (${ordersList.size})" else "View Order")
-        }
-      } else {
-        Button(
-          onClick = onDismiss,
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          shape = RoundedCornerShape(10.dp)
-        ) {
-          Text("Close")
-        }
-      }
-    },
-    dismissButton = {
-      if (ordersList.isNotEmpty()) {
-        TextButton(onClick = onDismiss) {
-          Text("Close", color = TextSubdued)
-        }
-      }
-    }
-  )
-}
-
-@Composable
-fun SearchFoodDialog(
-  onDismiss: () -> Unit,
-  onSelectItem: (String) -> Unit,
-  onAddToCart: (MenuItem) -> Unit
-) {
-  val cartFlyController = LocalCartFlyController.current
-  var searchQuery by remember { mutableStateOf("") }
-  val allMenuItems by com.example.data.MenuRepository.menuItemsFlow.collectAsState()
-
-  val filteredItems = remember(searchQuery, allMenuItems) {
-    if (searchQuery.isBlank()) {
-      allMenuItems
-    } else {
-      allMenuItems.filter {
-        it.name.contains(searchQuery, ignoreCase = true) ||
-        it.subtitle.contains(searchQuery, ignoreCase = true)
-      }
-    }
-  }
-
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(20.dp),
-    containerColor = SurfacePure,
-    title = {
-      Text(
-        text = "Search Menu",
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        color = TextOnSurface
-      )
-    },
-    text = {
-      val dialogView = LocalView.current
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        OutlinedTextField(
-          value = searchQuery,
-          onValueChange = { searchQuery = it },
-          placeholder = { Text("Search chapati, beans, juice...", fontSize = 13.sp) },
-          leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = null, tint = TextSubdued)
-          },
-          trailingIcon = {
-            if (searchQuery.isNotEmpty()) {
-              IconButton(onClick = { searchQuery = "" }) {
-                Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSubdued)
-              }
-            }
-          },
-          singleLine = true,
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().testTag("search_food_input"),
-          colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BrandBlue,
-            unfocusedBorderColor = BorderMuted
-          )
-        )
-
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          filteredItems.forEach { item ->
-            var thumbCoords by remember(item.id) { mutableStateOf<LayoutCoordinates?>(null) }
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = SecondaryContainer,
-              modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onSelectItem(item.id) }
-                .testTag("search_item_${item.id}")
-            ) {
-              Row(
-                modifier = Modifier.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                com.example.ui.components.MenuFoodImage(
-                  imageRes = item.imageRes,
-                  imageUrl = item.imageUrl,
-                  contentDescription = item.name,
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .onGloballyPositioned { coords -> thumbCoords = coords }
-                )
-
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = item.name,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextOnSurface
-                  )
-                  Text(
-                    text = "TZS ${item.priceTzs}",
-                    fontSize = 12.sp,
-                    color = BrandBlue,
-                    fontWeight = FontWeight.SemiBold
-                  )
-                }
-
-                Button(
-                  onClick = {
-                    val startRect = cartFlyController?.captureRectInOverlay(thumbCoords, dialogView)
-                    cartFlyController?.launchFly(
-                      imageRes = item.imageRes,
-                      imageUrl = item.imageUrl,
-                      contentDescription = item.name,
-                      startRectInOverlay = startRect,
-                      startCornerRadius = 8.dp
-                    )
-                    onAddToCart(item)
-                  },
-                  shape = RoundedCornerShape(8.dp),
-                  colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                  modifier = Modifier.height(32.dp).testTag("search_add_${item.id}")
-                ) {
-                  Text("+ Add", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-              }
-            }
-          }
-
-          if (filteredItems.isEmpty()) {
-            Text(
-              text = "No matching items found",
-              fontSize = 13.sp,
-              color = TextSubdued,
-              modifier = Modifier.padding(vertical = 12.dp)
-            )
-          }
-        }
-      }
-    },
-    confirmButton = {
-      Button(
-        onClick = onDismiss,
-        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-        shape = RoundedCornerShape(10.dp)
-      ) {
-        Text("Done")
-      }
-    }
-  )
-}
 
