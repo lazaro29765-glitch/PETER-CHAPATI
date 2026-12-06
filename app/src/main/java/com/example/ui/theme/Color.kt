@@ -21,4 +21,4 @@ val InputBackground = Color(0xFFFFFFFF)
 val RoyalBlue = Color(0xFF2563EB)
 val RoyalBlueDark = Color(0xFF1D4ED8)
 val NeutralDotInactive = Color(0xFFE5E7EB)
-
+val MixxYellowBg = Color(0xFFFFD004)

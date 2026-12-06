@@ -1127,13 +1127,18 @@ fun FilledCartView(
                   Column(
                     modifier = Modifier
                       .fillMaxWidth()
-                      .padding(horizontal = 10.dp, vertical = 12.dp),
+                      .padding(horizontal = 10.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
-                    com.example.ui.components.PaymentNetworkIcon(
+                    val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
+                      "payment_logo_mixx_by_yas"
+                    } else {
+                      "payment_logo_mpesa"
+                    }
+                    com.example.ui.components.CartPaymentOptionLogo(
                       network = provider.network,
-                      size = 42.dp
+                      modifier = Modifier.testTag(logoTag)
                     )
                     Text(
                       text = provider.displayName,

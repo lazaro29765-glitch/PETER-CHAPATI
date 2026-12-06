@@ -394,9 +394,11 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
 
-    // 6. Payment popup shows 2 payment icons (MIXX BY YAS and MPESA), initially hiding company number
+    // 6. Payment popup shows 2 payment options with official logos (MIXX BY YAS and MPESA), initially hiding company number
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_method_mpesa").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
 
     // Choose MPESA -> shows LIPA MPESA and 123456
