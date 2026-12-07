@@ -44,6 +44,7 @@ fun BrandedWelcomeHeader(
   avatarTestTag: String = "branded_welcome_user_avatar",
   usernameTestTag: String = "branded_welcome_username",
   badgeTestTag: String = "branded_welcome_verified_badge",
+  badgeDrawableRes: Int = R.drawable.ic_verified_badge_blue,
   trailingActions: (@Composable RowScope.() -> Unit)? = null
 ) {
   Row(
@@ -125,7 +126,7 @@ fun BrandedWelcomeHeader(
               .testTag(usernameTestTag)
           )
           Image(
-            painter = painterResource(id = R.drawable.ic_verified_badge_blue),
+            painter = painterResource(id = badgeDrawableRes),
             contentDescription = "Verified badge",
             contentScale = ContentScale.Fit,
             modifier = Modifier

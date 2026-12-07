@@ -127,6 +127,8 @@ enum class AdminNavTab(val label: String, val icon: ImageVector) {
 fun AdminDashboardScreen(
   onSignOut: () -> Unit = {},
   onSwitchToCustomer: () -> Unit = {},
+  canSwitchToDeveloper: Boolean = false,
+  onSwitchToDeveloper: () -> Unit = {},
   verifyQrTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
   skipCameraPreviewForTest: Boolean = false,
   skipRepositoryInitForTest: Boolean = false,
@@ -357,6 +359,8 @@ fun AdminDashboardScreen(
                   AdminSettingsTab(
                     onSignOut = onSignOut,
                     onSwitchToCustomer = onSwitchToCustomer,
+                    canSwitchToDeveloper = canSwitchToDeveloper,
+                    onSwitchToDeveloper = onSwitchToDeveloper,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }
@@ -420,6 +424,7 @@ private fun AdminTopHeader(
     avatarTestTag = "admin_header_user_avatar",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
+    badgeDrawableRes = com.example.R.drawable.ic_verified_badge_green,
     trailingActions = {
       Surface(
         shape = RoundedCornerShape(9999.dp),

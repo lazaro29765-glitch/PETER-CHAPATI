@@ -195,11 +195,16 @@ object AuthRepository {
 
   /**
    * True when the signed-in, email-verified user holds STAFF or DEVELOPER privileges
-   * AND is not currently viewing Customer Mode to place personal food orders.
+   * AND is currently operating in Staff or Developer mode (not viewing Customer Mode).
    */
   fun isOperatingInStaffOrDeveloperMode(context: Context, user: FirebaseUser?): Boolean {
-    return isAuthorizedOperationsUser(context, user) &&
-      !UserSessionManager.isViewingAsCustomer(context)
+    if (user == null || !user.isEmailVerified) return false
+    val effectiveRole = UserSessionManager.resolveEffectivePortalRole(
+      context = context,
+      authorizedRole = resolveRoleForUser(context, user)
+    )
+    return effectiveRole == UserSessionManager.ROLE_STAFF ||
+      effectiveRole == UserSessionManager.ROLE_DEVELOPER
   }
 
   fun resolvePortal(isSignedIn: Boolean, role: String?): AppPortal {

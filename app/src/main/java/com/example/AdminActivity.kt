@@ -65,6 +65,9 @@ class AdminActivity : ComponentActivity() {
         var activeRole by remember {
           mutableStateOf(AuthRepository.resolveRoleForUser(context, AuthRepository.getCurrentUser()))
         }
+        var viewModeOverride by remember {
+          mutableStateOf(UserSessionManager.getActiveViewModeOverride(context))
+        }
         val notifPermissionLauncher = rememberLauncherForActivityResult(
           contract = ActivityResultContracts.RequestPermission()
         ) { /* permission result handled */ }
@@ -121,18 +124,39 @@ class AdminActivity : ComponentActivity() {
             redirectToMain(signOutRequested = true)
           }
           val handleSwitchToCustomer: () -> Unit = {
-            UserSessionManager.setViewingAsCustomer(context, true)
+            UserSessionManager.setActiveViewModeOverride(context, UserSessionManager.ROLE_CUSTOMER)
+            viewModeOverride = UserSessionManager.ROLE_CUSTOMER
             redirectToMain(signOutRequested = false)
           }
-          if (activeRole == UserSessionManager.ROLE_DEVELOPER) {
+          val handleSwitchToStaff: () -> Unit = {
+            UserSessionManager.setActiveViewModeOverride(context, UserSessionManager.ROLE_STAFF)
+            viewModeOverride = UserSessionManager.ROLE_STAFF
+            com.example.data.OrderRepository.refreshSyncMode(context)
+          }
+          val handleSwitchToDeveloper: () -> Unit = {
+            UserSessionManager.setActiveViewModeOverride(context, null)
+            viewModeOverride = null
+            com.example.data.OrderRepository.refreshSyncMode(context)
+          }
+          val effectiveMode = if (activeRole == UserSessionManager.ROLE_DEVELOPER &&
+            viewModeOverride == UserSessionManager.ROLE_STAFF
+          ) {
+            UserSessionManager.ROLE_STAFF
+          } else {
+            activeRole
+          }
+          if (effectiveMode == UserSessionManager.ROLE_DEVELOPER) {
             DeveloperDashboardScreen(
               onSignOut = handleSignOut,
+              onSwitchToStaff = handleSwitchToStaff,
               onSwitchToCustomer = handleSwitchToCustomer
             )
           } else {
             AdminDashboardScreen(
               onSignOut = handleSignOut,
-              onSwitchToCustomer = handleSwitchToCustomer
+              onSwitchToCustomer = handleSwitchToCustomer,
+              canSwitchToDeveloper = activeRole == UserSessionManager.ROLE_DEVELOPER,
+              onSwitchToDeveloper = handleSwitchToDeveloper
             )
           }
         }

@@ -190,6 +190,7 @@ object OrderRepository {
     val isCurrentlyOps = AuthRepository.isOperatingInStaffOrDeveloperMode(context, currentUser)
     if (isCurrentlyOps != listenerAsAdmin) return
     val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
+    val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, currentRole)
 
     val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size)
     for (order in activeList) {
@@ -207,8 +208,8 @@ object OrderRepository {
     }
 
     if (listenerAsAdmin) {
-      // Staff receives ONLY incoming new-order notifications; Developer & Staff never receive customer updates
-      if (currentRole == UserSessionManager.ROLE_STAFF) {
+      // Staff mode receives incoming new-order notifications; Developer mode stays isolated
+      if (effectiveRole == UserSessionManager.ROLE_STAFF) {
         for (order in activeList) {
           if (!knownOrderStatuses.containsKey(order.orderNumber) &&
             order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")

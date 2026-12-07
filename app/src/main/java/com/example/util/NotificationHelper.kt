@@ -79,12 +79,13 @@ object NotificationHelper {
   fun resolveActiveAudience(context: Context): NotificationAudience? {
     val currentUser = AuthRepository.getCurrentUser()
     if (currentUser != null) {
-      if (AuthRepository.isAuthorizedOperationsUser(context, currentUser) &&
-        UserSessionManager.isViewingAsCustomer(context)
-      ) {
-        return NotificationAudience.CUSTOMER
+      val authorizedRole = AuthRepository.resolveRoleForUser(context, currentUser)
+      val effectiveRole = if (AuthRepository.isAuthorizedOperationsUser(context, currentUser)) {
+        UserSessionManager.resolveEffectivePortalRole(context, authorizedRole)
+      } else {
+        UserSessionManager.ROLE_CUSTOMER
       }
-      return when (AuthRepository.resolveRoleForUser(context, currentUser)) {
+      return when (effectiveRole) {
         UserSessionManager.ROLE_DEVELOPER -> NotificationAudience.DEVELOPER
         UserSessionManager.ROLE_STAFF -> NotificationAudience.STAFF
         else -> NotificationAudience.CUSTOMER
@@ -93,16 +94,16 @@ object NotificationHelper {
 
     if (UserSessionManager.isLoggedIn(context)) {
       val cachedEmail = UserSessionManager.getCustomerEmail(context)
-      val isOps = UserSessionManager.isWhitelistedDeveloperEmail(cachedEmail) ||
-        UserSessionManager.isDeveloper(context) ||
-        UserSessionManager.isStaff(context)
-      if (isOps && UserSessionManager.isViewingAsCustomer(context)) {
-        return NotificationAudience.CUSTOMER
-      }
-      return when {
+      val authorizedRole = when {
         UserSessionManager.isWhitelistedDeveloperEmail(cachedEmail) ||
-          UserSessionManager.isDeveloper(context) -> NotificationAudience.DEVELOPER
-        UserSessionManager.isStaff(context) -> NotificationAudience.STAFF
+          UserSessionManager.isDeveloper(context) -> UserSessionManager.ROLE_DEVELOPER
+        UserSessionManager.isStaff(context) -> UserSessionManager.ROLE_STAFF
+        else -> UserSessionManager.ROLE_CUSTOMER
+      }
+      val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, authorizedRole)
+      return when (effectiveRole) {
+        UserSessionManager.ROLE_DEVELOPER -> NotificationAudience.DEVELOPER
+        UserSessionManager.ROLE_STAFF -> NotificationAudience.STAFF
         else -> NotificationAudience.CUSTOMER
       }
     }

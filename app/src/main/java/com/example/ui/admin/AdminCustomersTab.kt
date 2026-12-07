@@ -1,6 +1,7 @@
 package com.example.ui.admin
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +35,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
@@ -153,15 +158,15 @@ fun AdminCustomersTab(
         .eachCount()
 
       users
-        .filter {
-          !it.role.equals("ADMIN", ignoreCase = true) &&
-            !it.role.equals(UserSessionManager.ROLE_STAFF, ignoreCase = true) &&
-            !it.role.equals(UserSessionManager.ROLE_DEVELOPER, ignoreCase = true)
-        }
         .map { user ->
           val key = user.uid.ifBlank { user.id }
+          val resolvedRole = if (UserSessionManager.isWhitelistedDeveloperEmail(user.email)) {
+            UserSessionManager.ROLE_DEVELOPER
+          } else {
+            UserSessionManager.normalizeRole(user.role)
+          }
           RegisteredCustomerSummary(
-            profile = user,
+            profile = user.copy(role = resolvedRole),
             totalOrders = countsByUid[key] ?: 0
           )
         }
@@ -484,6 +489,35 @@ internal fun RegisteredCustomerRowCard(
       val displayName = user.fullName.ifBlank {
         user.email.substringBefore("@").ifBlank { "Registered Customer" }
       }
+      val normalizedRole = if (UserSessionManager.isWhitelistedDeveloperEmail(user.email)) {
+        UserSessionManager.ROLE_DEVELOPER
+      } else {
+        UserSessionManager.normalizeRole(user.role)
+      }
+      val (roleLabel, badgeResId, tagBgColor, tagTextColor, tagBorderColor) = when (normalizedRole) {
+        UserSessionManager.ROLE_DEVELOPER -> CustomerRoleVisualStyle(
+          label = "Developer",
+          badgeRes = R.drawable.ic_verified_badge_gold,
+          backgroundColor = Color(0xFFFEF3C7),
+          textColor = Color(0xFFB45309),
+          borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+        )
+        UserSessionManager.ROLE_STAFF -> CustomerRoleVisualStyle(
+          label = "Staff",
+          badgeRes = R.drawable.ic_verified_badge_green,
+          backgroundColor = Color(0xFFDCFCE7),
+          textColor = Color(0xFF047857),
+          borderColor = Color(0xFF16A34A).copy(alpha = 0.30f)
+        )
+        else -> CustomerRoleVisualStyle(
+          label = "Customer",
+          badgeRes = R.drawable.ic_verified_badge_blue,
+          backgroundColor = BrandBlue.copy(alpha = 0.10f),
+          textColor = BrandBlue,
+          borderColor = BrandBlue.copy(alpha = 0.25f)
+        )
+      }
+
       Row(
         modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
@@ -497,15 +531,48 @@ internal fun RegisteredCustomerRowCard(
           modifier = Modifier.testTag("customer_user_icon_$uidKey")
         )
 
-        Text(
-          text = displayName,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextOnSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f)
-        )
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Text(
+              text = displayName,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextOnSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false)
+            )
+            Image(
+              painter = painterResource(id = badgeResId),
+              contentDescription = "$roleLabel verified badge",
+              contentScale = ContentScale.Fit,
+              modifier = Modifier
+                .size(17.dp)
+                .testTag("customer_verified_badge_$uidKey")
+            )
+          }
+
+          Surface(
+            shape = RoundedCornerShape(9999.dp),
+            color = tagBgColor,
+            border = BorderStroke(1.dp, tagBorderColor),
+            modifier = Modifier.testTag("customer_role_tag_$uidKey")
+          ) {
+            Text(
+              text = roleLabel,
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = tagTextColor,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+          }
+        }
       }
 
       Spacer(modifier = Modifier.width(10.dp))
@@ -538,3 +605,11 @@ internal fun RegisteredCustomerRowCard(
     }
   }
 }
+
+private data class CustomerRoleVisualStyle(
+  val label: String,
+  val badgeRes: Int,
+  val backgroundColor: Color,
+  val textColor: Color,
+  val borderColor: Color
+)

@@ -58,6 +58,7 @@ object UserSessionManager {
   private const val KEY_CACHED_PROMO_BANNERS_JSON = "cached_promo_banners_json"
   private const val KEY_CACHED_ANNOUNCEMENT_JSON = "cached_announcement_json"
   private const val KEY_VIEW_AS_CUSTOMER = "view_as_customer_mode"
+  private const val KEY_ACTIVE_VIEW_MODE = "active_view_mode_override"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
@@ -118,15 +119,68 @@ object UserSessionManager {
   }
 
   /**
-   * Customers ALWAYS remain customers. Only Staff or Developer users can temporarily
-   * switch into Customer Mode to place and track personal food orders.
+   * Customers ALWAYS remain customers.
+   * Staff can switch between Staff and Customer modes.
+   * Developers can switch between Developer, Staff, and Customer modes.
    */
+  fun getActiveViewModeOverride(context: Context): String? {
+    val prefs = getPrefs(context)
+    val raw = prefs.getString(KEY_ACTIVE_VIEW_MODE, null)?.trim()?.uppercase()
+    if (!raw.isNullOrBlank()) {
+      return when (raw) {
+        ROLE_CUSTOMER -> ROLE_CUSTOMER
+        ROLE_STAFF -> ROLE_STAFF
+        ROLE_DEVELOPER -> ROLE_DEVELOPER
+        else -> null
+      }
+    }
+    return if (prefs.getBoolean(KEY_VIEW_AS_CUSTOMER, false)) ROLE_CUSTOMER else null
+  }
+
+  fun setActiveViewModeOverride(context: Context, mode: String?) {
+    val cleanMode = mode?.trim()?.uppercase()
+    val validOverride = when (cleanMode) {
+      ROLE_CUSTOMER, ROLE_STAFF -> cleanMode
+      else -> null
+    }
+    getPrefs(context).edit().apply {
+      if (validOverride == null) {
+        remove(KEY_ACTIVE_VIEW_MODE)
+        putBoolean(KEY_VIEW_AS_CUSTOMER, false)
+      } else {
+        putString(KEY_ACTIVE_VIEW_MODE, validOverride)
+        putBoolean(KEY_VIEW_AS_CUSTOMER, validOverride == ROLE_CUSTOMER)
+      }
+      apply()
+    }
+  }
+
+  fun resolveEffectivePortalRole(context: Context, authorizedRole: String?): String {
+    val normalizedAuth = normalizeRole(authorizedRole)
+    val override = getActiveViewModeOverride(context)
+    return when (normalizedAuth) {
+      ROLE_DEVELOPER -> when (override) {
+        ROLE_CUSTOMER -> ROLE_CUSTOMER
+        ROLE_STAFF -> ROLE_STAFF
+        else -> ROLE_DEVELOPER
+      }
+      ROLE_STAFF -> if (override == ROLE_CUSTOMER) ROLE_CUSTOMER else ROLE_STAFF
+      else -> ROLE_CUSTOMER
+    }
+  }
+
   fun isViewingAsCustomer(context: Context): Boolean {
-    return getPrefs(context).getBoolean(KEY_VIEW_AS_CUSTOMER, false)
+    return getActiveViewModeOverride(context) == ROLE_CUSTOMER
   }
 
   fun setViewingAsCustomer(context: Context, enabled: Boolean) {
-    getPrefs(context).edit().putBoolean(KEY_VIEW_AS_CUSTOMER, enabled).apply()
+    if (enabled) {
+      setActiveViewModeOverride(context, ROLE_CUSTOMER)
+    } else if (getActiveViewModeOverride(context) == ROLE_CUSTOMER) {
+      setActiveViewModeOverride(context, null)
+    } else {
+      getPrefs(context).edit().putBoolean(KEY_VIEW_AS_CUSTOMER, false).apply()
+    }
   }
 
   fun hasCompletedOnboarding(context: Context): Boolean {
@@ -467,6 +521,7 @@ object UserSessionManager {
       remove(KEY_USER_ID)
       remove(KEY_USER_ROLE)
       remove(KEY_VIEW_AS_CUSTOMER)
+      remove(KEY_ACTIVE_VIEW_MODE)
       remove(KEY_USER_PHOTO_URL)
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)

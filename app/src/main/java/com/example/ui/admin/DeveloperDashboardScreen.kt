@@ -105,6 +105,7 @@ enum class DeveloperSettingsSection {
 @Composable
 fun DeveloperDashboardScreen(
   onSignOut: () -> Unit = {},
+  onSwitchToStaff: () -> Unit = {},
   onSwitchToCustomer: () -> Unit = {},
   skipRepositoryInitForTest: Boolean = false,
   initialTab: DeveloperNavTab = DeveloperNavTab.HOME,
@@ -304,6 +305,7 @@ fun DeveloperDashboardScreen(
                   DeveloperSettingsTab(
                     isAnnouncementLive = activeAnnouncement?.isActive == true,
                     onSignOut = onSignOut,
+                    onSwitchToStaff = onSwitchToStaff,
                     onSwitchToCustomer = onSwitchToCustomer,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
@@ -360,17 +362,18 @@ private fun DeveloperTopHeader(
     avatarTestTag = "developer_header_user_avatar",
     usernameTestTag = "developer_header_username",
     badgeTestTag = "developer_verified_badge",
+    badgeDrawableRes = com.example.R.drawable.ic_verified_badge_gold,
     trailingActions = {
       Surface(
         shape = RoundedCornerShape(9999.dp),
-        color = BrandBlue.copy(alpha = 0.12f),
+        color = Color(0xFFFEF3C7),
         modifier = Modifier.testTag("developer_role_badge")
       ) {
         Text(
           text = "Developer",
           fontSize = 11.sp,
           fontWeight = FontWeight.Bold,
-          color = BrandBlue,
+          color = Color(0xFFB45309),
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
       }
@@ -385,6 +388,7 @@ private fun DeveloperTopHeader(
 private fun DeveloperSettingsTab(
   isAnnouncementLive: Boolean,
   onSignOut: () -> Unit,
+  onSwitchToStaff: () -> Unit = {},
   onSwitchToCustomer: () -> Unit = {},
   skipRepositoryInitForTest: Boolean = false
 ) {
@@ -472,12 +476,22 @@ private fun DeveloperSettingsTab(
 
         DeveloperSettingsMenuRow(
           icon = Icons.Default.SwapHoriz,
+          title = "Switch to Staff Mode",
+          subtitle = "Confirm orders, scan customer QR codes & view directory",
+          badgeText = "Staff",
+          onClick = onSwitchToStaff,
+          testTag = "developer_switch_to_staff_button",
+          modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "dev_settings_hub")
+        )
+
+        DeveloperSettingsMenuRow(
+          icon = Icons.Default.SwapHoriz,
           title = "Switch to Customer Mode",
           subtitle = "Order food and track your own orders",
           badgeText = "Order Food",
           onClick = onSwitchToCustomer,
           testTag = "developer_switch_to_customer_button",
-          modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "dev_settings_hub")
+          modifier = Modifier.staggeredEntrance(index = 5, triggerKey = "dev_settings_hub")
         )
 
         Spacer(modifier = Modifier.height(6.dp))

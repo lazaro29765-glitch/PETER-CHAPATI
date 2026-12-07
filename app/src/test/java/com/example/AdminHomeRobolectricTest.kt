@@ -430,6 +430,75 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
+  fun registeredCustomerRowCard_displaysRoleTagsAndColorCodedVerifiedBadges_forCustomerStaffAndDeveloper() {
+    val customerSummary = RegisteredCustomerSummary(
+      profile = FirestoreUserProfile(
+        id = "uid_cust_badge",
+        uid = "uid_cust_badge",
+        email = "neema@chapati.tz",
+        fullName = "Neema Buyer",
+        role = UserSessionManager.ROLE_CUSTOMER
+      ),
+      totalOrders = 3
+    )
+    val staffSummary = RegisteredCustomerSummary(
+      profile = FirestoreUserProfile(
+        id = "uid_staff_badge",
+        uid = "uid_staff_badge",
+        email = "juma@chapati.tz",
+        fullName = "Juma Team",
+        role = UserSessionManager.ROLE_STAFF
+      ),
+      totalOrders = 1
+    )
+    val developerSummary = RegisteredCustomerSummary(
+      profile = FirestoreUserProfile(
+        id = "uid_dev_badge",
+        uid = "uid_dev_badge",
+        email = "peterchapati.dev@gmail.com",
+        fullName = "Peter Owner",
+        role = UserSessionManager.ROLE_DEVELOPER
+      ),
+      totalOrders = 5
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        androidx.compose.foundation.layout.Column {
+          RegisteredCustomerRowCard(summary = customerSummary)
+          RegisteredCustomerRowCard(summary = staffSummary)
+          RegisteredCustomerRowCard(summary = developerSummary)
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("customer_role_tag_uid_cust_badge").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Customer").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge_uid_cust_badge", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNode(
+      androidx.compose.ui.test.hasContentDescription("Customer verified badge"),
+      useUnmergedTree = true
+    ).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("customer_role_tag_uid_staff_badge").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Staff").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge_uid_staff_badge", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNode(
+      androidx.compose.ui.test.hasContentDescription("Staff verified badge"),
+      useUnmergedTree = true
+    ).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("customer_role_tag_uid_dev_badge").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Developer").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge_uid_dev_badge", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNode(
+      androidx.compose.ui.test.hasContentDescription("Developer verified badge"),
+      useUnmergedTree = true
+    ).assertIsDisplayed()
+  }
+
+  @Test
   fun adminHomePreviousDaysCard_aggregatesPreviousDaysIncomeAndExpandsOn14D() {
     val cal = java.util.Calendar.getInstance()
     fun millisDaysAgo(daysAgo: Int): Long {

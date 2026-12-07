@@ -294,12 +294,13 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Staff Mode").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
 
-    // 2. Staff user can switch to Customer Mode to order food, then switch back to Staff Mode
+    // 2. Staff user can switch to Customer Mode to order food, then switch back to Staff Mode (never Developer)
     showCustomerOnly = false
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_developer_button").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -308,6 +309,8 @@ class AuthUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Switch to Staff Mode").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_to_staff_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("customer_switch_back_role_button").performClick()
     composeTestRule.waitForIdle()
 
@@ -328,9 +331,11 @@ class AuthUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
+    // Developer -> Customer Mode -> back to Developer Mode
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_switch_to_staff_button").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("developer_switch_to_customer_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -339,7 +344,54 @@ class AuthUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Switch to Developer Mode").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performClick()
+    composeTestRule.onNodeWithTag("customer_switch_to_staff_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+  }
+
+  @Test
+  fun mainAppNavHost_developerCanSwitchBetweenAllThreeModes_developerStaffAndCustomer() {
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.DEVELOPER,
+          isSignedInProvider = { true },
+          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // 1. Developer -> Staff Mode
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_switch_to_staff_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    // 2. Inside Staff Mode, Developer can see both Customer & Developer mode switches
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("staff_switch_to_developer_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    // 3. Inside Customer Mode, Developer can switch directly to Staff Mode or Developer Mode
+    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_account").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("customer_switch_to_staff_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    // 4. Back in Staff Mode -> switch back to Developer Mode
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("staff_switch_to_developer_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()

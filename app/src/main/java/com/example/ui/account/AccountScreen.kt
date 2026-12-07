@@ -97,6 +97,7 @@ fun AccountScreen(
   onAddressUpdated: (String) -> Unit = {},
   switchableOperationsRole: String? = null,
   onSwitchBackToOperationsRole: () -> Unit = {},
+  onSwitchToStaffMode: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -404,8 +405,13 @@ fun AccountScreen(
                   modifier = Modifier.testTag("settings_user_name")
                 )
                 if (isLoggedIn) {
+                  val verifiedBadgeRes = when (UserSessionManager.normalizeRole(switchableOperationsRole)) {
+                    UserSessionManager.ROLE_DEVELOPER -> R.drawable.ic_verified_badge_gold
+                    UserSessionManager.ROLE_STAFF -> R.drawable.ic_verified_badge_green
+                    else -> R.drawable.ic_verified_badge_blue
+                  }
                   Image(
-                    painter = painterResource(id = R.drawable.ic_verified_badge_blue),
+                    painter = painterResource(id = verifiedBadgeRes),
                     contentDescription = "Verified account",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(17.dp)
@@ -577,7 +583,7 @@ fun AccountScreen(
               testTag = "settings_security"
             )
 
-            // Row 5: Switch back to Staff or Developer Mode (only visible to verified Staff/Developer accounts; customers remain customers)
+            // Row 5: Role switches (only visible to verified Staff/Developer accounts; customers remain customers)
             val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
               it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
             }
@@ -598,6 +604,17 @@ fun AccountScreen(
                 onClick = onSwitchBackToOperationsRole,
                 testTag = "customer_switch_back_role_button"
               )
+
+              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER && onSwitchToStaffMode != null) {
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
+                SettingsLinkRow(
+                  icon = Icons.Default.SwapHoriz,
+                  title = "Switch to Staff Mode",
+                  subtitle = "Confirm orders, scan customer QR codes & view directory",
+                  onClick = onSwitchToStaffMode,
+                  testTag = "customer_switch_to_staff_button"
+                )
+              }
             }
           }
         }

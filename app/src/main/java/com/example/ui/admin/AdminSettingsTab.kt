@@ -66,6 +66,8 @@ import kotlinx.coroutines.delay
 fun AdminSettingsTab(
   onSignOut: () -> Unit,
   onSwitchToCustomer: () -> Unit = {},
+  canSwitchToDeveloper: Boolean = false,
+  onSwitchToDeveloper: () -> Unit = {},
   @Suppress("UNUSED_PARAMETER") skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
@@ -229,6 +231,70 @@ fun AdminSettingsTab(
           tint = TextSubdued,
           modifier = Modifier.size(20.dp)
         )
+      }
+    }
+
+    if (canSwitchToDeveloper) {
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = SurfacePure,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 2, triggerKey = "staff_settings")
+          .testTag("staff_switch_to_developer_card")
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSwitchToDeveloper)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("staff_switch_to_developer_button"),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(44.dp)
+                .background(Color(0xFFFEF3C7), RoundedCornerShape(12.dp))
+            ) {
+              Icon(
+                imageVector = Icons.Default.SwapHoriz,
+                contentDescription = "Switch to Developer Mode",
+                tint = Color(0xFFB45309),
+                modifier = Modifier.size(22.dp)
+              )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "Switch to Developer Mode",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextOnSurface
+              )
+              Text(
+                text = "Return to analytics, menus, banners & team tools",
+                fontSize = 12.sp,
+                color = TextSubdued,
+                lineHeight = 16.sp
+              )
+            }
+          }
+
+          Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = "Open Developer Mode",
+            tint = TextSubdued,
+            modifier = Modifier.size(20.dp)
+          )
+        }
       }
     }
 
