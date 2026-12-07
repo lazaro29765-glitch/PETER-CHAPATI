@@ -2,6 +2,9 @@ package com.example.ui.cart
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
@@ -1104,7 +1108,7 @@ fun FilledCartView(
               color = TextOnSurface
             )
 
-            // 2 Selectable Payment Method Icons: MIXX BY YAS and MPESA
+            // 2 Selectable Payment Method Logos Only: MIXX BY YAS and MPESA
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1116,6 +1120,11 @@ fun FilledCartView(
                 } else {
                   "payment_method_mpesa"
                 }
+                val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
+                  "payment_logo_mixx_by_yas"
+                } else {
+                  "payment_logo_mpesa"
+                }
                 Surface(
                   onClick = {
                     selectedProvider = provider
@@ -1126,89 +1135,113 @@ fun FilledCartView(
                   shape = RoundedCornerShape(14.dp),
                   color = if (isSelected) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
                   border = androidx.compose.foundation.BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
+                    width = if (isSelected) 2.dp else 1.dp,
                     color = if (isSelected) BrandBlue else BorderMuted
                   ),
                   modifier = Modifier
                     .weight(1f)
                     .testTag(tag)
                 ) {
-                  Column(
+                  Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                       .fillMaxWidth()
-                      .padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                      .padding(8.dp)
                   ) {
-                    val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
-                      "payment_logo_mixx_by_yas"
-                    } else {
-                      "payment_logo_mpesa"
-                    }
                     com.example.ui.components.CartPaymentOptionLogo(
                       network = provider.network,
                       modifier = Modifier.testTag(logoTag)
-                    )
-                    Text(
-                      text = provider.displayName,
-                      fontSize = 12.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isSelected) BrandBlue else TextOnSurface
                     )
                   }
                 }
               }
             }
 
-            // Company Pay-by-Phone Number shown once a user selects MIXX BY YAS or MPESA
+            // Simple Copyable Payment Number Card shown once a payment logo is selected
             AnimatedVisibility(visible = selectedProvider != null) {
               selectedProvider?.let { chosen ->
-                val currentInstruction = providerInstructions[chosen.code]
                 val lipaNumber = chosen.defaultCompanyNumber
-                val accountName = currentInstruction?.accountName?.takeIf { it.isNotBlank() }
-                  ?: "Peter Chapati"
+                var copied by remember(showPaymentModal, chosen) { mutableStateOf(false) }
+
+                LaunchedEffect(copied) {
+                  if (copied) {
+                    delay(2000L)
+                    copied = false
+                  }
+                }
+
+                fun copyPaymentNumber() {
+                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                  clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", lipaNumber))
+                  copied = true
+                }
 
                 Surface(
+                  onClick = { copyPaymentNumber() },
                   shape = RoundedCornerShape(14.dp),
                   color = SecondaryContainer,
-                  border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
+                  border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = if (copied) Color(0xFF047857).copy(alpha = 0.45f) else BrandBlue.copy(alpha = 0.25f)
+                  ),
                   modifier = Modifier
                     .fillMaxWidth()
                     .testTag("company_pay_number_card")
                 ) {
-                  Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                       Text(
-                        text = chosen.lipaTitle,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = BrandBlue,
-                        modifier = Modifier.testTag("company_pay_title")
+                        text = "Pay Number",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextSubdued
                       )
                       Text(
                         text = lipaNumber,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = TextOnSurface,
+                        letterSpacing = 0.5.sp,
                         modifier = Modifier.testTag("company_pay_number")
                       )
                     }
 
-                    HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
-
-                    Text(
-                      text = "1. Open your ${chosen.displayName} app or USSD.\n2. Choose '${chosen.lipaTitle}' and send TZS ${formatCurrency(total.toInt())} to:\n   Pay Number: $lipaNumber\n   Name: $accountName\n3. Enter your phone number and registered name below to submit.",
-                      fontSize = 11.5.sp,
-                      lineHeight = 16.sp,
-                      color = TextSubdued
-                    )
+                    Surface(
+                      onClick = { copyPaymentNumber() },
+                      shape = RoundedCornerShape(9999.dp),
+                      color = if (copied) Color(0xFFECFDF5) else BrandBlue.copy(alpha = 0.12f),
+                      border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BrandBlue.copy(alpha = 0.25f)
+                      ),
+                      modifier = Modifier.testTag("copy_pay_number_button")
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                      ) {
+                        Icon(
+                          imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                          contentDescription = if (copied) "Copied payment number" else "Copy payment number",
+                          tint = if (copied) Color(0xFF047857) else BrandBlue,
+                          modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                          text = if (copied) "Copied" else "Copy",
+                          fontSize = 12.5.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (copied) Color(0xFF047857) else BrandBlue,
+                          modifier = Modifier.testTag("copy_pay_number_label")
+                        )
+                      }
+                    }
                   }
                 }
               }

@@ -398,24 +398,43 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
 
-    // 6. Payment popup shows 2 payment options with official logos (MIXX BY YAS and MPESA), initially hiding company number
+    // 6. Payment popup shows ONLY logos for the 2 payment options (no provider text labels), initially hiding company number
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_method_mpesa").assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("MPESA").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
 
-    // Choose MPESA -> shows LIPA MPESA and 123456
+    val appContext = ApplicationProvider.getApplicationContext<Context>()
+    val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+
+    // Choose MPESA -> shows simple pay number card (123456) + Copy option, with NO procedure steps
     composeTestRule.onNodeWithTag("payment_method_mpesa").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_title").assertTextEquals("LIPA MPESA")
-    composeTestRule.onNodeWithTag("company_pay_number").assertTextEquals("123456")
+    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).assertTextEquals("123456")
+    assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("LIPA MPESA", substring = true).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
 
-    // Choose MIXX BY YAS -> shows LIPA MIXX BY YAS and 1234567
+    // Clicking Copy copies "123456" to clipboard and updates label to "Copied"
+    composeTestRule.onNodeWithTag("copy_pay_number_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("123456", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copied")
+
+    // Choose MIXX BY YAS -> updates pay number to 1234567 and resets copy option back to Copy
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_title").assertTextEquals("LIPA MIXX BY YAS")
-    composeTestRule.onNodeWithTag("company_pay_number").assertTextEquals("1234567")
+    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).assertTextEquals("1234567")
+    assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
+
+    composeTestRule.onNodeWithTag("copy_pay_number_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("1234567", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copied")
   }
 
   @Test
