@@ -193,6 +193,15 @@ object AuthRepository {
 
   fun isAuthorizedAdminSignedIn(context: Context): Boolean = isAuthorizedOperationsUser(context, getCurrentUser())
 
+  /**
+   * True when the signed-in, email-verified user holds STAFF or DEVELOPER privileges
+   * AND is not currently viewing Customer Mode to place personal food orders.
+   */
+  fun isOperatingInStaffOrDeveloperMode(context: Context, user: FirebaseUser?): Boolean {
+    return isAuthorizedOperationsUser(context, user) &&
+      !UserSessionManager.isViewingAsCustomer(context)
+  }
+
   fun resolvePortal(isSignedIn: Boolean, role: String?): AppPortal {
     if (!isSignedIn) return AppPortal.AUTH
     return when (UserSessionManager.normalizeRole(role)) {

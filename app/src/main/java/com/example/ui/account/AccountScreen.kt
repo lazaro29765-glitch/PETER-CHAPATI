@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +95,8 @@ fun AccountScreen(
   cartItemCount: Int = 0,
   currentAddress: String = "Masaki, Dar es Salaam",
   onAddressUpdated: (String) -> Unit = {},
+  switchableOperationsRole: String? = null,
+  onSwitchBackToOperationsRole: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -271,14 +274,17 @@ fun AccountScreen(
       },
       indicatorModifier = Modifier.statusBarsPadding(),
       testTag = "account_pull_to_refresh",
-      modifier = Modifier.fillMaxSize()
+      modifier = Modifier
+        .fillMaxSize()
+        .navigationBarsPadding()
+        .padding(bottom = 88.dp) // Clearance for floating bottom nav
     ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .verticalScroll(rememberScrollState())
-        .padding(bottom = 100.dp) // Clearance for floating bottom nav
+        .padding(bottom = 24.dp)
     ) {
       // 1. Top Bar: Back Button, Title ("Settings"), Help Button
       Row(
@@ -570,6 +576,29 @@ fun AccountScreen(
               onClick = { activeSubPage = AccountSubPage.LOGIN_AND_SECURITY },
               testTag = "settings_security"
             )
+
+            // Row 5: Switch back to Staff or Developer Mode (only visible to verified Staff/Developer accounts; customers remain customers)
+            val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
+              it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
+            }
+            if (normalizedOpsRole != null) {
+              HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
+              SettingsLinkRow(
+                icon = Icons.Default.SwapHoriz,
+                title = if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
+                  "Switch to Developer Mode"
+                } else {
+                  "Switch to Staff Mode"
+                },
+                subtitle = if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
+                  "Return to analytics, menus, banners & team tools"
+                } else {
+                  "Return to staff orders, customers & QR scanner"
+                },
+                onClick = onSwitchBackToOperationsRole,
+                testTag = "customer_switch_back_role_button"
+              )
+            }
           }
         }
       }

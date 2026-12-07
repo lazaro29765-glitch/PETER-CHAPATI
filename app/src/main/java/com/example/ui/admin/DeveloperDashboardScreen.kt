@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material.icons.outlined.Settings
@@ -104,6 +105,7 @@ enum class DeveloperSettingsSection {
 @Composable
 fun DeveloperDashboardScreen(
   onSignOut: () -> Unit = {},
+  onSwitchToCustomer: () -> Unit = {},
   skipRepositoryInitForTest: Boolean = false,
   initialTab: DeveloperNavTab = DeveloperNavTab.HOME,
   modifier: Modifier = Modifier
@@ -302,6 +304,7 @@ fun DeveloperDashboardScreen(
                   DeveloperSettingsTab(
                     isAnnouncementLive = activeAnnouncement?.isActive == true,
                     onSignOut = onSignOut,
+                    onSwitchToCustomer = onSwitchToCustomer,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }
@@ -382,6 +385,7 @@ private fun DeveloperTopHeader(
 private fun DeveloperSettingsTab(
   isAnnouncementLive: Boolean,
   onSignOut: () -> Unit,
+  onSwitchToCustomer: () -> Unit = {},
   skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
@@ -466,6 +470,16 @@ private fun DeveloperSettingsTab(
           modifier = Modifier.staggeredEntrance(index = 3, triggerKey = "dev_settings_hub")
         )
 
+        DeveloperSettingsMenuRow(
+          icon = Icons.Default.SwapHoriz,
+          title = "Switch to Customer Mode",
+          subtitle = "Order food and track your own orders",
+          badgeText = "Order Food",
+          onClick = onSwitchToCustomer,
+          testTag = "developer_switch_to_customer_button",
+          modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "dev_settings_hub")
+        )
+
         Spacer(modifier = Modifier.height(6.dp))
 
         Button(
@@ -479,7 +493,7 @@ private fun DeveloperSettingsTab(
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier
             .fillMaxWidth()
-            .staggeredEntrance(index = 4, triggerKey = "dev_settings_hub")
+            .staggeredEntrance(index = 5, triggerKey = "dev_settings_hub")
             .height(48.dp)
             .testTag("developer_sign_out_button")
         ) {

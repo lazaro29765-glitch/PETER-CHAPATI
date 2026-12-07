@@ -120,10 +120,20 @@ class AdminActivity : ComponentActivity() {
             AuthRepository.signOut(context)
             redirectToMain(signOutRequested = true)
           }
+          val handleSwitchToCustomer: () -> Unit = {
+            UserSessionManager.setViewingAsCustomer(context, true)
+            redirectToMain(signOutRequested = false)
+          }
           if (activeRole == UserSessionManager.ROLE_DEVELOPER) {
-            DeveloperDashboardScreen(onSignOut = handleSignOut)
+            DeveloperDashboardScreen(
+              onSignOut = handleSignOut,
+              onSwitchToCustomer = handleSwitchToCustomer
+            )
           } else {
-            AdminDashboardScreen(onSignOut = handleSignOut)
+            AdminDashboardScreen(
+              onSignOut = handleSignOut,
+              onSwitchToCustomer = handleSwitchToCustomer
+            )
           }
         }
       }

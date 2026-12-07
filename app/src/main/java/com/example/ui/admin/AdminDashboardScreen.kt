@@ -126,6 +126,7 @@ enum class AdminNavTab(val label: String, val icon: ImageVector) {
 @Composable
 fun AdminDashboardScreen(
   onSignOut: () -> Unit = {},
+  onSwitchToCustomer: () -> Unit = {},
   verifyQrTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
   skipCameraPreviewForTest: Boolean = false,
   skipRepositoryInitForTest: Boolean = false,
@@ -355,6 +356,7 @@ fun AdminDashboardScreen(
                 AdminNavTab.SETTINGS -> {
                   AdminSettingsTab(
                     onSignOut = onSignOut,
+                    onSwitchToCustomer = onSwitchToCustomer,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }

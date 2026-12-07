@@ -236,7 +236,7 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun adminDashboardScreen_hasNoCustomerPortalSwitchControls_inHeaderOrSettings() {
+  fun adminDashboardScreen_rendersNormalStaffSettingsWithoutPermissionsAndWithCustomerSwitch() {
     composeTestRule.setContent {
       PeterChapatiTheme {
         AdminDashboardScreen(onSignOut = {})
@@ -248,15 +248,101 @@ class AuthUiRobolectricTest {
 
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
-    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Customer App").fetchSemanticsNodes().size)
-    // Staff Settings shows only Staff account info + Sign Out (no menu/banner/delivery/notification/role controls)
+    // Staff Settings uses a normal Settings screen without permission wording or developer-only controls
+    assertEquals(0, composeTestRule.onAllNodesWithText("Staff Permissions", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("permission", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("store operations access", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Switch to Customer Mode").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_products").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_banners").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_delivery").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_notifications").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("developer_settings_item_roles").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun mainAppNavHost_customerAlwaysRemainsCustomer_whileStaffCanSwitchToCustomerModeAndBack() {
+    // 1. Regular Customer never sees any role-switch option in Settings
+    var showCustomerOnly by mutableStateOf(true)
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (showCustomerOnly) {
+          MainAppNavHost(
+            initialFlowState = AppFlowState.MAIN,
+            isSignedInProvider = { true },
+            userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
+            observeFirebaseAuth = false
+          )
+        } else {
+          MainAppNavHost(
+            initialFlowState = AppFlowState.STAFF,
+            isSignedInProvider = { true },
+            userRoleProvider = { UserSessionManager.ROLE_STAFF },
+            observeFirebaseAuth = false
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_account").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_back_role_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Staff Mode").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
+
+    // 2. Staff user can switch to Customer Mode to order food, then switch back to Staff Mode
+    showCustomerOnly = false
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_account").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Switch to Staff Mode").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+  }
+
+  @Test
+  fun mainAppNavHost_developerCanSwitchToCustomerModeToOrderFood_andSwitchBack() {
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.DEVELOPER,
+          isSignedInProvider = { true },
+          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_switch_to_customer_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_account").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Switch to Developer Mode").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
   }
 
   @Test

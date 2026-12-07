@@ -134,6 +134,9 @@ fun MainAppNavHost(
   var cameFromOnboarding by remember { mutableStateOf(false) }
   var authNotice by remember { mutableStateOf<String?>(null) }
   var isRestoringSession by remember { mutableStateOf(false) }
+  var isViewingAsCustomer by remember(context) {
+    mutableStateOf(UserSessionManager.isViewingAsCustomer(context))
+  }
 
   val initialSignedIn = remember { isSignedInProvider() }
   var isLoggedIn by remember { mutableStateOf(initialSignedIn) }
@@ -219,6 +222,8 @@ fun MainAppNavHost(
 
   fun clearInMemoryCustomerState() {
     isLoggedIn = false
+    isViewingAsCustomer = false
+    UserSessionManager.setViewingAsCustomer(context, false)
     customerName = "Valued Customer"
     customerEmail = ""
     customerPhone = ""
@@ -246,7 +251,8 @@ fun MainAppNavHost(
     name: String?,
     phone: String?,
     role: String,
-    photoUrl: String? = null
+    photoUrl: String? = null,
+    preserveCustomerViewMode: Boolean = false
   ) {
     UserSessionManager.setOnboardingCompleted(context, true)
     cameFromOnboarding = false
@@ -261,21 +267,41 @@ fun MainAppNavHost(
     currentAuthDestination = null
 
     val normalizedRole = UserSessionManager.normalizeRole(role)
+    val shouldStayCustomer = preserveCustomerViewMode &&
+      UserSessionManager.isViewingAsCustomer(context) &&
+      (normalizedRole == UserSessionManager.ROLE_STAFF || normalizedRole == UserSessionManager.ROLE_DEVELOPER)
+
     when (AuthRepository.resolvePortal(isSignedIn = true, role = normalizedRole)) {
       AppPortal.DEVELOPER -> {
         UserSessionManager.setUserRole(context, UserSessionManager.ROLE_DEVELOPER)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
-        appFlowState = AppFlowState.DEVELOPER
+        if (shouldStayCustomer) {
+          isViewingAsCustomer = true
+          appFlowState = AppFlowState.MAIN
+        } else {
+          isViewingAsCustomer = false
+          UserSessionManager.setViewingAsCustomer(context, false)
+          appFlowState = AppFlowState.DEVELOPER
+        }
       }
       AppPortal.STAFF -> {
         UserSessionManager.setUserRole(context, UserSessionManager.ROLE_STAFF)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
-        appFlowState = AppFlowState.STAFF
+        if (shouldStayCustomer) {
+          isViewingAsCustomer = true
+          appFlowState = AppFlowState.MAIN
+        } else {
+          isViewingAsCustomer = false
+          UserSessionManager.setViewingAsCustomer(context, false)
+          appFlowState = AppFlowState.STAFF
+        }
       }
       AppPortal.CUSTOMER -> {
         UserSessionManager.setUserRole(context, UserSessionManager.ROLE_CUSTOMER)
+        isViewingAsCustomer = false
+        UserSessionManager.setViewingAsCustomer(context, false)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
         appFlowState = AppFlowState.MAIN
@@ -288,15 +314,54 @@ fun MainAppNavHost(
 
   fun handleSignOut() {
     UserSessionManager.setOnboardingCompleted(context, true)
+    isViewingAsCustomer = false
+    UserSessionManager.setViewingAsCustomer(context, false)
     resolvedSignOut()
     routeToAuth(notice = null, destination = AuthDestination.Login, fromOnboarding = false)
+  }
+
+  fun switchToCustomerMode() {
+    val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
+    if (authorizedRole != UserSessionManager.ROLE_STAFF &&
+      authorizedRole != UserSessionManager.ROLE_DEVELOPER
+    ) {
+      return
+    }
+    UserSessionManager.setViewingAsCustomer(context, true)
+    isViewingAsCustomer = true
+    currentTab = NavigationTab.HOME
+    selectedProductCategory = null
+    OrderRepository.refreshSyncMode(context)
+    appFlowState = AppFlowState.MAIN
+  }
+
+  fun switchBackToOperationsMode() {
+    val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
+    UserSessionManager.setViewingAsCustomer(context, false)
+    isViewingAsCustomer = false
+    currentTab = NavigationTab.HOME
+    selectedProductCategory = null
+    OrderRepository.refreshSyncMode(context)
+    when (AuthRepository.resolvePortal(isSignedIn = isSignedInProvider(), role = authorizedRole)) {
+      AppPortal.DEVELOPER -> appFlowState = AppFlowState.DEVELOPER
+      AppPortal.STAFF -> appFlowState = AppFlowState.STAFF
+      else -> appFlowState = AppFlowState.MAIN
+    }
   }
 
   fun navigateToTab(tab: NavigationTab) {
     if (!isSignedInProvider()) {
       routeToAuth("Please sign in to continue.")
     } else {
-      when (AuthRepository.resolvePortal(isSignedIn = true, role = resolvedUserRole())) {
+      val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
+      val effectivePortal = if (isViewingAsCustomer &&
+        (authorizedRole == UserSessionManager.ROLE_STAFF || authorizedRole == UserSessionManager.ROLE_DEVELOPER)
+      ) {
+        AppPortal.CUSTOMER
+      } else {
+        AuthRepository.resolvePortal(isSignedIn = true, role = authorizedRole)
+      }
+      when (effectivePortal) {
         AppPortal.DEVELOPER -> appFlowState = AppFlowState.DEVELOPER
         AppPortal.STAFF -> appFlowState = AppFlowState.STAFF
         AppPortal.CUSTOMER -> currentTab = tab
@@ -330,18 +395,23 @@ fun MainAppNavHost(
         } else {
           isLoggedIn = true
           fun applyRoleToFlow(resolvedRole: String) {
-            when (AuthRepository.resolvePortal(isSignedIn = true, role = resolvedRole)) {
+            val normalized = UserSessionManager.normalizeRole(resolvedRole)
+            val customerOverride = isViewingAsCustomer &&
+              (normalized == UserSessionManager.ROLE_STAFF || normalized == UserSessionManager.ROLE_DEVELOPER)
+            when (AuthRepository.resolvePortal(isSignedIn = true, role = normalized)) {
               AppPortal.DEVELOPER -> {
-                if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.STAFF) {
+                if (!customerOverride && (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.STAFF)) {
                   appFlowState = AppFlowState.DEVELOPER
                 }
               }
               AppPortal.STAFF -> {
-                if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.DEVELOPER) {
+                if (!customerOverride && (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.DEVELOPER)) {
                   appFlowState = AppFlowState.STAFF
                 }
               }
               AppPortal.CUSTOMER -> {
+                isViewingAsCustomer = false
+                UserSessionManager.setViewingAsCustomer(context, false)
                 if (appFlowState == AppFlowState.STAFF || appFlowState == AppFlowState.DEVELOPER) {
                   currentTab = NavigationTab.HOME
                   appFlowState = AppFlowState.MAIN
@@ -412,30 +482,35 @@ fun MainAppNavHost(
     }
   }
 
-  var hasRequestedRuntimePermissions by remember { mutableStateOf(false) }
+  var hasRequestedNotificationPermission by remember { mutableStateOf(false) }
+  var hasRequestedLocationPermission by remember { mutableStateOf(false) }
   LaunchedEffect(appFlowState) {
-    if (hasRequestedRuntimePermissions) return@LaunchedEffect
     if (appFlowState != AppFlowState.MAIN &&
       appFlowState != AppFlowState.STAFF &&
       appFlowState != AppFlowState.DEVELOPER
     ) return@LaunchedEffect
-    hasRequestedRuntimePermissions = true
 
     val neededPermissions = mutableListOf<String>()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      if (!LocationHelper.hasNotificationPermission(context)) {
-        neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+    if (!hasRequestedNotificationPermission) {
+      hasRequestedNotificationPermission = true
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (!LocationHelper.hasNotificationPermission(context)) {
+          neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
       }
     }
-    if (appFlowState == AppFlowState.MAIN && !LocationHelper.hasLocationPermission(context)) {
-      neededPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
-      neededPermissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    if (appFlowState == AppFlowState.MAIN && !hasRequestedLocationPermission) {
+      hasRequestedLocationPermission = true
+      if (!LocationHelper.hasLocationPermission(context)) {
+        neededPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        neededPermissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+      } else {
+        refreshLocation()
+      }
     }
 
     if (neededPermissions.isNotEmpty()) {
       permissionLauncher.launch(neededPermissions.toTypedArray())
-    } else if (appFlowState == AppFlowState.MAIN) {
-      refreshLocation()
     }
   }
 
@@ -501,7 +576,8 @@ fun MainAppNavHost(
                     name = restore.fullName,
                     phone = restore.phone,
                     role = restore.role,
-                    photoUrl = restore.photoUrl
+                    photoUrl = restore.photoUrl,
+                    preserveCustomerViewMode = true
                   )
                 }
                 is SessionRestoreResult.SessionExpired -> {
@@ -597,7 +673,8 @@ fun MainAppNavHost(
         }
       } else {
         AdminDashboardScreen(
-          onSignOut = { handleSignOut() }
+          onSignOut = { handleSignOut() },
+          onSwitchToCustomer = { switchToCustomerMode() }
         )
       }
     }
@@ -615,23 +692,27 @@ fun MainAppNavHost(
         }
       } else {
         DeveloperDashboardScreen(
-          onSignOut = { handleSignOut() }
+          onSignOut = { handleSignOut() },
+          onSwitchToCustomer = { switchToCustomerMode() }
         )
       }
     }
 
     AppFlowState.MAIN -> {
       val signedIn = isSignedInProvider()
-      val portal = AuthRepository.resolvePortal(isSignedIn = signedIn, role = resolvedUserRole())
+      val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
+      val canSwitchToOperations = authorizedRole == UserSessionManager.ROLE_STAFF ||
+        authorizedRole == UserSessionManager.ROLE_DEVELOPER
+      val portal = AuthRepository.resolvePortal(isSignedIn = signedIn, role = authorizedRole)
       if (!signedIn) {
         LaunchedEffect(Unit) {
           routeToAuth()
         }
-      } else if (portal == AppPortal.DEVELOPER) {
+      } else if (portal == AppPortal.DEVELOPER && !isViewingAsCustomer) {
         LaunchedEffect(Unit) {
           appFlowState = AppFlowState.DEVELOPER
         }
-      } else if (portal == AppPortal.STAFF) {
+      } else if (portal == AppPortal.STAFF && !isViewingAsCustomer) {
         LaunchedEffect(Unit) {
           appFlowState = AppFlowState.STAFF
         }
@@ -766,6 +847,8 @@ fun MainAppNavHost(
                     if (updatedName.isNotBlank()) customerName = updatedName
                     if (updatedPhone.isNotBlank()) customerPhone = updatedPhone
                   },
+                  switchableOperationsRole = if (isLoggedIn && signedIn && canSwitchToOperations) authorizedRole else null,
+                  onSwitchBackToOperationsRole = { switchBackToOperationsMode() },
                   onLogout = { handleSignOut() }
                 )
               }

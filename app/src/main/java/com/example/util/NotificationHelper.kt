@@ -79,6 +79,11 @@ object NotificationHelper {
   fun resolveActiveAudience(context: Context): NotificationAudience? {
     val currentUser = AuthRepository.getCurrentUser()
     if (currentUser != null) {
+      if (AuthRepository.isAuthorizedOperationsUser(context, currentUser) &&
+        UserSessionManager.isViewingAsCustomer(context)
+      ) {
+        return NotificationAudience.CUSTOMER
+      }
       return when (AuthRepository.resolveRoleForUser(context, currentUser)) {
         UserSessionManager.ROLE_DEVELOPER -> NotificationAudience.DEVELOPER
         UserSessionManager.ROLE_STAFF -> NotificationAudience.STAFF
@@ -88,6 +93,12 @@ object NotificationHelper {
 
     if (UserSessionManager.isLoggedIn(context)) {
       val cachedEmail = UserSessionManager.getCustomerEmail(context)
+      val isOps = UserSessionManager.isWhitelistedDeveloperEmail(cachedEmail) ||
+        UserSessionManager.isDeveloper(context) ||
+        UserSessionManager.isStaff(context)
+      if (isOps && UserSessionManager.isViewingAsCustomer(context)) {
+        return NotificationAudience.CUSTOMER
+      }
       return when {
         UserSessionManager.isWhitelistedDeveloperEmail(cachedEmail) ||
           UserSessionManager.isDeveloper(context) -> NotificationAudience.DEVELOPER

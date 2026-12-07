@@ -1,6 +1,8 @@
 package com.example.ui.admin
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +22,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -56,14 +58,14 @@ import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.delay
 
 /**
- * Restricted Staff Settings screen:
- * Staff can inspect their verified Staff session & permissions summary and Sign Out.
- * Menu items, product images, banners, delivery pricing, notifications, and role assignments
- * live exclusively in Developer mode.
+ * Clean Staff Settings screen:
+ * Shows staff account card, Switch to Customer Mode option (to order food),
+ * Sign Out button, and app version footer—without permissions checklists or developer controls.
  */
 @Composable
 fun AdminSettingsTab(
   onSignOut: () -> Unit,
+  onSwitchToCustomer: () -> Unit = {},
   @Suppress("UNUSED_PARAMETER") skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
@@ -95,14 +97,14 @@ fun AdminSettingsTab(
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
     Text(
-      text = "Staff Settings",
+      text = "Settings",
       fontSize = 18.sp,
       fontWeight = FontWeight.Bold,
       color = TextOnSurface,
       modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "staff_settings")
     )
     Text(
-      text = "Manage your staff session and review your store operations access.",
+      text = "Manage your account and app preferences.",
       fontSize = 12.5.sp,
       color = TextSubdued,
       modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "staff_settings")
@@ -118,89 +120,115 @@ fun AdminSettingsTab(
         .staggeredEntrance(index = 1, triggerKey = "staff_settings")
         .testTag("staff_account_card")
     ) {
-      Column(
-        modifier = Modifier.padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
       ) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.weight(1f)
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Default.Badge,
-              contentDescription = null,
-              tint = BrandBlue,
-              modifier = Modifier.size(22.dp)
-            )
-            Column {
-              Text(
-                text = staffName,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface
-              )
-              if (staffEmail.isNotBlank()) {
-                Text(
-                  text = staffEmail,
-                  fontSize = 12.sp,
-                  color = TextSubdued
-                )
-              }
-            }
-          }
-
-          Surface(
-            shape = RoundedCornerShape(9999.dp),
-            color = Color(0xFFDCFCE7)
-          ) {
+          Icon(
+            imageVector = Icons.Default.Badge,
+            contentDescription = null,
+            tint = BrandBlue,
+            modifier = Modifier.size(24.dp)
+          )
+          Column {
             Text(
-              text = "Staff",
-              fontSize = 11.5.sp,
+              text = staffName,
+              fontSize = 15.5.sp,
               fontWeight = FontWeight.Bold,
-              color = Color(0xFF047857),
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+              color = TextOnSurface
             )
+            if (staffEmail.isNotBlank()) {
+              Text(
+                text = staffEmail,
+                fontSize = 12.sp,
+                color = TextSubdued
+              )
+            }
           }
         }
 
-        HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
+        Surface(
+          shape = RoundedCornerShape(9999.dp),
+          color = Color(0xFFDCFCE7)
+        ) {
+          Text(
+            text = "Staff",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF047857),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+          )
+        }
+      }
+    }
 
-        Text(
-          text = "Staff Permissions",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextOnSurface
-        )
-
-        listOf(
-          "Order analytics & daily income overview",
-          "Accept, prepare, mark ready & complete customer orders",
-          "View registered customers & order counts",
-          "Scan & confirm customer pickup QR codes"
-        ).forEach { capability ->
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = SurfacePure,
+      shadowElevation = 2.dp,
+      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .staggeredEntrance(index = 2, triggerKey = "staff_settings")
+        .testTag("staff_settings_menu_card")
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable(onClick = onSwitchToCustomer)
+          .padding(horizontal = 16.dp, vertical = 14.dp)
+          .testTag("staff_switch_to_customer_button"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          modifier = Modifier.weight(1f)
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(44.dp)
+              .background(BrandBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
           ) {
             Icon(
-              imageVector = Icons.Default.CheckCircle,
-              contentDescription = null,
-              tint = Color(0xFF059669),
-              modifier = Modifier.size(16.dp)
+              imageVector = Icons.Default.SwapHoriz,
+              contentDescription = "Switch to Customer Mode",
+              tint = BrandBlue,
+              modifier = Modifier.size(22.dp)
+            )
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "Switch to Customer Mode",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Bold,
+              color = TextOnSurface
             )
             Text(
-              text = capability,
+              text = "Order food and track your own orders",
               fontSize = 12.sp,
               color = TextSubdued,
               lineHeight = 16.sp
             )
           }
         }
+
+        Icon(
+          imageVector = Icons.Default.ChevronRight,
+          contentDescription = "Open Customer Mode",
+          tint = TextSubdued,
+          modifier = Modifier.size(20.dp)
+        )
       }
     }
 
@@ -217,7 +245,7 @@ fun AdminSettingsTab(
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier
         .fillMaxWidth()
-        .staggeredEntrance(index = 2, triggerKey = "staff_settings")
+        .staggeredEntrance(index = 3, triggerKey = "staff_settings")
         .height(48.dp)
         .testTag("admin_sign_out_button")
     ) {
@@ -233,6 +261,27 @@ fun AdminSettingsTab(
         fontSize = 13.5.sp,
         fontWeight = FontWeight.Bold,
         color = Color.White
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(top = 8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Text(
+        text = "Peter Chapati",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF047857),
+        letterSpacing = 1.sp
+      )
+      Text(
+        text = "Version 1.0.0",
+        fontSize = 11.sp,
+        color = TextSubdued,
+        modifier = Modifier.padding(top = 2.dp)
       )
     }
   }

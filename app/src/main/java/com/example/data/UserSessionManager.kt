@@ -57,6 +57,7 @@ object UserSessionManager {
   private const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
   private const val KEY_CACHED_PROMO_BANNERS_JSON = "cached_promo_banners_json"
   private const val KEY_CACHED_ANNOUNCEMENT_JSON = "cached_announcement_json"
+  private const val KEY_VIEW_AS_CUSTOMER = "view_as_customer_mode"
 
   private const val KEY_SAVED_PAYMENT_PHONE = "saved_payment_phone"
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
@@ -114,6 +115,18 @@ object UserSessionManager {
 
   fun isAdmin(context: Context): Boolean {
     return isOperationsOrDeveloper(context)
+  }
+
+  /**
+   * Customers ALWAYS remain customers. Only Staff or Developer users can temporarily
+   * switch into Customer Mode to place and track personal food orders.
+   */
+  fun isViewingAsCustomer(context: Context): Boolean {
+    return getPrefs(context).getBoolean(KEY_VIEW_AS_CUSTOMER, false)
+  }
+
+  fun setViewingAsCustomer(context: Context, enabled: Boolean) {
+    getPrefs(context).edit().putBoolean(KEY_VIEW_AS_CUSTOMER, enabled).apply()
   }
 
   fun hasCompletedOnboarding(context: Context): Boolean {
@@ -453,6 +466,7 @@ object UserSessionManager {
       remove(KEY_CUSTOMER_PHONE)
       remove(KEY_USER_ID)
       remove(KEY_USER_ROLE)
+      remove(KEY_VIEW_AS_CUSTOMER)
       remove(KEY_USER_PHOTO_URL)
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)
