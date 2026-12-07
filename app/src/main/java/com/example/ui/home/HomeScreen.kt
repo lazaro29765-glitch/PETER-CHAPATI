@@ -259,7 +259,10 @@ fun HomeScreen(
         },
         indicatorModifier = Modifier.statusBarsPadding(),
         testTag = "home_pull_to_refresh",
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+          .fillMaxSize()
+          .navigationBarsPadding()
+          .padding(bottom = 88.dp) // Clearance for floating navigation bar
       ) {
         // Main Scrollable Body
         Column(
@@ -267,7 +270,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(bottom = 110.dp) // Clearance for floating navigation bar
+            .padding(bottom = 24.dp)
         ) {
         // 1. TOP HEADER & PROFILE (Clean, well-arranged, no delivery/pickup bar)
         HomeTopHeader(
@@ -826,39 +829,25 @@ fun MenuSection(
         modifier = Modifier.padding(vertical = 12.dp)
       )
     } else {
-      // 2 cards in 1 line; viewers can scroll down to view remaining cards
-      val rows = remember(menuItems) { menuItems.chunked(2) }
+      // 1 large full-width product card per row so food images display clearly and generously
       Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxWidth()
       ) {
-        rows.forEachIndexed { rowIdx, rowItems ->
-          androidx.compose.runtime.key(rowItems.first().id) {
-            Row(
+        menuItems.forEachIndexed { idx, item ->
+          androidx.compose.runtime.key(item.id) {
+            ProductCard(
+              item = item,
+              onAdd = { onAddItem(item) },
+              onCardClick = { onSelectItem(item.id) },
               modifier = Modifier
                 .fillMaxWidth()
                 .staggeredEntrance(
-                  index = if (rowIdx < 3) 4 + rowIdx else 2,
-                  maxStaggerIndex = 6,
-                  triggerKey = rowItems.first().id
-                ),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              rowItems.forEach { item ->
-                androidx.compose.runtime.key(item.id) {
-                  ProductCard(
-                    item = item,
-                    onAdd = { onAddItem(item) },
-                    onCardClick = { onSelectItem(item.id) },
-                    modifier = Modifier.weight(1f)
-                  )
-                }
-              }
-              // If odd number of items, maintain 50% width balance
-              if (rowItems.size == 1) {
-                Spacer(modifier = Modifier.weight(1f))
-              }
-            }
+                  index = if (idx < 4) 4 + idx else 2,
+                  maxStaggerIndex = 7,
+                  triggerKey = item.id
+                )
+            )
           }
         }
       }
@@ -886,18 +875,19 @@ fun ProductCard(
     modifier = modifier.testTag("product_card_${item.id}")
   ) {
     Column(
-      modifier = Modifier.padding(10.dp)
+      modifier = Modifier.padding(12.dp)
     ) {
-      // 4:3 Aspect Ratio Food Image
+      // Large full-width 16:10 Showcase Food Image
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .aspectRatio(4f / 3f)
+          .aspectRatio(16f / 10f)
           .clip(ProductImageShape)
           .background(CategoryChipBg)
           .onGloballyPositioned { coords ->
             imageCoords = coords
           }
+          .testTag("product_image_${item.id}")
       ) {
         com.example.ui.components.MenuFoodImage(
           imageRes = item.imageRes,
@@ -908,12 +898,12 @@ fun ProductCard(
         )
       }
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       // Dish Title
       Text(
         text = item.name,
-        fontSize = 14.sp,
+        fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
         color = TextOnSurface,
         maxLines = 1,
@@ -923,35 +913,35 @@ fun ProductCard(
       // Subtitle
       Text(
         text = item.subtitle,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
         fontWeight = FontWeight.Normal,
         color = TextSubdued,
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 2.dp)
+        modifier = Modifier.padding(top = 3.dp)
       )
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       // Price & Add Button Row
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = 4.dp),
+          .padding(top = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Row(verticalAlignment = Alignment.Bottom) {
           Text(
             text = "TZS",
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextSubdued,
-            modifier = Modifier.padding(end = 3.dp, bottom = 1.dp)
+            modifier = Modifier.padding(end = 4.dp, bottom = 1.dp)
           )
           Text(
             text = "${item.priceTzs}",
-            fontSize = 14.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface
           )
@@ -972,7 +962,7 @@ fun ProductCard(
           shape = CircleShape,
           color = BrandBlue,
           modifier = Modifier
-            .size(28.dp)
+            .size(34.dp)
             .testTag("add_button_${item.id}")
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -980,7 +970,7 @@ fun ProductCard(
               imageVector = Icons.Default.Add,
               contentDescription = "Add ${item.name}",
               tint = SurfacePure,
-              modifier = Modifier.size(16.dp)
+              modifier = Modifier.size(18.dp)
             )
           }
         }

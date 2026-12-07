@@ -288,11 +288,15 @@ class CustomerFixesRobolectricTest {
     // Cart icon target bounds must be tracked dynamically
     assertNotNull(controllerRef.cartTargetRectInOverlay)
 
+    // Bring both stacked 1-per-row items into view before pausing mainClock so performScrollTo doesn't stall frame-locked scroll animations
+    composeTestRule.onNodeWithTag("add_button_beans").performScrollTo()
+    composeTestRule.waitForIdle()
+
     // Pause clock so we can observe concurrent rapid-click flights mid-air
     composeTestRule.mainClock.autoAdvance = false
-    composeTestRule.onNodeWithTag("add_button_chapati").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("add_button_chapati").assertIsDisplayed().performClick()
     composeTestRule.mainClock.advanceTimeBy(80L)
-    composeTestRule.onNodeWithTag("add_button_beans").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("add_button_beans").assertIsDisplayed().performClick()
     composeTestRule.mainClock.advanceTimeBy(60L)
 
     assertEquals(2, cartCount)
@@ -760,5 +764,43 @@ class CustomerFixesRobolectricTest {
 
     val rankedC = rankAssistedSearchMatches("c", items)
     assertEquals(listOf("prefix", "word", "sub"), rankedC.map { it.id })
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun menuSection_displaysOneLargeProductPerRow_withGenerousImageBounds() {
+    val items = listOf(
+      MenuItem(id = "chapati", name = "Chapati", subtitle = "Flaky pan-griddled flatbread", priceTzs = 1000, imageRes = R.drawable.food_chapati, displayOrder = 1),
+      MenuItem(id = "beans", name = "Beans", subtitle = "Slow-cooked spiced beans", priceTzs = 3000, imageRes = R.drawable.food_beans, displayOrder = 2)
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        com.example.ui.home.MenuSection(
+          menuItems = items,
+          onAddItem = {},
+          onSelectItem = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    val firstBounds = composeTestRule.onNodeWithTag("product_card_chapati").fetchSemanticsNode().boundsInRoot
+    val secondBounds = composeTestRule.onNodeWithTag("product_card_beans").fetchSemanticsNode().boundsInRoot
+    val firstImgBounds = composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true)
+      .fetchSemanticsNode().boundsInRoot
+
+    // Stacked strictly 1 product per row (second card below first card, same left/right span)
+    assertTrue("Second product must sit below first product", secondBounds.top >= firstBounds.bottom)
+    assertEquals(firstBounds.left, secondBounds.left, 1f)
+    assertEquals(firstBounds.right, secondBounds.right, 1f)
+
+    // Card and image occupy nearly the full width cleanly with large image size
+    val density = composeTestRule.density.density
+    val cardWidthDp = firstBounds.width / density
+    val imgWidthDp = firstImgBounds.width / density
+    val imgHeightDp = firstImgBounds.height / density
+    assertTrue("Single-row card should span >= 340dp on 400dp screen (was $cardWidthDp)", cardWidthDp >= 340f)
+    assertTrue("Showcase product image should be large (>= 300dp wide, >= 180dp tall; was ${imgWidthDp}x${imgHeightDp})", imgWidthDp >= 300f && imgHeightDp >= 180f)
   }
 }
