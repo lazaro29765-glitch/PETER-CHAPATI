@@ -13,19 +13,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.AuthRepository
+import com.example.data.UserSessionManager
 import com.example.data.firebase.FirebaseClient
 import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.admin.DeveloperDashboardScreen
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 
 /**
- * Dedicated ADMIN Activity for PETER CHAPATI.
- * Not exported and strictly guarded by verified Firebase administrator authorization.
+ * Dedicated Staff / Developer Activity for PETER CHAPATI.
+ * Not exported and strictly guarded by verified Firebase STAFF or DEVELOPER authorization.
  */
 class AdminActivity : ComponentActivity() {
   private fun redirectToMain(signOutRequested: Boolean = false) {
@@ -42,7 +50,8 @@ class AdminActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     FirebaseClient.ensureInitialized(this)
-    if (!AuthRepository.isAuthorizedAdminSignedIn()) {
+    val initialUser = AuthRepository.getCurrentUser()
+    if (!AuthRepository.isAuthorizedOperationsUser(this, initialUser)) {
       redirectToMain(signOutRequested = false)
       return
     }
@@ -52,6 +61,10 @@ class AdminActivity : ComponentActivity() {
     setContent {
       PeterChapatiTheme {
         val context = LocalContext.current
+        val coroutineScope = rememberCoroutineScope()
+        var activeRole by remember {
+          mutableStateOf(AuthRepository.resolveRoleForUser(context, AuthRepository.getCurrentUser()))
+        }
         val notifPermissionLauncher = rememberLauncherForActivityResult(
           contract = ActivityResultContracts.RequestPermission()
         ) { /* permission result handled */ }
@@ -63,8 +76,19 @@ class AdminActivity : ComponentActivity() {
             null
           }
           val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            if (!AuthRepository.isAuthorizedAdmin(firebaseAuth.currentUser)) {
+            val user = firebaseAuth.currentUser
+            if (!AuthRepository.isAuthorizedOperationsUser(context, user)) {
               redirectToMain(signOutRequested = false)
+            } else {
+              activeRole = AuthRepository.resolveRoleForUser(context, user)
+              coroutineScope.launch {
+                val freshRole = AuthRepository.refreshUserRole(context)
+                if (freshRole == UserSessionManager.ROLE_CUSTOMER) {
+                  redirectToMain(signOutRequested = false)
+                } else {
+                  activeRole = freshRole
+                }
+              }
             }
           }
           auth?.addAuthStateListener(listener)
@@ -74,6 +98,13 @@ class AdminActivity : ComponentActivity() {
         }
 
         LaunchedEffect(Unit) {
+          val freshRole = AuthRepository.refreshUserRole(context)
+          if (freshRole == UserSessionManager.ROLE_CUSTOMER) {
+            redirectToMain(signOutRequested = false)
+            return@LaunchedEffect
+          }
+          activeRole = freshRole
+
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!LocationHelper.hasNotificationPermission(context)) {
               notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -85,12 +116,15 @@ class AdminActivity : ComponentActivity() {
           modifier = Modifier.fillMaxSize(),
           color = BackgroundCream
         ) {
-          AdminDashboardScreen(
-            onSignOut = {
-              AuthRepository.signOut(context)
-              redirectToMain(signOutRequested = true)
-            }
-          )
+          val handleSignOut: () -> Unit = {
+            AuthRepository.signOut(context)
+            redirectToMain(signOutRequested = true)
+          }
+          if (activeRole == UserSessionManager.ROLE_DEVELOPER) {
+            DeveloperDashboardScreen(onSignOut = handleSignOut)
+          } else {
+            AdminDashboardScreen(onSignOut = handleSignOut)
+          }
         }
       }
     }

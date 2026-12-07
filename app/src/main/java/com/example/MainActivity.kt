@@ -44,6 +44,7 @@ import com.example.data.firebase.FirebaseClient
 import com.example.model.CartItem
 import com.example.ui.account.AccountScreen
 import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.admin.DeveloperDashboardScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
 import com.example.ui.cart.CartScreen
@@ -73,7 +74,8 @@ enum class AppFlowState {
   ONBOARDING,
   AUTH,
   MAIN,
-  ADMIN
+  STAFF,
+  DEVELOPER
 }
 
 class MainActivity : ComponentActivity() {
@@ -100,13 +102,20 @@ fun MainAppNavHost(
   restoreSessionAction: (suspend () -> SessionRestoreResult)? = null,
   signUpAction: (suspend (fullName: String, email: String, password: String) -> com.example.data.FirebaseAuthResult)? = null,
   isSignedInProvider: () -> Boolean = { AuthRepository.isFirebaseSignedIn() },
-  isAuthorizedAdminProvider: () -> Boolean = { AuthRepository.isAuthorizedAdminSignedIn() },
+  userRoleProvider: (() -> String)? = null,
   onboardingCompletedProvider: (() -> Boolean)? = null,
   signOutAction: (() -> Unit)? = null,
   observeFirebaseAuth: Boolean = true
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val resolvedUserRole: () -> String = remember(userRoleProvider, context) {
+    userRoleProvider ?: {
+      val user = AuthRepository.getCurrentUser()
+      if (user == null) UserSessionManager.ROLE_CUSTOMER
+      else AuthRepository.resolveRoleForUser(context, user)
+    }
+  }
   val resolvedRestoreSession: suspend () -> SessionRestoreResult = remember(restoreSessionAction, context) {
     restoreSessionAction ?: { AuthRepository.restoreSession(context) }
   }
@@ -236,7 +245,7 @@ fun MainAppNavHost(
     email: String,
     name: String?,
     phone: String?,
-    isAuthorizedAdmin: Boolean,
+    role: String,
     photoUrl: String? = null
   ) {
     UserSessionManager.setOnboardingCompleted(context, true)
@@ -251,14 +260,22 @@ fun MainAppNavHost(
     authNotice = null
     currentAuthDestination = null
 
-    when (AuthRepository.resolvePortal(isSignedIn = true, isAuthorizedAdmin = isAuthorizedAdmin)) {
-      AppPortal.ADMIN -> {
-        UserSessionManager.setUserRole(context, "ADMIN")
+    val normalizedRole = UserSessionManager.normalizeRole(role)
+    when (AuthRepository.resolvePortal(isSignedIn = true, role = normalizedRole)) {
+      AppPortal.DEVELOPER -> {
+        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_DEVELOPER)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
-        appFlowState = AppFlowState.ADMIN
+        appFlowState = AppFlowState.DEVELOPER
+      }
+      AppPortal.STAFF -> {
+        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_STAFF)
+        currentTab = NavigationTab.HOME
+        selectedProductCategory = null
+        appFlowState = AppFlowState.STAFF
       }
       AppPortal.CUSTOMER -> {
+        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_CUSTOMER)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
         appFlowState = AppFlowState.MAIN
@@ -278,10 +295,13 @@ fun MainAppNavHost(
   fun navigateToTab(tab: NavigationTab) {
     if (!isSignedInProvider()) {
       routeToAuth("Please sign in to continue.")
-    } else if (isAuthorizedAdminProvider()) {
-      appFlowState = AppFlowState.ADMIN
     } else {
-      currentTab = tab
+      when (AuthRepository.resolvePortal(isSignedIn = true, role = resolvedUserRole())) {
+        AppPortal.DEVELOPER -> appFlowState = AppFlowState.DEVELOPER
+        AppPortal.STAFF -> appFlowState = AppFlowState.STAFF
+        AppPortal.CUSTOMER -> currentTab = tab
+        AppPortal.AUTH -> routeToAuth("Please sign in to continue.")
+      }
     }
   }
 
@@ -299,7 +319,8 @@ fun MainAppNavHost(
           clearInMemoryCustomerState()
           OrderRepository.stopFirestoreSync()
           if (appFlowState == AppFlowState.MAIN ||
-            appFlowState == AppFlowState.ADMIN
+            appFlowState == AppFlowState.STAFF ||
+            appFlowState == AppFlowState.DEVELOPER
           ) {
             currentTab = NavigationTab.HOME
             authNotice = null
@@ -308,13 +329,36 @@ fun MainAppNavHost(
           }
         } else {
           isLoggedIn = true
-          if (appFlowState == AppFlowState.ADMIN && !AuthRepository.isAuthorizedAdmin(user)) {
-            currentTab = NavigationTab.HOME
-            appFlowState = AppFlowState.MAIN
-          } else if (appFlowState == AppFlowState.MAIN && AuthRepository.isAuthorizedAdmin(user)) {
-            appFlowState = AppFlowState.ADMIN
+          fun applyRoleToFlow(resolvedRole: String) {
+            when (AuthRepository.resolvePortal(isSignedIn = true, role = resolvedRole)) {
+              AppPortal.DEVELOPER -> {
+                if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.STAFF) {
+                  appFlowState = AppFlowState.DEVELOPER
+                }
+              }
+              AppPortal.STAFF -> {
+                if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.DEVELOPER) {
+                  appFlowState = AppFlowState.STAFF
+                }
+              }
+              AppPortal.CUSTOMER -> {
+                if (appFlowState == AppFlowState.STAFF || appFlowState == AppFlowState.DEVELOPER) {
+                  currentTab = NavigationTab.HOME
+                  appFlowState = AppFlowState.MAIN
+                }
+              }
+              AppPortal.AUTH -> routeToAuth()
+            }
           }
+
+          applyRoleToFlow(AuthRepository.resolveRoleForUser(context, user))
           OrderRepository.initIfNeeded(context)
+          coroutineScope.launch {
+            val freshRole = AuthRepository.refreshUserRole(context)
+            if (AuthRepository.getCurrentUser()?.uid == user.uid) {
+              applyRoleToFlow(freshRole)
+            }
+          }
         }
       }
       auth?.addAuthStateListener(listener)
@@ -371,7 +415,10 @@ fun MainAppNavHost(
   var hasRequestedRuntimePermissions by remember { mutableStateOf(false) }
   LaunchedEffect(appFlowState) {
     if (hasRequestedRuntimePermissions) return@LaunchedEffect
-    if (appFlowState != AppFlowState.MAIN && appFlowState != AppFlowState.ADMIN) return@LaunchedEffect
+    if (appFlowState != AppFlowState.MAIN &&
+      appFlowState != AppFlowState.STAFF &&
+      appFlowState != AppFlowState.DEVELOPER
+    ) return@LaunchedEffect
     hasRequestedRuntimePermissions = true
 
     val neededPermissions = mutableListOf<String>()
@@ -396,9 +443,10 @@ fun MainAppNavHost(
   if (currentAuthDestination != null ||
     appFlowState == AppFlowState.ONBOARDING ||
     appFlowState == AppFlowState.AUTH ||
-    appFlowState == AppFlowState.ADMIN
+    appFlowState == AppFlowState.STAFF ||
+    appFlowState == AppFlowState.DEVELOPER
   ) {
-    // Onboarding, Root Auth, and Admin preserve their own flow; no Back shortcut to Customer Home
+    // Onboarding, Root Auth, Staff, and Developer preserve their own flow; no Back shortcut to Customer Home
   } else if (selectedProductCategory != null) {
     BackHandler {
       selectedProductCategory = null
@@ -422,12 +470,12 @@ fun MainAppNavHost(
           currentAuthDestination = null
         }
       },
-      onAuthComplete = { email, name, phone, isAuthorizedAdmin ->
+      onAuthComplete = { email, name, phone, role ->
         routeAfterAuthentication(
           email = email,
           name = name,
           phone = phone,
-          isAuthorizedAdmin = isAuthorizedAdmin
+          role = role
         )
       }
     )
@@ -452,7 +500,7 @@ fun MainAppNavHost(
                     email = restore.email,
                     name = restore.fullName,
                     phone = restore.phone,
-                    isAuthorizedAdmin = restore.isAuthorizedAdmin,
+                    role = restore.role,
                     photoUrl = restore.photoUrl
                   )
                 }
@@ -524,23 +572,28 @@ fun MainAppNavHost(
           null
         },
         signUpAction = signUpAction,
-        onAuthComplete = { email, name, phone, isAuthorizedAdmin ->
+        onAuthComplete = { email, name, phone, role ->
           OrderRepository.initIfNeeded(context)
           routeAfterAuthentication(
             email = email,
             name = name,
             phone = phone,
-            isAuthorizedAdmin = isAuthorizedAdmin
+            role = role
           )
         }
       )
     }
 
-    AppFlowState.ADMIN -> {
-      val hasVerifiedAdminSession = isSignedInProvider() && isAuthorizedAdminProvider()
-      if (!hasVerifiedAdminSession) {
-        LaunchedEffect(Unit) {
-          routeToAuth()
+    AppFlowState.STAFF -> {
+      val currentRole = UserSessionManager.normalizeRole(resolvedUserRole())
+      val hasVerifiedStaffSession = isSignedInProvider() && currentRole == UserSessionManager.ROLE_STAFF
+      if (!hasVerifiedStaffSession) {
+        LaunchedEffect(currentRole) {
+          if (isSignedInProvider() && currentRole == UserSessionManager.ROLE_DEVELOPER) {
+            appFlowState = AppFlowState.DEVELOPER
+          } else {
+            routeToAuth()
+          }
         }
       } else {
         AdminDashboardScreen(
@@ -549,16 +602,38 @@ fun MainAppNavHost(
       }
     }
 
+    AppFlowState.DEVELOPER -> {
+      val currentRole = UserSessionManager.normalizeRole(resolvedUserRole())
+      val hasVerifiedDeveloperSession = isSignedInProvider() && currentRole == UserSessionManager.ROLE_DEVELOPER
+      if (!hasVerifiedDeveloperSession) {
+        LaunchedEffect(currentRole) {
+          if (isSignedInProvider() && currentRole == UserSessionManager.ROLE_STAFF) {
+            appFlowState = AppFlowState.STAFF
+          } else {
+            routeToAuth()
+          }
+        }
+      } else {
+        DeveloperDashboardScreen(
+          onSignOut = { handleSignOut() }
+        )
+      }
+    }
+
     AppFlowState.MAIN -> {
       val signedIn = isSignedInProvider()
-      val isAdmin = isAuthorizedAdminProvider()
+      val portal = AuthRepository.resolvePortal(isSignedIn = signedIn, role = resolvedUserRole())
       if (!signedIn) {
         LaunchedEffect(Unit) {
           routeToAuth()
         }
-      } else if (isAdmin) {
+      } else if (portal == AppPortal.DEVELOPER) {
         LaunchedEffect(Unit) {
-          appFlowState = AppFlowState.ADMIN
+          appFlowState = AppFlowState.DEVELOPER
+        }
+      } else if (portal == AppPortal.STAFF) {
+        LaunchedEffect(Unit) {
+          appFlowState = AppFlowState.STAFF
         }
       } else {
         val cartFlyController = rememberCartFlyController()

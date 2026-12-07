@@ -244,7 +244,7 @@ fun AdminQrScannerScreen(
             color = TextOnSurface
           )
           Text(
-            text = "PETER CHAPATI ADMIN",
+            text = "PETER CHAPATI STAFF",
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             color = BrandBlue,

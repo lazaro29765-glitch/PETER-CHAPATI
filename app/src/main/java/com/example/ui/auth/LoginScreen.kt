@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 fun LoginScreen(
   onNavigateToSignUp: () -> Unit,
   onNavigateToForgotPassword: (email: String) -> Unit,
-  onAuthSuccess: (email: String, name: String?, phone: String?, isAuthorizedAdmin: Boolean) -> Unit,
+  onAuthSuccess: (email: String, name: String?, phone: String?, role: String) -> Unit,
   onBack: () -> Unit = {},
   initialNotice: String? = null,
   canDismiss: Boolean = false,
@@ -122,7 +122,7 @@ fun LoginScreen(
       when (val result = AuthRepository.signInWithEmailAndPassword(context, trimmedEmail, password)) {
         is FirebaseAuthResult.Success -> {
           isLoading = false
-          onAuthSuccess(result.email, result.fullName, result.phone, result.isAuthorizedAdmin)
+          onAuthSuccess(result.email, result.fullName, result.phone, result.role)
         }
         is FirebaseAuthResult.Error -> {
           isLoading = false
@@ -153,7 +153,7 @@ fun LoginScreen(
                 firebaseResult.email,
                 firebaseResult.fullName,
                 firebaseResult.phone,
-                firebaseResult.isAuthorizedAdmin
+                firebaseResult.role
               )
             }
             is FirebaseAuthResult.Error -> {

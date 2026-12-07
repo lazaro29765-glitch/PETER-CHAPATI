@@ -63,7 +63,11 @@ object UserSessionManager {
   private const val KEY_SAVED_PAYMENT_PROVIDER = "saved_payment_provider"
   private const val KEY_SAVED_PAYMENT_METHODS_JSON = "saved_payment_methods_json"
 
-  private val ADMIN_EMAIL_ALLOWLIST = setOf(
+  const val ROLE_CUSTOMER = "CUSTOMER"
+  const val ROLE_STAFF = "STAFF"
+  const val ROLE_DEVELOPER = "DEVELOPER"
+
+  private val BOOTSTRAP_DEVELOPER_EMAILS = setOf(
     "peterchapati.dev@gmail.com",
     "lazarobenitho.dev@gmail.com"
   )
@@ -72,22 +76,44 @@ object UserSessionManager {
     return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
   }
 
-  fun isWhitelistedAdminEmail(email: String?): Boolean {
-    if (email.isNullOrBlank()) return false
-    return ADMIN_EMAIL_ALLOWLIST.contains(email.trim().lowercase())
+  fun normalizeRole(role: String?): String {
+    return when (role?.trim()?.uppercase()) {
+      ROLE_DEVELOPER, "ADMIN" -> ROLE_DEVELOPER
+      ROLE_STAFF -> ROLE_STAFF
+      else -> ROLE_CUSTOMER
+    }
   }
 
+  fun isWhitelistedDeveloperEmail(email: String?): Boolean {
+    if (email.isNullOrBlank()) return false
+    return BOOTSTRAP_DEVELOPER_EMAILS.contains(email.trim().lowercase())
+  }
+
+  fun isWhitelistedAdminEmail(email: String?): Boolean = isWhitelistedDeveloperEmail(email)
+
   fun getUserRole(context: Context): String {
-    return getPrefs(context).getString(KEY_USER_ROLE, "CUSTOMER") ?: "CUSTOMER"
+    return normalizeRole(getPrefs(context).getString(KEY_USER_ROLE, ROLE_CUSTOMER))
   }
 
   fun setUserRole(context: Context, role: String) {
-    getPrefs(context).edit().putString(KEY_USER_ROLE, role.uppercase()).apply()
+    getPrefs(context).edit().putString(KEY_USER_ROLE, normalizeRole(role)).apply()
+  }
+
+  fun isDeveloper(context: Context): Boolean {
+    return getUserRole(context) == ROLE_DEVELOPER
+  }
+
+  fun isStaff(context: Context): Boolean {
+    return getUserRole(context) == ROLE_STAFF
+  }
+
+  fun isOperationsOrDeveloper(context: Context): Boolean {
+    val role = getUserRole(context)
+    return role == ROLE_STAFF || role == ROLE_DEVELOPER
   }
 
   fun isAdmin(context: Context): Boolean {
-    val role = getUserRole(context)
-    return role.equals("ADMIN", ignoreCase = true)
+    return isOperationsOrDeveloper(context)
   }
 
   fun hasCompletedOnboarding(context: Context): Boolean {
@@ -160,8 +186,8 @@ object UserSessionManager {
     photoUrl: String? = null,
     clearPhotoUrl: Boolean = false
   ) {
-    val resolvedRole = role?.uppercase()
-      ?: if (isWhitelistedAdminEmail(email)) "ADMIN" else "CUSTOMER"
+    val resolvedRole = role?.let { normalizeRole(it) }
+      ?: if (isWhitelistedDeveloperEmail(email)) ROLE_DEVELOPER else ROLE_CUSTOMER
     val resolvedUid = userId?.takeIf { it.isNotBlank() } ?: getUserId(context)
 
     getPrefs(context).edit().apply {

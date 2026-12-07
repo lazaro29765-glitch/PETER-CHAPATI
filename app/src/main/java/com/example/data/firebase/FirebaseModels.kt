@@ -233,3 +233,14 @@ data class FirestoreUserProfile(
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@IgnoreExtraProperties
+data class FirestoreRoleAssignment(
+  @DocumentId val id: String = "",
+  val email: String = "",
+  val role: String = "STAFF",
+  val assignedByUid: String? = null,
+  val assignedByEmail: String? = null,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null
+)

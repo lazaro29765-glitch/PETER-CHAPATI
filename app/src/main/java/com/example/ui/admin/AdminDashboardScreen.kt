@@ -223,9 +223,7 @@ fun AdminDashboardScreen(
           }
           AdminNavTab.SETTINGS -> {
             if (!skipRepositoryInitForTest) {
-              MenuRepository.refreshMenuFromFirestore(context, force = true)
-              BusinessSettingsRepository(context).getBusinessSettings(forceRefresh = true)
-              StorefrontConfigRepository.refreshFromServer(context)
+              OrderRepository.refreshFromServer(context)
             }
           }
         }
@@ -313,7 +311,7 @@ fun AdminDashboardScreen(
                         order = order,
                         newStatus = "REJECTED",
                         newPaymentStatus = "REJECTED",
-                        rejectionReason = "Payment mismatch / Declined by Owner"
+                        rejectionReason = "Payment mismatch / Declined by Staff"
                       ) { }
                     },
                     onMarkReady = { order ->
@@ -398,28 +396,43 @@ private fun AdminTopHeader(
       null
     }
   }
-  val adminDisplayName = remember(currentUser) {
+  val staffDisplayName = remember(currentUser) {
     UserSessionManager.getCustomerName(context, "")
       .takeIf { it.isNotBlank() && it != "Valued Customer" }
       ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
       ?: UserSessionManager.getCustomerEmail(context, "")
         .substringBefore("@")
         .takeIf { it.isNotBlank() }
-      ?: "Admin"
+      ?: "Staff"
   }
-  val adminPhotoUrl = remember(currentUser) {
+  val staffPhotoUrl = remember(currentUser) {
     UserSessionManager.getUserPhotoUrl(context)
       ?: currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
   }
 
   BrandedWelcomeHeader(
-    userName = adminDisplayName,
-    userPhotoUrl = adminPhotoUrl,
+    userName = staffDisplayName,
+    userPhotoUrl = staffPhotoUrl,
     onAvatarClick = onProfileClick,
     cardTestTag = "admin_profile_header",
     avatarTestTag = "admin_header_user_avatar",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
+    trailingActions = {
+      Surface(
+        shape = RoundedCornerShape(9999.dp),
+        color = Color(0xFFDCFCE7),
+        modifier = Modifier.testTag("staff_role_badge")
+      ) {
+        Text(
+          text = "Staff",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Bold,
+          color = Color(0xFF047857),
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+      }
+    },
     modifier = Modifier
       .staggeredEntrance(index = 0)
       .padding(horizontal = 20.dp, vertical = 10.dp)

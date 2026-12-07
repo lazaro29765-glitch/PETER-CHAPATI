@@ -115,7 +115,7 @@ object OrderQrEligibility {
   ): Boolean {
     val upperStatus = orderStatus.trim().uppercase(Locale.US)
     val upperPayment = paymentStatus.trim().uppercase(Locale.US)
-    if (upperStatus in TERMINAL_DENIED_STATUSES || upperPayment == "REJECTED") {
+    if (upperStatus in TERMINAL_DENIED_STATUSES) {
       return false
     }
     return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
@@ -140,11 +140,13 @@ object OrderQrEligibility {
 
 class QrVerificationRepository(
   private val db: FirebaseFirestore,
-  private val auth: FirebaseAuth
+  private val auth: FirebaseAuth,
+  private val appContext: Context? = null
 ) {
   constructor(context: Context) : this(
     db = FirebaseClient.getFirestore(context),
-    auth = FirebaseClient.getAuth()
+    auth = FirebaseClient.getAuth(),
+    appContext = context.applicationContext
   )
 
   companion object {
@@ -177,9 +179,14 @@ class QrVerificationRepository(
     nowMillis: Long = System.currentTimeMillis()
   ): Result<OrderQrTokenDoc> {
     val currentUser = auth.currentUser
-    if (!AuthRepository.isAuthorizedAdmin(currentUser) || currentUser == null) {
+    val authorized = if (appContext != null) {
+      AuthRepository.isAuthorizedOperationsUser(appContext, currentUser)
+    } else {
+      AuthRepository.isAuthorizedOperationsUser(currentUser)
+    }
+    if (!authorized || currentUser == null) {
       return Result.failure(
-        IllegalStateException("Administrator authorization required to issue order QR tokens.")
+        IllegalStateException("Staff or developer authorization required to issue order QR tokens.")
       )
     }
     if (!OrderQrEligibility.isEligibleForAdminVerification(order.status, order.paymentStatus)) {
@@ -303,11 +310,16 @@ class QrVerificationRepository(
     nowMillis: Long = System.currentTimeMillis()
   ): QrVerificationOutcome {
     val currentUser = auth.currentUser
-    if (!AuthRepository.isAuthorizedAdmin(currentUser) || currentUser == null) {
+    val authorized = if (appContext != null) {
+      AuthRepository.isAuthorizedOperationsUser(appContext, currentUser)
+    } else {
+      AuthRepository.isAuthorizedOperationsUser(currentUser)
+    }
+    if (!authorized || currentUser == null) {
       return QrVerificationOutcome.Failed(
         AppError(
           title = "Access Denied",
-          message = "Only authorized Peter Chapati administrators can verify customer order QR codes.",
+          message = "Only authorized Peter Chapati staff can verify customer order QR codes.",
           category = ErrorCategory.PERMISSION,
           actionLabel = "Go Back",
           canRetry = false

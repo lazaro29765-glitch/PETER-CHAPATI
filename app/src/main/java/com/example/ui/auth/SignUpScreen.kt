@@ -78,7 +78,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SignUpScreen(
   onNavigateToLogin: () -> Unit,
-  onAuthSuccess: (email: String, fullName: String?, phone: String?, isAuthorizedAdmin: Boolean) -> Unit,
+  onAuthSuccess: (email: String, fullName: String?, phone: String?, role: String) -> Unit,
   onBack: () -> Unit,
   allowGuestBrowse: Boolean = false,
   modifier: Modifier = Modifier,
@@ -168,7 +168,7 @@ fun SignUpScreen(
       when (result) {
         is FirebaseAuthResult.Success -> {
           isLoading = false
-          onAuthSuccess(result.email, result.fullName, result.phone, result.isAuthorizedAdmin)
+          onAuthSuccess(result.email, result.fullName, result.phone, result.role)
         }
         is FirebaseAuthResult.Error -> {
           isLoading = false
@@ -204,7 +204,7 @@ fun SignUpScreen(
                 firebaseResult.email,
                 firebaseResult.fullName,
                 firebaseResult.phone,
-                firebaseResult.isAuthorizedAdmin
+                firebaseResult.role
               )
             }
             is FirebaseAuthResult.Error -> {

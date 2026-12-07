@@ -71,8 +71,19 @@ object OrderRepository {
     val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
       val user = firebaseAuth.currentUser
       if (user != null) {
-        val isAdminUser = AuthRepository.isAuthorizedAdmin(user)
-        startFirestoreSync(appContext, user.uid, isAdminUser)
+        val isStaffOrDev = AuthRepository.isAuthorizedOperationsUser(appContext, user)
+        startFirestoreSync(appContext, user.uid, isStaffOrDev)
+        if (user.isEmailVerified) {
+          repoScope.launch {
+            val remoteRole = AuthRepository.refreshUserRole(appContext)
+            val remoteStaffOrDev = remoteRole == UserSessionManager.ROLE_STAFF ||
+              remoteRole == UserSessionManager.ROLE_DEVELOPER
+            val stillUser = AuthRepository.getCurrentUser()
+            if (stillUser?.uid == user.uid && remoteStaffOrDev != listeningAsAdmin) {
+              startFirestoreSync(appContext, user.uid, remoteStaffOrDev)
+            }
+          }
+        }
       } else if (listeningUid != null || firestoreListener != null) {
         stopFirestoreSync()
       }
@@ -82,7 +93,7 @@ object OrderRepository {
     isInitialized = true
 
     auth.currentUser?.let { user ->
-      startFirestoreSync(appContext, user.uid, AuthRepository.isAuthorizedAdmin(user))
+      startFirestoreSync(appContext, user.uid, AuthRepository.isAuthorizedOperationsUser(appContext, user))
     }
     StorefrontConfigRepository.startRealtimeSync(appContext)
   }
@@ -168,8 +179,9 @@ object OrderRepository {
   ) {
     val currentUser = AuthRepository.getCurrentUser() ?: return
     if (currentUser.uid != listenerUid) return
-    val isCurrentlyAdmin = AuthRepository.isAuthorizedAdmin(currentUser)
-    if (isCurrentlyAdmin != listenerAsAdmin) return
+    val isCurrentlyOps = AuthRepository.isAuthorizedOperationsUser(context, currentUser)
+    if (isCurrentlyOps != listenerAsAdmin) return
+    val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
 
     val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size)
     for (order in activeList) {
@@ -187,12 +199,14 @@ object OrderRepository {
     }
 
     if (listenerAsAdmin) {
-      // Admin receives ONLY incoming new-order notifications, never customer progress notifications
-      for (order in activeList) {
-        if (!knownOrderStatuses.containsKey(order.orderNumber) &&
-          order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
-        ) {
-          NotificationHelper.notifyAdminNewOrder(context, order.orderNumber)
+      // Staff receives ONLY incoming new-order notifications; Developer & Staff never receive customer updates
+      if (currentRole == UserSessionManager.ROLE_STAFF) {
+        for (order in activeList) {
+          if (!knownOrderStatuses.containsKey(order.orderNumber) &&
+            order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
+          ) {
+            NotificationHelper.notifyStaffNewOrder(context, order.orderNumber)
+          }
         }
       }
     } else {
@@ -262,7 +276,7 @@ object OrderRepository {
     startFirestoreSync(
       context = context.applicationContext,
       uid = user.uid,
-      asAdmin = AuthRepository.isAuthorizedAdmin(user)
+      asAdmin = AuthRepository.isAuthorizedOperationsUser(context.applicationContext, user)
     )
   }
 
@@ -275,7 +289,7 @@ object OrderRepository {
     } ?: return Result.success(Unit)
 
     val appContext = context.applicationContext
-    val asAdmin = AuthRepository.isAuthorizedAdmin(user)
+    val asAdmin = AuthRepository.isAuthorizedOperationsUser(appContext, user)
     return try {
       val db = FirebaseClient.getFirestore(appContext)
       val query = if (asAdmin) {

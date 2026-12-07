@@ -64,13 +64,15 @@ sealed class SessionRestoreResult {
 enum class AppPortal {
   AUTH,
   CUSTOMER,
-  ADMIN
+  STAFF,
+  DEVELOPER
 }
 
 /**
  * Exclusive Firebase Authentication Repository for PETER CHAPATI.
  * Supports Email/Password registration & login, Google Sign-In via Credential Manager,
  * password reset, session restoration (FirebaseAuth as source of truth), and complete sign-out.
+ * Resolves verified 3-mode RBAC across CUSTOMER, STAFF, and DEVELOPER portals.
  */
 object AuthRepository {
   private const val TAG = "AuthRepository"
@@ -106,28 +108,128 @@ object AuthRepository {
 
   fun isFirebaseSignedIn(): Boolean = getCurrentUser() != null
 
-  /**
-   * Mirrors backend firestore.rules isAdmin() requirement:
-   * User must be signed into Firebase Auth, have a verified email, and match the admin email allowlist.
-   */
-  fun isAuthorizedAdmin(user: FirebaseUser?): Boolean {
-    return user != null &&
-      user.isEmailVerified &&
-      UserSessionManager.isWhitelistedAdminEmail(user.email)
+  private fun cachedRoleIfBoundToUser(context: Context?, user: FirebaseUser): String? {
+    if (context == null || !user.isEmailVerified) return null
+    val cachedUid = UserSessionManager.getUserId(context)
+    val cachedEmail = UserSessionManager.getCustomerEmail(context, "")
+    val userEmail = user.email.orEmpty()
+    val uidMatches = !cachedUid.isNullOrBlank() && cachedUid == user.uid
+    val emailMatches = cachedEmail.isNotBlank() && cachedEmail.equals(userEmail, ignoreCase = true)
+    return if (uidMatches && emailMatches) {
+      UserSessionManager.getUserRole(context)
+    } else {
+      null
+    }
   }
 
-  fun isAuthorizedAdminSignedIn(): Boolean = isAuthorizedAdmin(getCurrentUser())
+  fun resolveRoleForUser(user: FirebaseUser?, cachedRole: String? = null): String {
+    if (user == null || !user.isEmailVerified) return UserSessionManager.ROLE_CUSTOMER
+    if (UserSessionManager.isWhitelistedDeveloperEmail(user.email)) {
+      return UserSessionManager.ROLE_DEVELOPER
+    }
+    return if (cachedRole != null) {
+      UserSessionManager.normalizeRole(cachedRole)
+    } else {
+      UserSessionManager.ROLE_CUSTOMER
+    }
+  }
 
-  fun resolvePortal(isSignedIn: Boolean, isAuthorizedAdmin: Boolean): AppPortal {
-    return when {
-      !isSignedIn -> AppPortal.AUTH
-      isAuthorizedAdmin -> AppPortal.ADMIN
+  fun resolveRoleForUser(context: Context, user: FirebaseUser?): String {
+    if (user == null) return UserSessionManager.ROLE_CUSTOMER
+    return resolveRoleForUser(user, cachedRoleIfBoundToUser(context, user))
+  }
+
+  fun isAuthorizedDeveloper(user: FirebaseUser?, cachedRole: String? = null): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      resolveRoleForUser(user, cachedRole) == UserSessionManager.ROLE_DEVELOPER
+  }
+
+  fun isAuthorizedDeveloper(context: Context, user: FirebaseUser?): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      resolveRoleForUser(context, user) == UserSessionManager.ROLE_DEVELOPER
+  }
+
+  fun isAuthorizedStaff(user: FirebaseUser?, cachedRole: String? = null): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      resolveRoleForUser(user, cachedRole) == UserSessionManager.ROLE_STAFF
+  }
+
+  fun isAuthorizedStaff(context: Context, user: FirebaseUser?): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      resolveRoleForUser(context, user) == UserSessionManager.ROLE_STAFF
+  }
+
+  /**
+   * Returns true if the signed-in, email-verified user holds STAFF or DEVELOPER privileges.
+   */
+  fun isAuthorizedOperationsUser(user: FirebaseUser?, cachedRole: String? = null): Boolean {
+    val resolved = resolveRoleForUser(user, cachedRole)
+    return user != null &&
+      user.isEmailVerified &&
+      (resolved == UserSessionManager.ROLE_STAFF || resolved == UserSessionManager.ROLE_DEVELOPER)
+  }
+
+  fun isAuthorizedOperationsUser(context: Context, user: FirebaseUser?): Boolean {
+    return user != null &&
+      user.isEmailVerified &&
+      resolveRoleForUser(context, user).let {
+        it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
+      }
+  }
+
+  fun isAuthorizedAdmin(user: FirebaseUser?, cachedRole: String? = null): Boolean {
+    return isAuthorizedOperationsUser(user, cachedRole)
+  }
+
+  fun isAuthorizedAdmin(context: Context, user: FirebaseUser?): Boolean {
+    return isAuthorizedOperationsUser(context, user)
+  }
+
+  fun isAuthorizedAdminSignedIn(): Boolean = isAuthorizedOperationsUser(getCurrentUser())
+
+  fun isAuthorizedAdminSignedIn(context: Context): Boolean = isAuthorizedOperationsUser(context, getCurrentUser())
+
+  fun resolvePortal(isSignedIn: Boolean, role: String?): AppPortal {
+    if (!isSignedIn) return AppPortal.AUTH
+    return when (UserSessionManager.normalizeRole(role)) {
+      UserSessionManager.ROLE_DEVELOPER -> AppPortal.DEVELOPER
+      UserSessionManager.ROLE_STAFF -> AppPortal.STAFF
       else -> AppPortal.CUSTOMER
     }
   }
 
-  fun resolvePortal(user: FirebaseUser?): AppPortal {
-    return resolvePortal(isSignedIn = user != null, isAuthorizedAdmin = isAuthorizedAdmin(user))
+  fun resolvePortal(isSignedIn: Boolean, isAuthorizedAdmin: Boolean): AppPortal {
+    return when {
+      !isSignedIn -> AppPortal.AUTH
+      isAuthorizedAdmin -> AppPortal.DEVELOPER
+      else -> AppPortal.CUSTOMER
+    }
+  }
+
+  fun resolvePortal(user: FirebaseUser?, cachedRole: String? = null): AppPortal {
+    if (user == null) return AppPortal.AUTH
+    return resolvePortal(isSignedIn = true, role = resolveRoleForUser(user, cachedRole))
+  }
+
+  fun resolvePortal(context: Context, user: FirebaseUser?): AppPortal {
+    if (user == null) return AppPortal.AUTH
+    return resolvePortal(isSignedIn = true, role = resolveRoleForUser(context, user))
+  }
+
+  suspend fun refreshUserRole(context: Context): String {
+    val user = getCurrentUser() ?: return UserSessionManager.ROLE_CUSTOMER
+    if (!user.isEmailVerified) return UserSessionManager.ROLE_CUSTOMER
+    val resolved = try {
+      FirestoreUserRepository(context).getAssignedRoleForUser(user)
+    } catch (_: Exception) {
+      resolveRoleForUser(context, user)
+    }
+    UserSessionManager.setUserRole(context, resolved)
+    return resolved
   }
 
   suspend fun registerWithEmailAndPassword(
@@ -205,7 +307,11 @@ object AuthRepository {
       val resolvedEmail = (firebaseUser.email ?: profile?.email ?: cleanEmail).trim()
       val resolvedName = profile?.fullName?.takeIf { it.isNotBlank() } ?: cleanName
       val resolvedPhone = profile?.phone ?: firebaseUser.phoneNumber
-      val resolvedRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+      val resolvedRole = if (!firebaseUser.isEmailVerified) {
+        UserSessionManager.ROLE_CUSTOMER
+      } else {
+        resolveRoleForUser(firebaseUser, profile?.role)
+      }
 
       FirebaseAuthResult.Success(
         userId = firebaseUser.uid,
@@ -214,7 +320,7 @@ object AuthRepository {
         phone = resolvedPhone,
         role = resolvedRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        isAuthorizedAdmin = isAuthorizedOperationsUser(firebaseUser, resolvedRole),
         photoUrl = firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       )
     } catch (e: CancellationException) {
@@ -280,7 +386,11 @@ object AuthRepository {
         ?: firebaseUser.displayName
         ?: resolvedEmail.substringBefore("@").ifBlank { "Valued Customer" }
       val resolvedPhone = profile?.phone ?: firebaseUser.phoneNumber
-      val resolvedRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+      val resolvedRole = if (!firebaseUser.isEmailVerified) {
+        UserSessionManager.ROLE_CUSTOMER
+      } else {
+        resolveRoleForUser(firebaseUser, profile?.role)
+      }
 
       FirebaseAuthResult.Success(
         userId = firebaseUser.uid,
@@ -289,7 +399,7 @@ object AuthRepository {
         phone = resolvedPhone,
         role = resolvedRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        isAuthorizedAdmin = isAuthorizedOperationsUser(firebaseUser, resolvedRole),
         photoUrl = firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
       )
     } catch (e: CancellationException) {
@@ -381,7 +491,11 @@ object AuthRepository {
         ?: firebaseUser.displayName
         ?: fallbackName
       val finalPhone = profile?.phone ?: firebaseUser.phoneNumber
-      val finalRole = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" } ?: "CUSTOMER"
+      val finalRole = if (!firebaseUser.isEmailVerified) {
+        UserSessionManager.ROLE_CUSTOMER
+      } else {
+        resolveRoleForUser(firebaseUser, profile?.role)
+      }
 
       FirebaseAuthResult.Success(
         userId = firebaseUser.uid,
@@ -390,7 +504,7 @@ object AuthRepository {
         phone = finalPhone,
         role = finalRole,
         profileSynced = profileResult.isSuccess,
-        isAuthorizedAdmin = isAuthorizedAdmin(firebaseUser),
+        isAuthorizedAdmin = isAuthorizedOperationsUser(firebaseUser, finalRole),
         photoUrl = resolvedPhotoUrl
       )
     } catch (e: CancellationException) {
@@ -560,8 +674,11 @@ object AuthRepository {
     val phone = profile?.phone?.takeIf { it.isNotBlank() }
       ?: refreshedUser.phoneNumber
       ?: UserSessionManager.getCustomerPhone(context, "")
-    val role = profile?.role?.takeIf { it == "CUSTOMER" || it == "ADMIN" }
-      ?: if (isAuthorizedAdmin(refreshedUser)) "ADMIN" else "CUSTOMER"
+    val role = if (!refreshedUser.isEmailVerified) {
+      UserSessionManager.ROLE_CUSTOMER
+    } else {
+      resolveRoleForUser(refreshedUser, profile?.role ?: cachedRoleIfBoundToUser(context, refreshedUser))
+    }
 
     val photoUrl = preResolvedPhotoUrl
       ?: profile?.photoUrl?.takeIf { it.isNotBlank() }
@@ -583,7 +700,7 @@ object AuthRepository {
       fullName = fullName,
       phone = phone,
       role = role,
-      isAuthorizedAdmin = isAuthorizedAdmin(refreshedUser),
+      isAuthorizedAdmin = isAuthorizedOperationsUser(refreshedUser, role),
       photoUrl = photoUrl
     )
   }

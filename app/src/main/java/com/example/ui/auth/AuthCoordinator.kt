@@ -24,7 +24,7 @@ fun AuthCoordinator(
   onDismiss: () -> Unit = {},
   onBackToOnboarding: (() -> Unit)? = null,
   signUpAction: (suspend (fullName: String, email: String, password: String) -> com.example.data.FirebaseAuthResult)? = null,
-  onAuthComplete: (email: String, name: String?, phone: String?, isAuthorizedAdmin: Boolean) -> Unit
+  onAuthComplete: (email: String, name: String?, phone: String?, role: String) -> Unit
 ) {
   var currentDestination by remember(initialDestination) {
     mutableStateOf<AuthDestination>(initialDestination)
@@ -64,8 +64,8 @@ fun AuthCoordinator(
           onNavigateToForgotPassword = { prefilledEmail ->
             currentDestination = AuthDestination.ForgotPassword(prefilledEmail)
           },
-          onAuthSuccess = { email, name, phone, isAuthorizedAdmin ->
-            onAuthComplete(email, name, phone, isAuthorizedAdmin)
+          onAuthSuccess = { email, name, phone, role ->
+            onAuthComplete(email, name, phone, role)
           },
           onBack = onDismiss,
           initialNotice = initialNotice,
@@ -79,8 +79,8 @@ fun AuthCoordinator(
           onNavigateToLogin = {
             currentDestination = AuthDestination.Login
           },
-          onAuthSuccess = { email, name, phone, isAuthorizedAdmin ->
-            onAuthComplete(email, name, phone, isAuthorizedAdmin)
+          onAuthSuccess = { email, name, phone, role ->
+            onAuthComplete(email, name, phone, role)
           },
           onBack = handleSignUpBack,
           allowGuestBrowse = allowGuestBrowse,

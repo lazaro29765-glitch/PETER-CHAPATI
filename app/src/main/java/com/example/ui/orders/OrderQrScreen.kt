@@ -374,7 +374,7 @@ fun OrderQrScreen(
                 HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
 
                 Text(
-                  text = "Show this QR code to the administrator for verification.",
+                  text = "Show this QR code to the staff for verification.",
                   fontSize = 14.sp,
                   fontWeight = FontWeight.Medium,
                   color = TextOnSurface,

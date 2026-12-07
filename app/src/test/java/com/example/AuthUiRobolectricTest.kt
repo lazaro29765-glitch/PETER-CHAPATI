@@ -249,6 +249,13 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Customer App").fetchSemanticsNodes().size)
+    // Staff Settings shows only Staff account info + Sign Out (no menu/banner/delivery/notification/role controls)
+    composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_products").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_banners").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_delivery").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_notifications").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_settings_item_roles").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
   }
 
@@ -316,7 +323,7 @@ class AuthUiRobolectricTest {
             )
           },
           isSignedInProvider = { simulatedSignedIn },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           onboardingCompletedProvider = { false },
           observeFirebaseAuth = false
         )
@@ -350,10 +357,11 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("signup_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_dashboard_root").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
   }
 
   @Test
-  fun mainAppNavHost_verifiedAdminSessionRestore_keepsSplashWhileRestoringAndRoutesDirectlyToAdmin() {
+  fun mainAppNavHost_verifiedDeveloperSessionRestore_keepsSplashWhileRestoringAndRoutesToDeveloper() {
     val gate = CompletableDeferred<SessionRestoreResult>()
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -361,7 +369,7 @@ class AuthUiRobolectricTest {
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { gate.await() },
           isSignedInProvider = { true },
-          isAuthorizedAdminProvider = { true },
+          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
           observeFirebaseAuth = false
         )
       }
@@ -378,23 +386,55 @@ class AuthUiRobolectricTest {
 
     gate.complete(
       SessionRestoreResult.Authenticated(
-        userId = "admin-uid-1",
+        userId = "dev-uid-1",
         email = "lazarobenitho.dev@gmail.com",
-        fullName = "Lazaro Admin",
+        fullName = "Lazaro Dev",
         phone = "",
-        role = "ADMIN",
+        role = UserSessionManager.ROLE_DEVELOPER,
         isAuthorizedAdmin = true
       )
     )
     composeTestRule.waitForIdle()
 
-    // Navigates straight from Splash -> Admin Home with no intermediate Onboarding/Login/Customer screens
-    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    // Navigates straight from Splash -> Developer Portal with no intermediate Onboarding/Login/Customer screens
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("onboarding_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("signup_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_switch_to_customer_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_dashboard_root").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun mainAppNavHost_verifiedStaffSessionRestore_routesDirectlyToStaffPortal() {
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.SPLASH,
+          restoreSessionAction = {
+            SessionRestoreResult.Authenticated(
+              userId = "staff-uid-1",
+              email = "staff@chapati.tz",
+              fullName = "Amina Staff",
+              phone = "",
+              role = UserSessionManager.ROLE_STAFF,
+              isAuthorizedAdmin = true
+            )
+          },
+          isSignedInProvider = { true },
+          userRoleProvider = { UserSessionManager.ROLE_STAFF },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("splash_screen_root").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_role_badge").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -414,7 +454,7 @@ class AuthUiRobolectricTest {
             )
           },
           isSignedInProvider = { true },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           observeFirebaseAuth = false
         )
       }
@@ -423,7 +463,7 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("splash_screen_root").performClick()
     composeTestRule.waitForIdle()
 
-    // Navigates straight from Splash -> Customer Home with zero Onboarding/SignUp/Login/Admin screens
+    // Navigates straight from Splash -> Customer Home with zero Onboarding/SignUp/Login/Staff screens
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("onboarding_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("signup_screen_root").fetchSemanticsNodes().size)
@@ -447,7 +487,7 @@ class AuthUiRobolectricTest {
             )
           },
           isSignedInProvider = { false },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           observeFirebaseAuth = false
         )
       }
@@ -539,7 +579,7 @@ class AuthUiRobolectricTest {
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { SessionRestoreResult.Unauthenticated },
           isSignedInProvider = { false },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           observeFirebaseAuth = false
         )
       }
@@ -573,7 +613,7 @@ class AuthUiRobolectricTest {
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { SessionRestoreResult.Unauthenticated },
           isSignedInProvider = { false },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           observeFirebaseAuth = false
         )
       }
@@ -601,7 +641,7 @@ class AuthUiRobolectricTest {
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { SessionRestoreResult.Unauthenticated },
           isSignedInProvider = { false },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           onboardingCompletedProvider = { true },
           observeFirebaseAuth = false
         )
@@ -618,21 +658,21 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun mainAppNavHost_adminSignOut_clearsSessionAndRequiresReauthentication() {
+  fun mainAppNavHost_staffSignOut_clearsSessionAndRequiresReauthentication() {
     var signedIn = true
-    var authorizedAdmin = true
+    var currentRole = UserSessionManager.ROLE_STAFF
     var signOutCalls = 0
 
     composeTestRule.setContent {
       PeterChapatiTheme {
         MainAppNavHost(
-          initialFlowState = AppFlowState.ADMIN,
+          initialFlowState = AppFlowState.STAFF,
           isSignedInProvider = { signedIn },
-          isAuthorizedAdminProvider = { authorizedAdmin },
+          userRoleProvider = { currentRole },
           signOutAction = {
             signOutCalls++
             signedIn = false
-            authorizedAdmin = false
+            currentRole = UserSessionManager.ROLE_CUSTOMER
           },
           observeFirebaseAuth = false
         )
@@ -654,6 +694,39 @@ class AuthUiRobolectricTest {
   }
 
   @Test
+  fun mainAppNavHost_developerSignOut_clearsSessionAndRequiresReauthentication() {
+    var signedIn = true
+    var currentRole = UserSessionManager.ROLE_DEVELOPER
+    var signOutCalls = 0
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.DEVELOPER,
+          isSignedInProvider = { signedIn },
+          userRoleProvider = { currentRole },
+          signOutAction = {
+            signOutCalls++
+            signedIn = false
+            currentRole = UserSessionManager.ROLE_CUSTOMER
+          },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_sign_out_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(1, signOutCalls)
+    composeTestRule.onNodeWithTag("login_screen_root").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
+  }
+
+  @Test
   fun mainAppNavHost_customerLogout_clearsSessionAndReturnsToLogin() {
     var signedIn = true
     var signOutCalls = 0
@@ -663,7 +736,7 @@ class AuthUiRobolectricTest {
         MainAppNavHost(
           initialFlowState = AppFlowState.MAIN,
           isSignedInProvider = { signedIn },
-          isAuthorizedAdminProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
           signOutAction = {
             signOutCalls++
             signedIn = false
@@ -985,13 +1058,13 @@ class AuthUiRobolectricTest {
     NotificationHelper.notifyOrderReady(context, "#PC-UNAUTH-3")
     assertEquals(0, shadowManager.allNotifications.size)
 
-    // 2. Logged in as ADMIN: ALL customer notifications are strictly blocked; only admin alerts fire
+    // 2. Logged in as STAFF: ALL customer notifications are strictly blocked; only staff alerts fire
     UserSessionManager.saveSession(
       context = context,
-      email = "peterchapati.dev@gmail.com",
-      fullName = "LazaroMandele",
-      userId = "admin-uid-notif",
-      role = "ADMIN"
+      email = "staff@chapati.tz",
+      fullName = "LazaroStaff",
+      userId = "staff-uid-notif",
+      role = UserSessionManager.ROLE_STAFF
     )
     NotificationHelper.notifyCustomerOrderSubmitted(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderAccepted(context, "#PC-CUST-1")
@@ -999,19 +1072,33 @@ class AuthUiRobolectricTest {
     NotificationHelper.notifyOrderReady(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderCompleted(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderRejected(context, "#PC-CUST-1")
-    assertEquals("Admin must receive 0 customer notifications", 0, shadowManager.allNotifications.size)
+    assertEquals("Staff must receive 0 customer notifications", 0, shadowManager.allNotifications.size)
 
-    NotificationHelper.notifyAdminNewOrder(context, "#PC-ADM-1")
-    assertEquals("Admin should receive admin new-order notification", 1, shadowManager.allNotifications.size)
-    val adminNotifTitle = shadowManager.allNotifications.first().extras
+    NotificationHelper.notifyStaffNewOrder(context, "#PC-STF-1")
+    assertEquals("Staff should receive new-order notification", 1, shadowManager.allNotifications.size)
+    val staffNotifTitle = shadowManager.allNotifications.first().extras
       .getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-    assertEquals("New Customer Order", adminNotifTitle)
+    assertEquals("New Customer Order", staffNotifTitle)
 
     // 3. Signing out clears prior role notifications
     AuthRepository.signOut(context)
     assertEquals(0, shadowManager.allNotifications.size)
 
-    // 4. Logged in as CUSTOMER: ALL admin notifications are strictly blocked; only customer alerts fire
+    // 4. Logged in as DEVELOPER: isolated from both customer progress & staff new-order notifications
+    UserSessionManager.saveSession(
+      context = context,
+      email = "peterchapati.dev@gmail.com",
+      fullName = "Peter Dev",
+      userId = "dev-uid-notif",
+      role = UserSessionManager.ROLE_DEVELOPER
+    )
+    NotificationHelper.notifyCustomerOrderSubmitted(context, "#PC-DEV-1")
+    NotificationHelper.notifyStaffNewOrder(context, "#PC-DEV-2")
+    assertEquals("Developer should stay isolated from customer & staff order popups", 0, shadowManager.allNotifications.size)
+
+    AuthRepository.signOut(context)
+
+    // 5. Logged in as CUSTOMER: ALL staff notifications are strictly blocked; only customer alerts fire
     UserSessionManager.saveSession(
       context = context,
       email = "asha@chapati.tz",
@@ -1019,9 +1106,9 @@ class AuthUiRobolectricTest {
       userId = "cust-uid-notif",
       role = "CUSTOMER"
     )
-    NotificationHelper.notifyAdminNewOrder(context, "#PC-ADM-2")
+    NotificationHelper.notifyStaffNewOrder(context, "#PC-ADM-2")
     NotificationHelper.notifyNewOrder(context, "#PC-ADM-3")
-    assertEquals("Customer must receive 0 admin notifications", 0, shadowManager.allNotifications.size)
+    assertEquals("Customer must receive 0 staff notifications", 0, shadowManager.allNotifications.size)
 
     NotificationHelper.notifyOrderReady(context, "#PC-CUST-2")
     assertEquals("Customer should receive customer notification", 1, shadowManager.allNotifications.size)

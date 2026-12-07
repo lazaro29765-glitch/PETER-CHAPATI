@@ -114,16 +114,30 @@
         "email": { "type": "string" },
         "fullName": { "type": "string" },
         "phone": { "type": "string" },
-        "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN"] },
+        "role": { "type": "string", "enum": ["CUSTOMER", "STAFF", "DEVELOPER"] },
         "photoUrl": { "type": "string", "description": "Optional Google account profile picture URL" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "fullName", "role", "createdAt", "updatedAt"]
     },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Developer-managed role assignment keyed by lowercase email address.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase verified user email address" },
+        "role": { "type": "string", "enum": ["CUSTOMER", "STAFF", "DEVELOPER"] },
+        "assignedByUid": { "type": "string", "description": "Developer UID who assigned the role" },
+        "assignedByEmail": { "type": "string", "description": "Developer email who assigned the role" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "updatedAt"]
+    },
     "OrderQrToken": {
       "title": "OrderQrToken",
-      "description": "Opaque admin-minted verification token associated with a single cooking order.",
+      "description": "Opaque staff/developer-minted verification token associated with a single cooking order.",
       "type": "object",
       "properties": {
         "token": { "type": "string", "description": "Cryptographically random opaque verification token" },
@@ -132,7 +146,7 @@
         "userId": { "type": "string", "description": "Customer Firebase Auth UID" },
         "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
         "expiresAtMillis": { "type": "number", "description": "Epoch expiration timestamp in ms" },
-        "createdByAdminUid": { "type": "string", "description": "Admin UID who issued the token" },
+        "createdByAdminUid": { "type": "string", "description": "Staff/Developer UID who issued the token" },
         "scanCount": { "type": "number", "description": "Number of times this order QR code has been verified/scanned" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -141,7 +155,7 @@
     },
     "OrderVerification": {
       "title": "OrderVerification",
-      "description": "Admin-only idempotent verification record keyed by orderId.",
+      "description": "Staff-only idempotent verification record keyed by orderId.",
       "type": "object",
       "properties": {
         "orderId": { "type": "string" },
@@ -167,23 +181,27 @@
     },
     "/menu_items/{itemId}": {
       "schema": { "$ref": "#/entities/MenuItem" },
-      "description": "Public restaurant menu items."
+      "description": "Public restaurant menu items managed by developers."
     },
     "/business_settings/{settingId}": {
       "schema": { "$ref": "#/entities/BusinessSettings" },
-      "description": "Public restaurant pricing and payment instruction settings."
+      "description": "Public restaurant pricing, banner, announcement, and payment instruction settings managed by developers."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user profiles keyed by Firebase Auth UID."
     },
+    "/role_assignments/{emailId}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Developer-assigned Staff and Developer email roles."
+    },
     "/order_qr_tokens/{tokenId}": {
       "schema": { "$ref": "#/entities/OrderQrToken" },
-      "description": "Opaque QR verification tokens readable by order owner and managed solely by admins."
+      "description": "Opaque QR verification tokens readable by order owner and managed by staff/developers."
     },
     "/order_verifications/{orderId}": {
       "schema": { "$ref": "#/entities/OrderVerification" },
-      "description": "Idempotent admin-only QR verification logs keyed by orderId."
+      "description": "Idempotent staff QR verification logs keyed by orderId."
     }
   }
 }

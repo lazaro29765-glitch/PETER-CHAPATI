@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.data.UserSessionManager
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.ErrorCategory
@@ -120,12 +121,22 @@ fun AdminCustomersTab(
     }
   }
 
-  val isAuthorizedAdmin = remember(currentUser) {
-    AuthRepository.isAuthorizedAdmin(currentUser)
+  var isAuthorizedOperations by remember(currentUser) {
+    mutableStateOf(AuthRepository.isAuthorizedOperationsUser(context, currentUser))
   }
 
-  LaunchedEffect(currentUser?.uid, isAuthorizedAdmin, retryTrigger, externalRefreshTrigger) {
-    if (!isAuthorizedAdmin) {
+  LaunchedEffect(currentUser?.uid) {
+    val user = currentUser
+    isAuthorizedOperations = AuthRepository.isAuthorizedOperationsUser(context, user)
+    if (user != null && user.isEmailVerified) {
+      val refreshed = AuthRepository.refreshUserRole(context)
+      isAuthorizedOperations = refreshed == UserSessionManager.ROLE_STAFF ||
+        refreshed == UserSessionManager.ROLE_DEVELOPER
+    }
+  }
+
+  LaunchedEffect(currentUser?.uid, isAuthorizedOperations, retryTrigger, externalRefreshTrigger) {
+    if (!isAuthorizedOperations) {
       return@LaunchedEffect
     }
     customersState = UiState.Loading
@@ -142,7 +153,11 @@ fun AdminCustomersTab(
         .eachCount()
 
       users
-        .filter { !it.role.equals("ADMIN", ignoreCase = true) }
+        .filter {
+          !it.role.equals("ADMIN", ignoreCase = true) &&
+            !it.role.equals(UserSessionManager.ROLE_STAFF, ignoreCase = true) &&
+            !it.role.equals(UserSessionManager.ROLE_DEVELOPER, ignoreCase = true)
+        }
         .map { user ->
           val key = user.uid.ifBlank { user.id }
           RegisteredCustomerSummary(
@@ -203,7 +218,7 @@ fun AdminCustomersTab(
       }
     }
 
-    if (!isAuthorizedAdmin) {
+    if (!isAuthorizedOperations) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -233,7 +248,7 @@ fun AdminCustomersTab(
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Default.People,
-                contentDescription = "Admin customer directory",
+                contentDescription = "Staff customer directory",
                 tint = BrandBlue,
                 modifier = Modifier.size(26.dp)
               )
@@ -241,16 +256,16 @@ fun AdminCustomersTab(
           }
 
           Text(
-            text = if (currentUser == null) "Admin Sign-In Required" else "Admin Account Required",
+            text = if (currentUser == null) "Staff Sign-In Required" else "Staff Account Required",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface
           )
           Text(
             text = if (currentUser == null) {
-              "Sign in with your authorized Admin Google account to view registered customers and their order counts."
+              "Sign in with your authorized Staff Google account to view registered customers and their order counts."
             } else {
-              "Signed in as ${currentUser?.email ?: "guest"}. Please sign in with an authorized Admin Google account."
+              "Signed in as ${currentUser?.email ?: "guest"}. Please sign in with an authorized Staff Google account."
             },
             fontSize = 12.5.sp,
             color = TextSubdued,
@@ -285,8 +300,13 @@ fun AdminCustomersTab(
                     ) {
                       is FirebaseAuthResult.Success -> {
                         isSigningIn = false
-                        if (!fbResult.isAuthorizedAdmin) {
-                          authError = "${fbResult.email} is not an authorized verified Admin account."
+                        val normalizedRole = UserSessionManager.normalizeRole(fbResult.role)
+                        val allowed = normalizedRole == UserSessionManager.ROLE_STAFF ||
+                          normalizedRole == UserSessionManager.ROLE_DEVELOPER
+                        if (!allowed) {
+                          authError = "${fbResult.email} is not an authorized verified Staff account."
+                        } else {
+                          isAuthorizedOperations = true
                         }
                       }
                       is FirebaseAuthResult.Error -> {

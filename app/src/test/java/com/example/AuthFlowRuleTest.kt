@@ -442,7 +442,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
         fallbackFullName = "Attempted Overwrite"
       ).getOrThrow()
     }
-    assertEquals("ADMIN", preservedAdmin.role)
+    assertEquals("DEVELOPER", preservedAdmin.role)
     assertEquals("Peter Admin", preservedAdmin.fullName)
     auth.signOut()
 
@@ -518,7 +518,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     withContext(Dispatchers.IO) { deleteEmulatorUser(unverifiedUid) }
     auth.signOut()
 
-    // 2. Both allowlisted admins with verified email -> isAuthorizedAdmin == true, ADMIN portal, backend admin reads allowed
+    // 2. Both allowlisted developers with verified email -> isAuthorizedAdmin == true, DEVELOPER portal, backend reads allowed
     val adminEmails = listOf("peterchapati.dev@gmail.com", "lazarobenitho.dev@gmail.com")
     for (adminEmail in adminEmails) {
       val adminUid = signInVerifiedAdminTestUser(adminEmail)
@@ -533,11 +533,11 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
           password = "password123"
         )
       } as FirebaseAuthResult.Success
-      assertTrue("Expected $adminEmail to resolve as authorized admin", loginResult.isAuthorizedAdmin)
-      assertEquals(AppPortal.ADMIN, AuthRepository.resolvePortal(auth.currentUser))
-      assertEquals("ADMIN", loginResult.role)
+      assertTrue("Expected $adminEmail to resolve as authorized developer", loginResult.isAuthorizedAdmin)
+      assertEquals(AppPortal.DEVELOPER, AuthRepository.resolvePortal(auth.currentUser))
+      assertEquals("DEVELOPER", loginResult.role)
       val adminReadSnapshot = withTimeout(TIMEOUT_MS) { firestore.collection("orders").get().awaitResult() }
-      assertNotNull("Expected $adminEmail to have backend admin read access", adminReadSnapshot)
+      assertNotNull("Expected $adminEmail to have backend developer read access", adminReadSnapshot)
       auth.signOut()
     }
 
@@ -581,15 +581,15 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     assertTrue("Expected authenticated admin restore, got: $restored", restored is SessionRestoreResult.Authenticated)
     val authRestored = restored as SessionRestoreResult.Authenticated
     assertTrue(authRestored.isAuthorizedAdmin)
-    assertEquals("ADMIN", authRestored.role)
+    assertEquals("DEVELOPER", authRestored.role)
     assertEquals(
-      AppPortal.ADMIN,
-      AuthRepository.resolvePortal(isSignedIn = true, isAuthorizedAdmin = authRestored.isAuthorizedAdmin)
+      AppPortal.DEVELOPER,
+      AuthRepository.resolvePortal(isSignedIn = true, role = authRestored.role)
     )
 
-    // Verify Firestore ADMIN role preserved after restoreSession
+    // Verify Firestore DEVELOPER role preserved after restoreSession
     val profileAfterRestore = withTimeout(TIMEOUT_MS) { userRepo.getUserProfile(adminUid).getOrThrow() }
-    assertEquals("ADMIN", profileAfterRestore?.role)
+    assertEquals("DEVELOPER", profileAfterRestore?.role)
 
     // Explicit logout clears auth & prevents auto-restore on next launch
     withTimeout(TIMEOUT_MS) {
@@ -601,7 +601,7 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
     assertEquals(SessionRestoreResult.Unauthenticated, afterLogoutRestore)
     assertEquals(AppPortal.AUTH, AuthRepository.resolvePortal(auth.currentUser))
 
-    // Re-signing in still preserves existing ADMIN Firestore role
+    // Re-signing in still preserves existing DEVELOPER Firestore role
     val relogin = withTimeout(TIMEOUT_MS) {
       AuthRepository.signInWithEmailAndPassword(
         auth = auth,
@@ -611,9 +611,66 @@ class AuthFlowRuleTest : FirestoreEmulatorTestBase() {
       )
     } as FirebaseAuthResult.Success
     assertTrue(relogin.isAuthorizedAdmin)
-    assertEquals("ADMIN", relogin.role)
+    assertEquals("DEVELOPER", relogin.role)
     val profileAfterRelogin = withTimeout(TIMEOUT_MS) { userRepo.getUserProfile(adminUid).getOrThrow() }
-    assertEquals("ADMIN", profileAfterRelogin?.role)
+    assertEquals("DEVELOPER", profileAfterRelogin?.role)
+  }
+
+  @Test
+  fun staffRoleAssignment_routesVerifiedStaffToStaffPortalAndIsolatesDeveloperWrites() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val userRepo = FirestoreUserRepository(firestore)
+    val devEmail = "peterchapati.dev@gmail.com"
+    val devUid = signInVerifiedAdminTestUser(devEmail)
+    val staffEmail = uniqueEmail("staff.member")
+    val staffUid = signInVerifiedAdminTestUser(staffEmail)
+    auth.signOut()
+
+    // Developer assigns STAFF role via FirestoreUserRepository
+    signInVerifiedAdminTestUser(devEmail)
+    val assignResult = withTimeout(TIMEOUT_MS) {
+      userRepo.assignUserRoleByEmail(
+        email = staffEmail,
+        role = UserSessionManager.ROLE_STAFF,
+        actorUid = devUid,
+        actorEmail = devEmail
+      )
+    }
+    assertTrue("Expected developer role assignment to succeed: $assignResult", assignResult.isSuccess)
+    auth.signOut()
+
+    // Assigned Staff logs in -> resolves to STAFF role & AppPortal.STAFF, can read orders, denied menu writes
+    val staffLogin = withTimeout(TIMEOUT_MS) {
+      AuthRepository.signInWithEmailAndPassword(
+        auth = auth,
+        userRepository = userRepo,
+        email = staffEmail,
+        password = "password123"
+      )
+    } as FirebaseAuthResult.Success
+    assertEquals(UserSessionManager.ROLE_STAFF, staffLogin.role)
+    assertTrue(staffLogin.isAuthorizedAdmin)
+    assertEquals(AppPortal.STAFF, AuthRepository.resolvePortal(isSignedIn = true, role = staffLogin.role))
+
+    val staffOrdersSnap = withTimeout(TIMEOUT_MS) { firestore.collection("orders").get().awaitResult() }
+    assertNotNull("Expected verified staff to read orders", staffOrdersSnap)
+
+    try {
+      withTimeout(TIMEOUT_MS) {
+        firestore.collection("menu_items").document("chapati").set(mapOf("name" to "Staff Hijack")).awaitResult()
+      }
+      fail("Expected PERMISSION_DENIED when STAFF attempts to edit menu_items")
+    } catch (e: Throwable) {
+      assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.unwrapFirestoreException()?.code)
+    }
+
+    withTimeout(TIMEOUT_MS) {
+      AuthRepository.signOutSuspend(context = context, auth = auth)
+    }
+    UserSessionManager.clearSession(context)
+    assertEquals(AppPortal.AUTH, AuthRepository.resolvePortal(auth.currentUser))
+    // Keep devUid referenced cleanly
+    assertTrue(staffUid.isNotBlank())
   }
 
   private companion object {

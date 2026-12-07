@@ -210,20 +210,33 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `verify whitelisted admin email assigns ADMIN role and customer email assigns CUSTOMER role`() {
+  fun `verify role session manager maps developer staff and customer roles cleanly`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
-    UserSessionManager.saveSession(context, "peterchapati.dev@gmail.com", "Admin Peter")
-    assertEquals("ADMIN", UserSessionManager.getUserRole(context))
-    assertTrue(UserSessionManager.isAdmin(context))
+    UserSessionManager.saveSession(context, "peterchapati.dev@gmail.com", "Developer Peter")
+    assertEquals(UserSessionManager.ROLE_DEVELOPER, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isDeveloper(context))
+    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
 
-    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Admin Lazaro")
-    assertEquals("ADMIN", UserSessionManager.getUserRole(context))
-    assertTrue(UserSessionManager.isAdmin(context))
+    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Developer Lazaro")
+    assertEquals(UserSessionManager.ROLE_DEVELOPER, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isDeveloper(context))
+    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
+
+    UserSessionManager.saveSession(
+      context = context,
+      email = "staff@chapati.tz",
+      fullName = "Staff Member",
+      role = UserSessionManager.ROLE_STAFF
+    )
+    assertEquals(UserSessionManager.ROLE_STAFF, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isStaff(context))
+    assertFalse(UserSessionManager.isDeveloper(context))
+    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
 
     UserSessionManager.saveSession(context, "customer123@example.com", "Juma Regular")
-    assertEquals("CUSTOMER", UserSessionManager.getUserRole(context))
-    assertFalse(UserSessionManager.isAdmin(context))
+    assertEquals(UserSessionManager.ROLE_CUSTOMER, UserSessionManager.getUserRole(context))
+    assertFalse(UserSessionManager.isOperationsOrDeveloper(context))
   }
 
   @Test

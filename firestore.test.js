@@ -193,11 +193,23 @@ test("User profile security: owner can create CUSTOMER profile, cannot self-assi
   await assertFails(aliceDb.collection("users").get());
   // Cross-user profile read denied
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  // Self-escalation to ADMIN denied
+  // Self-escalation to ADMIN, STAFF, or DEVELOPER denied
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "STAFF"))
+  );
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "DEVELOPER"))
+  );
   await assertFails(
     bobDb.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "ADMIN"))
   );
-  // Existing user cannot mutate role to ADMIN
+  // Existing user cannot mutate role to STAFF, DEVELOPER, or ADMIN
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      role: "STAFF",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       role: "ADMIN",
@@ -231,7 +243,7 @@ test("Public menu_items and business_settings are readable but protected from cl
   await assertFails(aliceDb.collection("business_settings").doc("delivery_pricing").set({ baseDeliveryFee: 99999 }));
 });
 
-test("Verified Admin can list registered users, read/update all orders, and write business_settings", async () => {
+test("Verified Developer can manage roles, menus, banners/settings, customers, and analytics orders", async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
@@ -240,34 +252,221 @@ test("Verified Admin can list registered users, read/update all orders, and writ
     await db.collection("orders").doc("ORD-BOB-1").set(validOrderData(BOB_UID, "ORD-BOB-1"));
   });
 
-  for (const [uid, adminEmail] of [
-    ["admin_uid_1", "peterchapati.dev@gmail.com"],
-    ["admin_uid_2", "lazarobenitho.dev@gmail.com"],
+  for (const [uid, devEmail] of [
+    ["dev_uid_1", "peterchapati.dev@gmail.com"],
+    ["dev_uid_2", "lazarobenitho.dev@gmail.com"],
   ]) {
-    const adminDb = testEnv.authenticatedContext(uid, {
-      email: adminEmail,
+    const devDb = testEnv.authenticatedContext(uid, {
+      email: devEmail,
       email_verified: true,
     }).firestore();
 
-    await assertSucceeds(adminDb.collection("users").get());
-    await assertSucceeds(adminDb.collection("orders").get());
+    await assertSucceeds(devDb.collection("users").get());
+    await assertSucceeds(devDb.collection("orders").get());
     await assertSucceeds(
-      adminDb.collection("orders").doc("ORD-BOB-1").update({
+      devDb.collection("orders").doc("ORD-BOB-1").update({
         status: "ACCEPTED",
         paymentStatus: "VERIFIED",
         updatedAt: new Date(Date.now() - 500),
       })
     );
     await assertSucceeds(
-      adminDb.collection("business_settings").doc("delivery_pricing").set({
+      devDb.collection("business_settings").doc("delivery_pricing").set({
         isConfigured: true,
         baseDeliveryFee: 1000,
+      })
+    );
+    await assertSucceeds(
+      devDb.collection("menu_items").doc("chapati").set({
+        code: "chapati",
+        title: "Chapati",
+        subtitle: "Flaky flatbread",
+        basePrice: 700,
+        displayOrder: 0,
+        isAvailable: true,
+      })
+    );
+    await assertSucceeds(
+      devDb.collection("role_assignments").doc("staff.member@chapati.tz").set({
+        email: "staff.member@chapati.tz",
+        role: "STAFF",
+        assignedByUid: uid,
+        assignedByEmail: devEmail,
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+    await assertSucceeds(
+      devDb.collection("users").doc(ALICE_UID).update({
+        role: "STAFF",
+        updatedAt: new Date(Date.now() - 400),
       })
     );
   }
 });
 
-test("Email spoofing guard: unverified admin email cannot list users, read all orders, or write settings", async () => {
+test("Assigned Staff can see registered customers, orders, and QR verifications, but CANNOT edit menus, banners/settings, or roles", async () => {
+  const staffUid = "staff_uid_1";
+  const staffEmail = "neema.staff@chapati.tz";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
+    await db.collection("orders").doc("ORD-ALICE-1").set(validOrderData(ALICE_UID, "ORD-ALICE-1"));
+    await db.collection("role_assignments").doc(staffEmail).set({
+      email: staffEmail,
+      role: "STAFF",
+      assignedByUid: "dev_uid_1",
+      assignedByEmail: "peterchapati.dev@gmail.com",
+      updatedAt: new Date(Date.now() - 5000),
+    });
+  });
+
+  const staffDb = testEnv.authenticatedContext(staffUid, {
+    email: staffEmail,
+    email_verified: true,
+  }).firestore();
+
+  // Staff CAN read own role assignment, list customers, read/update orders, mint & verify QR tokens
+  await assertSucceeds(staffDb.collection("role_assignments").doc(staffEmail).get());
+  await assertSucceeds(staffDb.collection("users").get());
+  await assertSucceeds(staffDb.collection("orders").get());
+  await assertSucceeds(
+    staffDb.collection("orders").doc("ORD-ALICE-1").update({
+      status: "PREPARING",
+      paymentStatus: "VERIFIED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  const tokenId = "sT4fF_Qr_ToKeN_0123456789_AbCdEfGhIjKlMnOpQrSt";
+  await assertSucceeds(
+    staffDb.collection("order_qr_tokens").doc(tokenId).set(
+      validQrTokenData(tokenId, "ORD-ALICE-1", ALICE_UID, staffUid)
+    )
+  );
+  await assertSucceeds(
+    staffDb.collection("order_verifications").doc("ORD-ALICE-1").set(
+      validVerificationData("ORD-ALICE-1", tokenId, staffUid, 1)
+    )
+  );
+
+  // Staff CANNOT modify menus, banners/settings, other users' roles, or role_assignments
+  await assertFails(
+    staffDb.collection("menu_items").doc("chapati").set({
+      code: "chapati",
+      title: "Hacked Menu",
+      subtitle: "Denied",
+      basePrice: 1,
+      displayOrder: 0,
+      isAvailable: true,
+    })
+  );
+  await assertFails(
+    staffDb.collection("business_settings").doc("promo_banners").set({
+      banners: [],
+    })
+  );
+  await assertFails(
+    staffDb.collection("business_settings").doc("delivery_pricing").set({
+      isConfigured: true,
+      baseDeliveryFee: 0,
+    })
+  );
+  await assertFails(
+    staffDb.collection("role_assignments").doc("other@chapati.tz").set({
+      email: "other@chapati.tz",
+      role: "DEVELOPER",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(staffDb.collection("role_assignments").get());
+  await assertFails(
+    staffDb.collection("users").doc(ALICE_UID).update({
+      role: "DEVELOPER",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Unverified Staff email MUST be denied
+  const unverifiedStaffDb = testEnv.authenticatedContext(staffUid, {
+    email: staffEmail,
+    email_verified: false,
+  }).firestore();
+  await assertFails(unverifiedStaffDb.collection("users").get());
+  await assertFails(unverifiedStaffDb.collection("orders").get());
+});
+
+test("Dynamically assigned Developer via role_assignments has full Developer permissions and demotion overrides users/{uid}", async () => {
+  const dynDevUid = "dyn_dev_uid";
+  const dynDevEmail = "lead.dev@chapati.tz";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
+    await db.collection("users").doc(BOB_UID).set(validUserProfileData(BOB_UID, "STAFF"));
+    await db.collection("role_assignments").doc(dynDevEmail).set({
+      email: dynDevEmail,
+      role: "DEVELOPER",
+      assignedByUid: "dev_uid_1",
+      assignedByEmail: "peterchapati.dev@gmail.com",
+      updatedAt: new Date(Date.now() - 5000),
+    });
+    // Demote Bob in role_assignments even though users/{bob} still says STAFF
+    await db.collection("role_assignments").doc("bob@example.com").set({
+      email: "bob@example.com",
+      role: "CUSTOMER",
+      assignedByUid: "dev_uid_1",
+      assignedByEmail: "peterchapati.dev@gmail.com",
+      updatedAt: new Date(Date.now() - 5000),
+    });
+  });
+
+  const dynDevDb = testEnv.authenticatedContext(dynDevUid, {
+    email: "Lead.Dev@Chapati.tz",
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(
+    dynDevDb.collection("menu_items").doc("chapati").set({
+      code: "chapati",
+      title: "Chapati Special",
+      subtitle: "Fresh",
+      basePrice: 700,
+      displayOrder: 0,
+      isAvailable: true,
+    })
+  );
+  await assertSucceeds(
+    dynDevDb.collection("business_settings").doc("promo_banners").set({ banners: [] })
+  );
+  await assertSucceeds(
+    dynDevDb.collection("role_assignments").doc("cashier@chapati.tz").set({
+      email: "cashier@chapati.tz",
+      role: "STAFF",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    dynDevDb.collection("users").doc(ALICE_UID).update({
+      role: "STAFF",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Bob demoted via role_assignments can no longer list users despite stale users/{bob}.role == STAFF
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  await assertFails(bobDb.collection("users").get());
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).update({
+      role: "CUSTOMER",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+});
+
+test("Email spoofing guard: unverified developer email cannot list users, read all orders, or write settings", async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await db.collection("users").doc(ALICE_UID).set(validUserProfileData(ALICE_UID, "CUSTOMER"));
@@ -325,7 +524,7 @@ function validVerificationData(orderId, tokenId, adminUid, scanCount = 1) {
   };
 }
 
-test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; customer read-only on own token", async () => {
+test("QR token rules: only verified Staff or Developer can mint/update/revoke opaque tokens; customer read-only on own token", async () => {
   const tokenId = "aB3dE6gH9jK2mN5pQ8rT1vW4yZ7cF0hJ3kL6nP9sU2xV";
   const adminUid = "admin_uid_1";
 
@@ -349,14 +548,14 @@ test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; 
     )
   );
 
-  // Admin cannot mint predictable short token (<32 chars)
+  // Staff/Developer cannot mint predictable short token (<32 chars)
   await assertFails(
     adminDb.collection("order_qr_tokens").doc("ORD-QR-1").set(
       validQrTokenData("ORD-QR-1", "ORD-QR-1", ALICE_UID, adminUid)
     )
   );
 
-  // Verified Admin can mint valid 44-char opaque token
+  // Verified Developer/Staff can mint valid 44-char opaque token
   await assertSucceeds(
     adminDb.collection("order_qr_tokens").doc(tokenId).set(
       validQrTokenData(tokenId, "ORD-QR-1", ALICE_UID, adminUid)
@@ -380,7 +579,7 @@ test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; 
   );
   await assertFails(aliceDb.collection("order_qr_tokens").doc(tokenId).delete());
 
-  // Admin can update scanCount and revoke token, cannot delete
+  // Staff/Developer can update scanCount and revoke token, cannot delete
   await assertSucceeds(
     adminDb.collection("order_qr_tokens").doc(tokenId).update({
       scanCount: 1,
@@ -402,7 +601,7 @@ test("QR token rules: only verified Admin can mint/update/revoke opaque tokens; 
   await assertFails(adminDb.collection("order_qr_tokens").doc(tokenId).delete());
 });
 
-test("Order verification rules: restricted to verified Admin, idempotent updates allowed, customer & unverified denied", async () => {
+test("Order verification rules: restricted to verified Staff/Developer, idempotent updates allowed, customer & unverified denied", async () => {
   const tokenId = "zX9cV8bN7mK6jH5gF4dS3aP2oI1uY0tR9eW8qA7sD6fG";
   const adminUid = "admin_uid_2";
 
@@ -419,7 +618,7 @@ test("Order verification rules: restricted to verified Admin, idempotent updates
     email_verified: true,
   }).firestore();
 
-  // Customer & unverified admin cannot create verification records
+  // Customer & unverified user cannot create verification records
   await assertFails(
     aliceDb.collection("order_verifications").doc("ORD-VER-1").set(
       validVerificationData("ORD-VER-1", tokenId, ALICE_UID, 1)
@@ -431,7 +630,7 @@ test("Order verification rules: restricted to verified Admin, idempotent updates
     )
   );
 
-  // Verified Admin creates initial verification (scanCount = 1)
+  // Verified Developer/Staff creates initial verification (scanCount = 1)
   await assertSucceeds(
     adminDb.collection("order_verifications").doc("ORD-VER-1").set(
       validVerificationData("ORD-VER-1", tokenId, adminUid, 1)
@@ -442,7 +641,7 @@ test("Order verification rules: restricted to verified Admin, idempotent updates
   await assertFails(aliceDb.collection("order_verifications").doc("ORD-VER-1").get());
   await assertFails(aliceDb.collection("order_verifications").get());
 
-  // Verified Admin can idempotently increment scanCount without deleting
+  // Verified Developer/Staff can idempotently increment scanCount without deleting
   await assertSucceeds(
     adminDb.collection("order_verifications").doc("ORD-VER-1").update({
       scanCount: 2,

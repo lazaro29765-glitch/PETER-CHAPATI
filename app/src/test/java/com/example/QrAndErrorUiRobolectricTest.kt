@@ -283,7 +283,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("order_qr_status_label").assertIsDisplayed()
     composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_image").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Show this QR code to the administrator for verification.").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Show this QR code to the staff for verification.").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("order_qr_scan_count_badge").fetchSemanticsNodes().isEmpty())
 
     // Ensure customer PII is never displayed on the QR display screen
@@ -512,7 +512,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.setContent {
       PeterChapatiTheme {
         if (!showCustomerView) {
-          AdminDashboardScreen(
+          com.example.ui.admin.DeveloperDashboardScreen(
             onSignOut = {},
             skipRepositoryInitForTest = true
           )
@@ -530,10 +530,8 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    // 1. Open Admin Settings tab -> open Product Settings -> verify '+' empty frame is visible
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
+    // 1. Open Developer Menus tab -> verify '+' empty frame is visible
+    composeTestRule.onNodeWithTag("developer_nav_menus").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_add_product_frame").performScrollTo().assertIsDisplayed().performClick()
@@ -1047,7 +1045,7 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.setContent {
         PeterChapatiTheme {
           if (!showCustomerView) {
-            AdminDashboardScreen(
+            com.example.ui.admin.DeveloperDashboardScreen(
               onSignOut = {},
               skipRepositoryInitForTest = true
             )
@@ -1057,10 +1055,8 @@ class QrAndErrorUiRobolectricTest {
         }
       }
 
-      // 1. Open Admin Settings -> Product Settings
-      composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
-      composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
+      // 1. Open Developer Menus tab
+      composeTestRule.onNodeWithTag("developer_nav_menus").performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
 

@@ -276,20 +276,16 @@ class AdminHomeRobolectricTest {
     composeTestRule.onNodeWithTag("admin_orders_pipeline_bar").assertIsDisplayed()
     composeTestRule.onNodeWithTag("pending_card_ORD-P1").assertIsDisplayed()
 
-    // Settings tab shows the structured list of settings without any profile card below Settings
+    // Staff Settings tab shows ONLY Staff identity card and Sign Out (no developer-only menu/banner/delivery/notification controls)
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
     composeTestRule.waitForIdle()
-    assertTrue(composeTestRule.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty())
-    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_products").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_delivery").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_banners").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_notifications").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_user_avatar", useUnmergedTree = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("Admin Account").fetchSemanticsNodes().size)
-
-    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_delivery_pricing_card").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -307,7 +303,8 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("admin_header_username").assertTextEquals("Admin")
+    composeTestRule.onNodeWithTag("admin_header_username").assertTextEquals("Staff")
+    composeTestRule.onNodeWithTag("staff_role_badge").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithText("LazaroMandele", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_today_income_value").assertTextEquals("TZS 0")
@@ -572,17 +569,17 @@ class AdminHomeRobolectricTest {
       swipeDown(startY = top + 40f, endY = top + 360f)
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
   }
 
   @Test
-  fun adminSettingsTab_savingDeliveryFee_persistsAndShowsConfirmation() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    OrderRepository.setFixedDeliveryFee(context, 0)
+  fun developerDashboard_keepsAnalyticsAndAllowsTeamRoleAssignmentMenusBannersAndDelivery() {
+    OrderRepository.setInMemoryOrdersForTest(emptyList())
+    OrderRepository.setInMemoryPastOrdersForTest(emptyList())
 
     composeTestRule.setContent {
       PeterChapatiTheme {
-        AdminDashboardScreen(
+        com.example.ui.admin.DeveloperDashboardScreen(
           onSignOut = {},
           skipRepositoryInitForTest = true
         )
@@ -590,7 +587,52 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    // Analytics tab stays active on Developer home
+    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_role_badge").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+
+    // Menus tab exposes product & image editing
+    composeTestRule.onNodeWithTag("developer_nav_menus").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_menus_tab").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
+
+    // Banners tab exposes banner editing
+    composeTestRule.onNodeWithTag("developer_nav_banners").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_banners_tab").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_banner_settings_card").performScrollTo().assertIsDisplayed()
+
+    // Settings tab exposes Team & Roles UI
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_settings_item_roles").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("developer_team_roles_section").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_role_email_input").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_role_chip_staff").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_role_chip_developer").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_assign_role_button").assertIsDisplayed()
+  }
+
+  @Test
+  fun developerSettingsTab_savingDeliveryFee_persistsAndShowsConfirmation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    OrderRepository.setFixedDeliveryFee(context, 0)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        com.example.ui.admin.DeveloperDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().performClick()
     composeTestRule.waitForIdle()
@@ -605,13 +647,13 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
-  fun adminBannerSettings_editsAndPublishesBannerSyncedToCustomerHome() {
+  fun developerBannerSettings_editsAndPublishesBannerSyncedToCustomerHome() {
     var showCustomerHome by mutableStateOf(false)
 
     composeTestRule.setContent {
       PeterChapatiTheme {
         if (!showCustomerHome) {
-          AdminDashboardScreen(
+          com.example.ui.admin.DeveloperDashboardScreen(
             onSignOut = {},
             skipRepositoryInitForTest = true
           )
@@ -622,12 +664,10 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("developer_nav_banners").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("admin_banner_settings_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_banner_settings_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_add_banner_frame").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -651,13 +691,13 @@ class AdminHomeRobolectricTest {
   }
 
   @Test
-  fun adminNotificationSettings_postsCustomerPopupThatCanBeCancelledAndProceeded() {
+  fun developerNotificationSettings_postsCustomerPopupThatCanBeCancelledAndProceeded() {
     var showCustomerApp by mutableStateOf(false)
 
     composeTestRule.setContent {
       PeterChapatiTheme {
         if (!showCustomerApp) {
-          AdminDashboardScreen(
+          com.example.ui.admin.DeveloperDashboardScreen(
             onSignOut = {},
             skipRepositoryInitForTest = true
           )
@@ -665,7 +705,7 @@ class AdminHomeRobolectricTest {
           MainAppNavHost(
             initialFlowState = AppFlowState.MAIN,
             isSignedInProvider = { true },
-            isAuthorizedAdminProvider = { false },
+            userRoleProvider = { com.example.data.UserSessionManager.ROLE_CUSTOMER },
             onboardingCompletedProvider = { true },
             observeFirebaseAuth = false
           )
@@ -674,8 +714,8 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Admin navigates to Settings -> Notification Settings and posts a pop-up notification
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    // Developer navigates to Settings -> Notification Settings and posts a pop-up notification
+    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().performClick()
     composeTestRule.waitForIdle()
@@ -687,7 +727,7 @@ class AdminHomeRobolectricTest {
 
     composeTestRule.onNodeWithTag("admin_notification_posted_confirmation").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_active_announcement_card").performScrollTo().assertIsDisplayed()
-    // Admin view itself must NOT display the customer pop-up overlay
+    // Developer view itself must NOT display the customer pop-up overlay
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_announcement_popup_dialog").fetchSemanticsNodes().size)
 
     // Switch to Customer App: pop-up appears centered right in front of the app

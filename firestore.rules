@@ -23,19 +23,73 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isAdmin() {
+    function isEmailVerified() {
       return isSignedIn() &&
         ('email_verified' in request.auth.token) &&
         request.auth.token.email_verified == true &&
         ('email' in request.auth.token) &&
-        request.auth.token.email in [
+        request.auth.token.email is string;
+    }
+
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBootstrapDeveloper() {
+      return isEmailVerified() &&
+        normalizedEmail() in [
           'peterchapati.dev@gmail.com',
           'lazarobenitho.dev@gmail.com'
         ];
     }
 
+    function hasRoleAssignment(roles) {
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/role_assignments/$(normalizedEmail())) &&
+        get(/databases/$(database)/documents/role_assignments/$(normalizedEmail())).data.role in roles;
+    }
+
+    function hasNoRoleAssignmentOverride() {
+      return !exists(/databases/$(database)/documents/role_assignments/$(normalizedEmail()));
+    }
+
+    function hasUserProfileRole(roles) {
+      return isEmailVerified() &&
+        hasNoRoleAssignmentOverride() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isDeveloper() {
+      return isBootstrapDeveloper() ||
+        hasRoleAssignment(['DEVELOPER', 'ADMIN']) ||
+        hasUserProfileRole(['DEVELOPER', 'ADMIN']);
+    }
+
+    function isStaff() {
+      return !isDeveloper() && (
+        hasRoleAssignment(['STAFF']) ||
+        hasUserProfileRole(['STAFF'])
+      );
+    }
+
+    function isStaffOrDeveloper() {
+      return isDeveloper() || isStaff();
+    }
+
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_.-]+$');
+    }
+
+    function isValidEmailDocId(emailId) {
+      return emailId is string &&
+        emailId.size() >= 3 &&
+        emailId.size() <= 200 &&
+        emailId.matches('^[a-z0-9_.+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidRole(role) {
+      return role in ['CUSTOMER', 'STAFF', 'DEVELOPER', 'ADMIN'];
     }
 
     function isValidUserProfile(d) {
@@ -46,8 +100,19 @@ service cloud.firestore {
         d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 120 &&
         (!('phone' in d) || (d.phone is string && d.phone.size() <= 40)) &&
         (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 1000)) &&
-        d.role in ['CUSTOMER', 'ADMIN'] &&
+        isValidRole(d.role) &&
         d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidRoleAssignment(d, emailId) {
+      return d.keys().hasAll(['email', 'role', 'updatedAt']) &&
+        d.keys().hasOnly(['email', 'role', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt']) &&
+        d.email is string && d.email.lower() == emailId &&
+        d.role in ['CUSTOMER', 'STAFF', 'DEVELOPER'] &&
+        (!('assignedByUid' in d) || (d.assignedByUid is string && d.assignedByUid.size() <= 128)) &&
+        (!('assignedByEmail' in d) || (d.assignedByEmail is string && d.assignedByEmail.size() <= 200)) &&
+        (!('createdAt' in d) || d.createdAt is timestamp) &&
         d.updatedAt is timestamp;
     }
 
@@ -150,28 +215,58 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isAdmin();
+      allow get: if isOwner(userId) || isStaffOrDeveloper();
+      allow list: if isStaffOrDeveloper();
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
-        incoming().role == 'CUSTOMER' &&
+        (
+          incoming().role == 'CUSTOMER' ||
+          (incoming().role in ['STAFF', 'DEVELOPER'] && hasRoleAssignment([incoming().role])) ||
+          (isBootstrapDeveloper() && incoming().role == 'DEVELOPER')
+        ) &&
         incoming().createdAt <= request.time &&
         incoming().updatedAt <= request.time;
-      allow update: if isOwner(userId) &&
+      allow update: if (
+        isOwner(userId) &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == existing().uid &&
-        incoming().role == existing().role &&
+        (
+          incoming().role == existing().role ||
+          incoming().role == 'CUSTOMER' ||
+          (incoming().role in ['STAFF', 'DEVELOPER'] && hasRoleAssignment([incoming().role])) ||
+          (isBootstrapDeveloper() && incoming().role == 'DEVELOPER')
+        ) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt <= request.time;
+        incoming().updatedAt <= request.time
+      ) || (
+        isDeveloper() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().role in ['CUSTOMER', 'STAFF', 'DEVELOPER'] &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt <= request.time
+      );
       allow delete: if false;
     }
 
+    match /role_assignments/{emailId} {
+      allow get: if isDeveloper() || (isEmailVerified() && normalizedEmail() == emailId);
+      allow list: if isDeveloper();
+      allow create, update: if isDeveloper() &&
+        isValidEmailDocId(emailId) &&
+        isValidRoleAssignment(incoming(), emailId) &&
+        incoming().updatedAt <= request.time &&
+        (!('createdAt' in incoming()) || incoming().createdAt <= request.time);
+      allow delete: if isDeveloper();
+    }
+
     match /orders/{orderId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isStaffOrDeveloper());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaffOrDeveloper());
       allow create: if isSignedIn() &&
         isValidId(orderId) &&
         incoming().userId == request.auth.uid &&
@@ -180,22 +275,22 @@ service cloud.firestore {
         incoming().updatedAt <= request.time;
       allow update: if isSignedIn() &&
         isValidId(orderId) &&
-        (existing().userId == request.auth.uid || isAdmin()) &&
+        (existing().userId == request.auth.uid || isStaffOrDeveloper()) &&
         incoming().userId == existing().userId &&
         isValidOrder(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt <= request.time;
-      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isStaffOrDeveloper());
     }
 
     match /menu_items/{itemId} {
       allow get, list: if true;
-      allow write: if isAdmin();
+      allow write: if isDeveloper();
     }
 
     match /business_settings/{settingId} {
       allow get, list: if true;
-      allow write: if isAdmin();
+      allow write: if isDeveloper();
     }
 
     function isValidQrTokenId(tokenId) {
@@ -285,14 +380,14 @@ service cloud.firestore {
     }
 
     match /order_qr_tokens/{tokenId} {
-      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isAdmin() &&
+      allow get, list: if isStaffOrDeveloper() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isStaffOrDeveloper() &&
         isValidQrTokenId(tokenId) &&
         isValidQrTokenDoc(incoming(), tokenId) &&
         incoming().createdByAdminUid == request.auth.uid &&
         incoming().createdAt <= request.time &&
         incoming().updatedAt <= request.time;
-      allow update: if isAdmin() &&
+      allow update: if isStaffOrDeveloper() &&
         isValidQrTokenId(tokenId) &&
         isValidQrTokenDoc(incoming(), tokenId) &&
         incoming().token == existing().token &&
@@ -306,8 +401,8 @@ service cloud.firestore {
     }
 
     match /order_verifications/{orderId} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin() &&
+      allow get, list: if isStaffOrDeveloper();
+      allow create: if isStaffOrDeveloper() &&
         isValidId(orderId) &&
         isValidOrderVerificationDoc(incoming(), orderId) &&
         incoming().verifiedByAdminUid == request.auth.uid &&
@@ -316,7 +411,7 @@ service cloud.firestore {
         incoming().lastVerifiedAt <= request.time &&
         incoming().createdAt <= request.time &&
         incoming().updatedAt <= request.time;
-      allow update: if isAdmin() &&
+      allow update: if isStaffOrDeveloper() &&
         isValidId(orderId) &&
         isValidOrderVerificationDoc(incoming(), orderId) &&
         incoming().verifiedByAdminUid == request.auth.uid &&
