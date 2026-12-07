@@ -849,6 +849,7 @@ fun MainAppNavHost(
                   userName = customerName,
                   userPhotoUrl = customerPhotoUrl,
                   isLoggedIn = isLoggedIn,
+                  authorizedRole = if (isLoggedIn && signedIn) authorizedRole else null,
                   activeOrder = activeOrders.firstOrNull(),
                   activeOrders = activeOrders
                 )

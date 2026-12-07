@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -248,13 +249,24 @@ class AuthUiRobolectricTest {
 
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
-    // Staff Settings uses a normal Settings screen without permission wording or developer-only controls
+    // Staff Settings uses a normal Settings screen without permission wording, inline switch buttons, or developer-only controls
     assertEquals(0, composeTestRule.onAllNodesWithText("Staff Permissions", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("permission", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("store operations access", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_customer_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Customer Mode").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Switch to Customer Mode").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("staff_settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Green verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_staff").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_customer").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("mode_switcher_close_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_switcher_overlay").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_products").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_banners").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_delivery").fetchSemanticsNodes().size)
@@ -265,7 +277,7 @@ class AuthUiRobolectricTest {
 
   @Test
   fun mainAppNavHost_customerAlwaysRemainsCustomer_whileStaffCanSwitchToCustomerModeAndBack() {
-    // 1. Regular Customer never sees any role-switch option in Settings
+    // 1. Regular Customer never sees any role-switch icon in Settings
     var showCustomerOnly by mutableStateOf(true)
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -288,30 +300,44 @@ class AuthUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Blue verified badge")
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("settings_mode_switch_icon").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_back_role_button").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Staff Mode").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
 
-    // 2. Staff user can switch to Customer Mode to order food, then switch back to Staff Mode (never Developer)
+    // 2. Staff user opens blurred mode switcher via revolving icon after username, switches to Customer Mode, then back to Staff Mode
     showCustomerOnly = false
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_developer_button").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().performClick()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_customer_button").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("mode_option_customer").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Green verified badge")
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Switch to Staff Mode").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_back_role_button").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_to_staff_button").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performClick()
+    composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Green verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
@@ -331,21 +357,35 @@ class AuthUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Developer -> Customer Mode -> back to Developer Mode
+    // Developer -> Customer Mode -> back to Developer Mode, keeping Gold verified tick throughout
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("developer_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("developer_switch_to_staff_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("developer_switch_to_customer_button").performScrollTo().performClick()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_switch_to_staff_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_switch_to_customer_button").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("developer_settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_developer").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_staff").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_customer").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Switch to Developer Mode").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_switch_to_staff_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_switch_back_role_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_developer").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
@@ -365,33 +405,51 @@ class AuthUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // 1. Developer -> Staff Mode
+    // 1. Developer -> Staff Mode via blurred mode switcher
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("developer_switch_to_staff_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
     composeTestRule.waitForIdle()
 
-    // 2. Inside Staff Mode, Developer can see both Customer & Developer mode switches
+    // 2. Inside Staff Mode, Developer's verified badge remains GOLD in both header and settings
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("staff_switch_to_developer_button").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("staff_switch_to_customer_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("staff_settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_option_developer").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_customer").performClick()
     composeTestRule.waitForIdle()
 
-    // 3. Inside Customer Mode, Developer can switch directly to Staff Mode or Developer Mode
+    // 3. Inside Customer Mode, Developer keeps GOLD badge on Home & Account and can switch directly to Staff Mode
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("customer_switch_to_staff_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
     composeTestRule.waitForIdle()
 
-    // 4. Back in Staff Mode -> switch back to Developer Mode
+    // 4. Back in Staff Mode (still GOLD badge) -> switch back to Developer Mode
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("staff_switch_to_developer_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mode_option_developer").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()

@@ -1,6 +1,8 @@
 package com.example.ui.account
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,7 +36,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,20 +58,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import androidx.compose.foundation.BorderStroke
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.ModeSwitchBlurOverlay
+import com.example.ui.components.RevolvingModeChangeButton
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
+import com.example.ui.components.verifiedBadgeContentDescription
+import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -111,6 +118,17 @@ fun AccountScreen(
 
   var activeSubPage by remember { mutableStateOf(AccountSubPage.NONE) }
   var showLogoutDialog by remember { mutableStateOf(false) }
+  var showModePicker by remember { mutableStateOf(false) }
+
+  val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
+    it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
+  }
+  val canSwitchModes = isLoggedIn && normalizedOpsRole != null
+  val modePickerBlurRadius by animateDpAsState(
+    targetValue = if (showModePicker && canSwitchModes) 20.dp else 0.dp,
+    animationSpec = tween(durationMillis = 200),
+    label = "account_mode_blur"
+  )
 
   var savedPaymentMethods by remember {
     mutableStateOf(UserSessionManager.getSavedPaymentMethods(context))
@@ -250,6 +268,12 @@ fun AccountScreen(
       .background(BackgroundCream)
       .testTag("account_screen_root")
   ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(if (modePickerBlurRadius > 0.dp) Modifier.blur(modePickerBlurRadius) else Modifier)
+        .testTag("account_blur_container")
+    ) {
     AppPullToRefreshBox(
       isRefreshing = isRefreshing,
       onRefresh = {
@@ -402,19 +426,26 @@ fun AccountScreen(
                   fontSize = 17.sp,
                   fontWeight = FontWeight.Bold,
                   color = Color(0xFF242824),
-                  modifier = Modifier.testTag("settings_user_name")
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier
+                    .weight(1f, fill = false)
+                    .testTag("settings_user_name")
                 )
                 if (isLoggedIn) {
-                  val verifiedBadgeRes = when (UserSessionManager.normalizeRole(switchableOperationsRole)) {
-                    UserSessionManager.ROLE_DEVELOPER -> R.drawable.ic_verified_badge_gold
-                    UserSessionManager.ROLE_STAFF -> R.drawable.ic_verified_badge_green
-                    else -> R.drawable.ic_verified_badge_blue
-                  }
+                  val verifiedBadgeRes = verifiedBadgeForRole(switchableOperationsRole)
                   Image(
                     painter = painterResource(id = verifiedBadgeRes),
-                    contentDescription = "Verified account",
+                    contentDescription = verifiedBadgeContentDescription(verifiedBadgeRes),
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier
+                      .size(17.dp)
+                      .testTag("settings_verified_badge")
+                  )
+                }
+                if (canSwitchModes) {
+                  RevolvingModeChangeButton(
+                    onClick = { showModePicker = true }
                   )
                 }
               }
@@ -582,40 +613,6 @@ fun AccountScreen(
               onClick = { activeSubPage = AccountSubPage.LOGIN_AND_SECURITY },
               testTag = "settings_security"
             )
-
-            // Row 5: Role switches (only visible to verified Staff/Developer accounts; customers remain customers)
-            val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
-              it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
-            }
-            if (normalizedOpsRole != null) {
-              HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
-              SettingsLinkRow(
-                icon = Icons.Default.SwapHoriz,
-                title = if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
-                  "Switch to Developer Mode"
-                } else {
-                  "Switch to Staff Mode"
-                },
-                subtitle = if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
-                  "Return to analytics, menus, banners & team tools"
-                } else {
-                  "Return to staff orders, customers & QR scanner"
-                },
-                onClick = onSwitchBackToOperationsRole,
-                testTag = "customer_switch_back_role_button"
-              )
-
-              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER && onSwitchToStaffMode != null) {
-                HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
-                SettingsLinkRow(
-                  icon = Icons.Default.SwapHoriz,
-                  title = "Switch to Staff Mode",
-                  subtitle = "Confirm orders, scan customer QR codes & view directory",
-                  onClick = onSwitchToStaffMode,
-                  testTag = "customer_switch_to_staff_button"
-                )
-              }
-            }
           }
         }
       }
@@ -727,6 +724,37 @@ fun AccountScreen(
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 12.dp)
     )
+    }
+
+    AnimatedVisibility(
+      visible = showModePicker && canSwitchModes,
+      enter = fadeIn(animationSpec = tween(180)),
+      exit = fadeOut(animationSpec = tween(150))
+    ) {
+      ModeSwitchBlurOverlay(
+        authorizedRole = normalizedOpsRole ?: UserSessionManager.ROLE_CUSTOMER,
+        currentActiveMode = UserSessionManager.ROLE_CUSTOMER,
+        onSelectMode = { targetMode ->
+          showModePicker = false
+          when (targetMode) {
+            UserSessionManager.ROLE_DEVELOPER -> {
+              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
+                onSwitchBackToOperationsRole()
+              }
+            }
+            UserSessionManager.ROLE_STAFF -> {
+              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER && onSwitchToStaffMode != null) {
+                onSwitchToStaffMode()
+              } else if (normalizedOpsRole == UserSessionManager.ROLE_STAFF) {
+                onSwitchBackToOperationsRole()
+              }
+            }
+            else -> Unit
+          }
+        },
+        onDismiss = { showModePicker = false }
+      )
+    }
   }
   }
 }

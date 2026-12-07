@@ -140,6 +140,7 @@ fun HomeScreen(
   userName: String = "Valued Customer",
   userPhotoUrl: String? = null,
   isLoggedIn: Boolean = false,
+  authorizedRole: String? = null,
   activeOrder: com.example.model.ActiveOrder? = null,
   activeOrders: List<com.example.model.ActiveOrder> = emptyList(),
   modifier: Modifier = Modifier,
@@ -274,6 +275,7 @@ fun HomeScreen(
           userName = userName,
           userPhotoUrl = userPhotoUrl,
           isLoggedIn = isLoggedIn,
+          authorizedRole = authorizedRole,
           onOpenNotifications = {
             showSearchOverlay = false
             showNotificationsScreen = true
@@ -394,6 +396,7 @@ fun HomeTopHeader(
   userName: String = "Valued Customer",
   userPhotoUrl: String? = null,
   isLoggedIn: Boolean = false,
+  authorizedRole: String? = null,
   onOpenLocationPicker: () -> Unit = {},
   onOpenNotifications: () -> Unit = {},
   onOpenSearch: () -> Unit = {},
@@ -422,13 +425,21 @@ fun HomeTopHeader(
         ?: com.example.data.AuthRepository.getCurrentUser()?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
     }
   }
+  val resolvedAuthorizedRole = remember(authorizedRole, hasActiveSession, context) {
+    when {
+      !authorizedRole.isNullOrBlank() -> com.example.data.UserSessionManager.normalizeRole(authorizedRole)
+      hasActiveSession -> com.example.data.UserSessionManager.getUserRole(context)
+      else -> com.example.data.UserSessionManager.ROLE_CUSTOMER
+    }
+  }
+  val badgeDrawableRes = com.example.ui.components.verifiedBadgeForRole(resolvedAuthorizedRole)
 
   Column(
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 20.dp, vertical = 8.dp)
   ) {
-    // 1. Top row: User Icon + Welcome + Username + Blue Verified Badge, and Search/Notification actions
+    // 1. Top row: User Icon + Welcome + Username + Verified Badge (role-persistent), and Search/Notification actions
     com.example.ui.components.BrandedWelcomeHeader(
       userName = displayName,
       userPhotoUrl = resolvedPhotoUrl,
@@ -438,6 +449,7 @@ fun HomeTopHeader(
       avatarTestTag = "home_user_avatar",
       usernameTestTag = "customer_header_username",
       badgeTestTag = "customer_verified_badge",
+      badgeDrawableRes = badgeDrawableRes,
       modifier = Modifier.staggeredEntrance(index = 0),
       trailingActions = {
         IconButton(

@@ -1,9 +1,14 @@
 package com.example.ui.admin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +31,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material.icons.outlined.Settings
@@ -53,12 +58,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
@@ -69,7 +78,11 @@ import com.example.data.UserSessionManager
 import com.example.data.firebase.BusinessSettingsRepository
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.BrandedWelcomeHeader
+import com.example.ui.components.ModeSwitchBlurOverlay
+import com.example.ui.components.RevolvingModeChangeButton
 import com.example.ui.components.staggeredEntrance
+import com.example.ui.components.verifiedBadgeContentDescription
+import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -114,7 +127,13 @@ fun DeveloperDashboardScreen(
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+  var showModePicker by remember { mutableStateOf(false) }
   var isRefreshing by remember { mutableStateOf(false) }
+  val modePickerBlurRadius by animateDpAsState(
+    targetValue = if (showModePicker) 20.dp else 0.dp,
+    animationSpec = tween(durationMillis = 200),
+    label = "developer_mode_blur"
+  )
 
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
   val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
@@ -169,6 +188,12 @@ fun DeveloperDashboardScreen(
       .background(BackgroundCream)
       .testTag("developer_dashboard_root")
   ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(if (modePickerBlurRadius > 0.dp) Modifier.blur(modePickerBlurRadius) else Modifier)
+        .testTag("developer_blur_container")
+    ) {
     AppPullToRefreshBox(
       isRefreshing = isRefreshing,
       onRefresh = ::triggerDeveloperRefresh,
@@ -305,8 +330,7 @@ fun DeveloperDashboardScreen(
                   DeveloperSettingsTab(
                     isAnnouncementLive = activeAnnouncement?.isActive == true,
                     onSignOut = onSignOut,
-                    onSwitchToStaff = onSwitchToStaff,
-                    onSwitchToCustomer = onSwitchToCustomer,
+                    onOpenModePicker = { showModePicker = true },
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }
@@ -325,6 +349,27 @@ fun DeveloperDashboardScreen(
         .navigationBarsPadding()
         .padding(horizontal = 14.dp, vertical = 12.dp)
     )
+    }
+
+    AnimatedVisibility(
+      visible = showModePicker,
+      enter = fadeIn(animationSpec = tween(180)),
+      exit = fadeOut(animationSpec = tween(150))
+    ) {
+      ModeSwitchBlurOverlay(
+        authorizedRole = UserSessionManager.ROLE_DEVELOPER,
+        currentActiveMode = UserSessionManager.ROLE_DEVELOPER,
+        onSelectMode = { targetMode ->
+          showModePicker = false
+          when (targetMode) {
+            UserSessionManager.ROLE_STAFF -> onSwitchToStaff()
+            UserSessionManager.ROLE_CUSTOMER -> onSwitchToCustomer()
+            else -> Unit
+          }
+        },
+        onDismiss = { showModePicker = false }
+      )
+    }
   }
 }
 
@@ -388,11 +433,31 @@ private fun DeveloperTopHeader(
 private fun DeveloperSettingsTab(
   isAnnouncementLive: Boolean,
   onSignOut: () -> Unit,
-  onSwitchToStaff: () -> Unit = {},
-  onSwitchToCustomer: () -> Unit = {},
+  onOpenModePicker: () -> Unit = {},
   skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
+  val currentUser = remember {
+    try {
+      AuthRepository.getCurrentUser()
+    } catch (_: Exception) {
+      null
+    }
+  }
+  val developerName = remember(currentUser) {
+    UserSessionManager.getCustomerName(context, "")
+      .takeIf { it.isNotBlank() && it != "Valued Customer" }
+      ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+      ?: UserSessionManager.getCustomerEmail(context, "")
+        .substringBefore("@")
+        .takeIf { it.isNotBlank() }
+      ?: "Developer"
+  }
+  val developerEmail = remember(currentUser) {
+    UserSessionManager.getCustomerEmail(context, "")
+      .takeIf { it.isNotBlank() }
+      ?: currentUser?.email.orEmpty()
+  }
   var activeSection by remember { mutableStateOf<DeveloperSettingsSection?>(null) }
   var currentDeliveryFee by remember { mutableIntStateOf(OrderRepository.getFixedDeliveryFee(context)) }
 
@@ -443,6 +508,92 @@ private fun DeveloperSettingsTab(
           modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "dev_settings_hub")
         )
 
+        val devBadgeRes = verifiedBadgeForRole(UserSessionManager.ROLE_DEVELOPER)
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = SurfacePure,
+          shadowElevation = 2.dp,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .staggeredEntrance(index = 1, triggerKey = "dev_settings_hub")
+            .testTag("developer_account_card")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.weight(1f)
+            ) {
+              Icon(
+                imageVector = Icons.Default.Badge,
+                contentDescription = null,
+                tint = BrandBlue,
+                modifier = Modifier.size(24.dp)
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Text(
+                    text = developerName,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                      .weight(1f, fill = false)
+                      .testTag("developer_settings_username")
+                  )
+                  Image(
+                    painter = painterResource(id = devBadgeRes),
+                    contentDescription = verifiedBadgeContentDescription(devBadgeRes),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                      .size(17.dp)
+                      .testTag("developer_settings_verified_badge")
+                  )
+                  RevolvingModeChangeButton(
+                    onClick = onOpenModePicker
+                  )
+                }
+                if (developerEmail.isNotBlank()) {
+                  Text(
+                    text = developerEmail,
+                    fontSize = 12.sp,
+                    color = TextSubdued,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = Color(0xFFFEF3C7)
+            ) {
+              Text(
+                text = "Developer",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFB45309),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+              )
+            }
+          }
+        }
+
         DeveloperSettingsMenuRow(
           icon = Icons.Default.ManageAccounts,
           title = "Team & Roles",
@@ -450,7 +601,7 @@ private fun DeveloperSettingsTab(
           badgeText = "Manage",
           onClick = { activeSection = DeveloperSettingsSection.TEAM_ROLES },
           testTag = "developer_settings_item_roles",
-          modifier = Modifier.staggeredEntrance(index = 1, triggerKey = "dev_settings_hub")
+          modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "dev_settings_hub")
         )
 
         DeveloperSettingsMenuRow(
@@ -461,7 +612,7 @@ private fun DeveloperSettingsTab(
           badgeHighlight = isAnnouncementLive,
           onClick = { activeSection = DeveloperSettingsSection.NOTIFICATIONS },
           testTag = "admin_settings_item_notifications",
-          modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "dev_settings_hub")
+          modifier = Modifier.staggeredEntrance(index = 3, triggerKey = "dev_settings_hub")
         )
 
         DeveloperSettingsMenuRow(
@@ -471,27 +622,7 @@ private fun DeveloperSettingsTab(
           badgeText = if (currentDeliveryFee == 0) "Free" else "TZS $currentDeliveryFee",
           onClick = { activeSection = DeveloperSettingsSection.DELIVERY },
           testTag = "admin_settings_item_delivery",
-          modifier = Modifier.staggeredEntrance(index = 3, triggerKey = "dev_settings_hub")
-        )
-
-        DeveloperSettingsMenuRow(
-          icon = Icons.Default.SwapHoriz,
-          title = "Switch to Staff Mode",
-          subtitle = "Confirm orders, scan customer QR codes & view directory",
-          badgeText = "Staff",
-          onClick = onSwitchToStaff,
-          testTag = "developer_switch_to_staff_button",
           modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "dev_settings_hub")
-        )
-
-        DeveloperSettingsMenuRow(
-          icon = Icons.Default.SwapHoriz,
-          title = "Switch to Customer Mode",
-          subtitle = "Order food and track your own orders",
-          badgeText = "Order Food",
-          onClick = onSwitchToCustomer,
-          testTag = "developer_switch_to_customer_button",
-          modifier = Modifier.staggeredEntrance(index = 5, triggerKey = "dev_settings_hub")
         )
 
         Spacer(modifier = Modifier.height(6.dp))

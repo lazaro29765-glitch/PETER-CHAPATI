@@ -28,9 +28,26 @@ import com.example.R
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 
+@androidx.annotation.DrawableRes
+fun verifiedBadgeForRole(role: String?): Int {
+  return when (com.example.data.UserSessionManager.normalizeRole(role)) {
+    com.example.data.UserSessionManager.ROLE_DEVELOPER -> R.drawable.ic_verified_badge_gold
+    com.example.data.UserSessionManager.ROLE_STAFF -> R.drawable.ic_verified_badge_green
+    else -> R.drawable.ic_verified_badge_blue
+  }
+}
+
+fun verifiedBadgeContentDescription(badgeDrawableRes: Int): String {
+  return when (badgeDrawableRes) {
+    R.drawable.ic_verified_badge_gold -> "Gold verified badge"
+    R.drawable.ic_verified_badge_green -> "Green verified badge"
+    else -> "Blue verified badge"
+  }
+}
+
 /**
  * Shared top identity header displaying the user's avatar icon on the left,
- * "Welcome" above the username paired with the blue verified badge beside it,
+ * "Welcome" above the username paired with a role-colored verified badge beside it,
  * and optional trailing actions.
  */
 @Composable
@@ -127,7 +144,7 @@ fun BrandedWelcomeHeader(
           )
           Image(
             painter = painterResource(id = badgeDrawableRes),
-            contentDescription = "Verified badge",
+            contentDescription = verifiedBadgeContentDescription(badgeDrawableRes),
             contentScale = ContentScale.Fit,
             modifier = Modifier
               .size(18.dp)

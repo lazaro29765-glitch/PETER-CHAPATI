@@ -53,8 +53,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,6 +71,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,8 +99,10 @@ import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.BrandedWelcomeHeader
+import com.example.ui.components.ModeSwitchBlurOverlay
 import com.example.ui.components.NavCountBadge
 import com.example.ui.components.staggeredEntrance
+import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -139,6 +146,7 @@ fun AdminDashboardScreen(
   val coroutineScope = rememberCoroutineScope()
   var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
   var showQrScanner by remember { mutableStateOf(false) }
+  var showModePicker by remember { mutableStateOf(false) }
   var isRefreshing by remember { mutableStateOf(false) }
   var customerRefreshTrigger by remember { mutableIntStateOf(0) }
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
@@ -146,6 +154,16 @@ fun AdminDashboardScreen(
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
   var actionError by remember { mutableStateOf<AppError?>(null) }
+  val authorizedRole = if (canSwitchToDeveloper) {
+    UserSessionManager.ROLE_DEVELOPER
+  } else {
+    UserSessionManager.ROLE_STAFF
+  }
+  val modePickerBlurRadius by animateDpAsState(
+    targetValue = if (showModePicker) 20.dp else 0.dp,
+    animationSpec = tween(durationMillis = 200),
+    label = "admin_mode_blur"
+  )
 
   // Load real customer orders and sync live menu & storefront config
   LaunchedEffect(skipRepositoryInitForTest) {
@@ -246,6 +264,12 @@ fun AdminDashboardScreen(
       .background(BackgroundCream)
       .testTag("admin_dashboard_root")
   ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(if (modePickerBlurRadius > 0.dp) Modifier.blur(modePickerBlurRadius) else Modifier)
+        .testTag("admin_blur_container")
+    ) {
     AppPullToRefreshBox(
       isRefreshing = isRefreshing,
       onRefresh = ::triggerAdminRefresh,
@@ -262,7 +286,10 @@ fun AdminDashboardScreen(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
         ) {
-          AdminTopHeader(onProfileClick = { selectedTab = AdminNavTab.SETTINGS })
+          AdminTopHeader(
+            authorizedRole = authorizedRole,
+            onProfileClick = { selectedTab = AdminNavTab.SETTINGS }
+          )
         }
 
         if (actionError != null) {
@@ -358,9 +385,8 @@ fun AdminDashboardScreen(
                 AdminNavTab.SETTINGS -> {
                   AdminSettingsTab(
                     onSignOut = onSignOut,
-                    onSwitchToCustomer = onSwitchToCustomer,
                     canSwitchToDeveloper = canSwitchToDeveloper,
-                    onSwitchToDeveloper = onSwitchToDeveloper,
+                    onOpenModePicker = { showModePicker = true },
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }
@@ -387,11 +413,35 @@ fun AdminDashboardScreen(
         .navigationBarsPadding()
         .padding(horizontal = 14.dp, vertical = 12.dp)
     )
+    }
+
+    AnimatedVisibility(
+      visible = showModePicker,
+      enter = fadeIn(animationSpec = tween(180)),
+      exit = fadeOut(animationSpec = tween(150))
+    ) {
+      ModeSwitchBlurOverlay(
+        authorizedRole = authorizedRole,
+        currentActiveMode = UserSessionManager.ROLE_STAFF,
+        onSelectMode = { targetMode ->
+          showModePicker = false
+          when (targetMode) {
+            UserSessionManager.ROLE_DEVELOPER -> {
+              if (canSwitchToDeveloper) onSwitchToDeveloper()
+            }
+            UserSessionManager.ROLE_CUSTOMER -> onSwitchToCustomer()
+            else -> Unit
+          }
+        },
+        onDismiss = { showModePicker = false }
+      )
+    }
   }
 }
 
 @Composable
 private fun AdminTopHeader(
+  authorizedRole: String = UserSessionManager.ROLE_STAFF,
   onProfileClick: () -> Unit = {}
 ) {
   val context = LocalContext.current
@@ -424,7 +474,7 @@ private fun AdminTopHeader(
     avatarTestTag = "admin_header_user_avatar",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
-    badgeDrawableRes = com.example.R.drawable.ic_verified_badge_green,
+    badgeDrawableRes = verifiedBadgeForRole(authorizedRole),
     trailingActions = {
       Surface(
         shape = RoundedCornerShape(9999.dp),
