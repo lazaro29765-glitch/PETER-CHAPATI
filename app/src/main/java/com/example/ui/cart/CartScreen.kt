@@ -78,6 +78,7 @@ import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
@@ -232,11 +233,14 @@ fun EmptyCartView(
     testTag = "cart_pull_to_refresh",
     modifier = modifier.fillMaxSize()
   ) {
+  val emptyCartScrollState = rememberScrollState()
+  ScrollRevealContainer(scrollState = emptyCartScrollState) { viewportModifier ->
   Column(
     modifier = Modifier
       .fillMaxSize()
       .statusBarsPadding()
-      .verticalScroll(rememberScrollState())
+      .then(viewportModifier)
+      .verticalScroll(emptyCartScrollState)
       .padding(bottom = 100.dp)
   ) {
     Row(
@@ -344,6 +348,7 @@ fun EmptyCartView(
         }
       }
     }
+  }
   }
   }
 }
@@ -606,11 +611,14 @@ fun FilledCartView(
       testTag = "cart_pull_to_refresh",
       modifier = Modifier.fillMaxSize()
     ) {
+    val cartScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = cartScrollState) { viewportModifier ->
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(cartScrollState)
         .padding(bottom = 180.dp)
     ) {
       // Top Navigation Bar
@@ -1000,6 +1008,7 @@ fun FilledCartView(
       }
 
       Spacer(modifier = Modifier.height(20.dp))
+    }
     }
     }
 

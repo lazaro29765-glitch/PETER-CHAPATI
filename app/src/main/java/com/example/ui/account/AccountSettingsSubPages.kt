@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.MobilePaymentNetwork
 import com.example.data.SavedPaymentMethod
 import com.example.ui.components.PaymentNetworkIcon
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -101,13 +102,16 @@ private fun SettingsSubPageScaffold(
 ) {
   BackHandler(onBack = onBack)
 
+  val subPageScrollState = rememberScrollState()
+  ScrollRevealContainer(scrollState = subPageScrollState) { viewportModifier ->
   Column(
     modifier = Modifier
       .fillMaxSize()
       .background(BackgroundCream)
       .statusBarsPadding()
       .navigationBarsPadding()
-      .verticalScroll(rememberScrollState())
+      .then(viewportModifier)
+      .verticalScroll(subPageScrollState)
       .padding(bottom = 28.dp)
       .testTag(pageTestTag)
   ) {
@@ -159,6 +163,7 @@ private fun SettingsSubPageScaffold(
     }
 
     content()
+  }
   }
 }
 
@@ -550,6 +555,10 @@ private fun SavedPaymentMethodCard(
     ),
     modifier = Modifier
       .fillMaxWidth()
+      .staggeredEntrance(
+        index = (1 + index).coerceAtMost(4),
+        triggerKey = method.id
+      )
       .testTag("saved_payment_card_$index")
   ) {
     Row(

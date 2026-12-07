@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,7 @@ import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.BrandedWelcomeHeader
 import com.example.ui.components.ModeSwitchBlurOverlay
 import com.example.ui.components.NavCountBadge
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.theme.BackgroundCream
@@ -889,21 +891,27 @@ private fun AdminPendingStageList(
       }
     }
   } else {
-    LazyColumn(
-      modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-      itemsIndexed(orders, key = { _, order -> order.orderNumber }, contentType = { _, _ -> "admin_pending_order" }) { idx, order ->
-        AdminPendingCustomerCard(
-          order = order,
-          onAccept = { onAccept(order) },
-          onReject = { onReject(order) },
-          onMarkReady = { onMarkReady(order) },
-          modifier = Modifier.staggeredEntrance(
-            index = if (idx < 5) idx else 1,
-            triggerKey = "pending_${order.orderNumber}"
+    val pendingListState = rememberLazyListState()
+    ScrollRevealContainer(listState = pendingListState) { viewportModifier ->
+      LazyColumn(
+        state = pendingListState,
+        modifier = Modifier
+          .fillMaxSize()
+          .then(viewportModifier),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        itemsIndexed(orders, key = { _, order -> order.orderNumber }, contentType = { _, _ -> "admin_pending_order" }) { idx, order ->
+          AdminPendingCustomerCard(
+            order = order,
+            onAccept = { onAccept(order) },
+            onReject = { onReject(order) },
+            onMarkReady = { onMarkReady(order) },
+            modifier = Modifier.staggeredEntrance(
+              index = if (idx < 5) idx else 1,
+              triggerKey = "pending_${order.orderNumber}"
+            )
           )
-        )
+        }
       }
     }
   }
@@ -1278,10 +1286,15 @@ private fun AdminReadyStageList(
       }
     }
   } else {
-    LazyColumn(
-      modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val readyListState = rememberLazyListState()
+    ScrollRevealContainer(listState = readyListState) { viewportModifier ->
+      LazyColumn(
+        state = readyListState,
+        modifier = Modifier
+          .fillMaxSize()
+          .then(viewportModifier),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
       itemsIndexed(orders, key = { _, order -> order.orderNumber }, contentType = { _, _ -> "admin_ready_order" }) { idx, order ->
         val customerId = getAdminCustomerId(order)
         Surface(
@@ -1394,6 +1407,7 @@ private fun AdminReadyStageList(
           }
         }
       }
+    }
     }
   }
 }
@@ -1536,10 +1550,14 @@ private fun AdminScanCustomerTab(
     }
 
     // Orders List
-    LazyColumn(
-      modifier = Modifier.weight(1f),
-      verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val lookupListState = rememberLazyListState()
+    val lookupWeightModifier = Modifier.weight(1f)
+    ScrollRevealContainer(listState = lookupListState) { viewportModifier ->
+      LazyColumn(
+        state = lookupListState,
+        modifier = lookupWeightModifier.then(viewportModifier),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
       if (filteredOrders.isEmpty()) {
         item {
           Box(
@@ -1568,6 +1586,7 @@ private fun AdminScanCustomerTab(
           )
         }
       }
+    }
     }
   }
 }

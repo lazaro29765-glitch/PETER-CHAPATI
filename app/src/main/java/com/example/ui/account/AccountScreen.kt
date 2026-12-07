@@ -74,6 +74,7 @@ import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.ModeSwitchBlurOverlay
 import com.example.ui.components.RevolvingModeChangeButton
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeContentDescription
@@ -304,11 +305,14 @@ fun AccountScreen(
         .navigationBarsPadding()
         .padding(bottom = 88.dp) // Clearance for floating bottom nav
     ) {
+    val accountScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = accountScrollState) { viewportModifier ->
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(accountScrollState)
         .padding(bottom = 24.dp)
     ) {
       // 1. Top Bar: Back Button, Title ("Settings"), Help Button
@@ -686,6 +690,7 @@ fun AccountScreen(
           modifier = Modifier.padding(top = 2.dp)
         )
       }
+    }
     }
     }
 

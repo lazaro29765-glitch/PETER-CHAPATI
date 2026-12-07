@@ -65,6 +65,7 @@ import com.example.data.firebase.OrderQrTokenDoc
 import com.example.data.firebase.QrVerificationRepository
 import com.example.model.ActiveOrder
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -232,11 +233,14 @@ fun OrderQrScreen(
       }
     }
 
+    val qrScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = qrScrollState) { viewportModifier ->
     Box(
       modifier = Modifier
         .fillMaxWidth()
         .weight(1f)
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(qrScrollState)
         .padding(horizontal = 20.dp, vertical = 8.dp),
       contentAlignment = Alignment.TopCenter
     ) {
@@ -460,6 +464,7 @@ fun OrderQrScreen(
           }
         }
       }
+    }
     }
   }
 }

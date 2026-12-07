@@ -85,6 +85,7 @@ import com.example.R
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.rememberCartFlyController
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -264,11 +265,14 @@ fun HomeScreen(
           .navigationBarsPadding()
           .padding(bottom = 88.dp) // Clearance for floating navigation bar
       ) {
-        // Main Scrollable Body
+        // Main Scrollable Body with bidirectional scroll-reveal
+        val homeScrollState = rememberScrollState()
+        ScrollRevealContainer(scrollState = homeScrollState) { viewportModifier ->
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .then(viewportModifier)
+            .verticalScroll(homeScrollState)
             .statusBarsPadding()
             .padding(bottom = 24.dp)
         ) {
@@ -334,6 +338,7 @@ fun HomeScreen(
       )
 
       Spacer(modifier = Modifier.height(20.dp))
+    }
     }
     }
 

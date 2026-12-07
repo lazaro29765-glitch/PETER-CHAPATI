@@ -97,6 +97,7 @@ import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.PancakeFlipLoader
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -698,13 +699,16 @@ fun AdminQrVerifiedView(
       )
     }
 
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .verticalScroll(rememberScrollState()),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    val verifiedScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = verifiedScrollState) { viewportModifier ->
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(viewportModifier)
+          .verticalScroll(verifiedScrollState),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+      ) {
       Spacer(modifier = Modifier.height(6.dp))
 
       // Smooth Animated Green Verification Tick
@@ -934,6 +938,7 @@ fun AdminQrVerifiedView(
         }
       }
     }
+    }
   }
 }
 
@@ -989,13 +994,16 @@ fun AdminQrAlreadyUsedView(
       )
     }
 
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .verticalScroll(rememberScrollState()),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    val usedScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = usedScrollState) { viewportModifier ->
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(viewportModifier)
+          .verticalScroll(usedScrollState),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+      ) {
       Spacer(modifier = Modifier.height(6.dp))
 
       // Crimson Block Sign Badge (replaces Verified Checkmark on duplicate scans)
@@ -1233,6 +1241,7 @@ fun AdminQrAlreadyUsedView(
           )
         }
       }
+    }
     }
   }
 }

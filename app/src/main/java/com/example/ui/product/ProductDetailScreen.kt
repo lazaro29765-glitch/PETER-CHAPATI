@@ -59,6 +59,7 @@ import com.example.R
 import com.example.model.CartItem
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -193,10 +194,13 @@ fun ProductDetailScreen(
       testTag = "product_detail_pull_to_refresh",
       modifier = Modifier.fillMaxSize()
     ) {
+    val detailScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = detailScrollState) { viewportModifier ->
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(detailScrollState)
         .statusBarsPadding()
         .navigationBarsPadding()
         .padding(bottom = 112.dp) // Clearance for fixed bottom checkout bar
@@ -815,6 +819,7 @@ fun ProductDetailScreen(
           }
         }
       }
+    }
     }
     }
 

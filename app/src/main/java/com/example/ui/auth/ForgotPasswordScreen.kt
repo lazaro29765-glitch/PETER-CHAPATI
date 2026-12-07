@@ -46,6 +46,7 @@ import com.example.data.AuthRepository
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.ErrorContext
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
@@ -96,6 +97,8 @@ fun ForgotPasswordScreen(
       .background(brush = AuthLightBlueTokens.SkyGradient)
       .testTag("forgot_password_screen_root")
   ) {
+    val forgotScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = forgotScrollState) { viewportModifier ->
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier
@@ -104,7 +107,8 @@ fun ForgotPasswordScreen(
         .statusBarsPadding()
         .navigationBarsPadding()
         .imePadding()
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(forgotScrollState)
         .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
       Row(
@@ -213,6 +217,7 @@ fun ForgotPasswordScreen(
           color = AuthLightBlueTokens.PrimaryBlueDark
         )
       }
+    }
     }
   }
 }

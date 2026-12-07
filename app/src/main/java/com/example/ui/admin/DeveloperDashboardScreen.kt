@@ -80,6 +80,7 @@ import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.BrandedWelcomeHeader
 import com.example.ui.components.ModeSwitchBlurOverlay
 import com.example.ui.components.RevolvingModeChangeButton
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeContentDescription
 import com.example.ui.components.verifiedBadgeForRole
@@ -233,14 +234,17 @@ fun DeveloperDashboardScreen(
                 }
 
                 DeveloperNavTab.MENUS -> {
-                  Column(
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .verticalScroll(rememberScrollState())
-                      .padding(horizontal = 20.dp, vertical = 12.dp)
-                      .testTag("developer_menus_tab"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                  ) {
+                  val menusScrollState = rememberScrollState()
+                  ScrollRevealContainer(scrollState = menusScrollState) { viewportModifier ->
+                    Column(
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .then(viewportModifier)
+                        .verticalScroll(menusScrollState)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .testTag("developer_menus_tab"),
+                      verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     Row(
                       modifier = Modifier
                         .fillMaxWidth()
@@ -276,18 +280,22 @@ fun DeveloperDashboardScreen(
                     }
 
                     AdminProductSettingsSection()
+                    }
                   }
                 }
 
                 DeveloperNavTab.BANNERS -> {
-                  Column(
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .verticalScroll(rememberScrollState())
-                      .padding(horizontal = 20.dp, vertical = 12.dp)
-                      .testTag("developer_banners_tab"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                  ) {
+                  val bannersScrollState = rememberScrollState()
+                  ScrollRevealContainer(scrollState = bannersScrollState) { viewportModifier ->
+                    Column(
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .then(viewportModifier)
+                        .verticalScroll(bannersScrollState)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .testTag("developer_banners_tab"),
+                      verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     Row(
                       modifier = Modifier
                         .fillMaxWidth()
@@ -323,6 +331,7 @@ fun DeveloperDashboardScreen(
                     }
 
                     AdminBannerSettingsSection()
+                    }
                   }
                 }
 
@@ -484,14 +493,17 @@ private fun DeveloperSettingsTab(
     }
   }
 
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = 20.dp, vertical = 14.dp)
-      .testTag("developer_settings_tab"),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
-  ) {
+  val devSettingsScrollState = rememberScrollState()
+  ScrollRevealContainer(scrollState = devSettingsScrollState) { viewportModifier ->
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(viewportModifier)
+        .verticalScroll(devSettingsScrollState)
+        .padding(horizontal = 20.dp, vertical = 14.dp)
+        .testTag("developer_settings_tab"),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
     when (activeSection) {
       null -> {
         Text(
@@ -687,6 +699,7 @@ private fun DeveloperSettingsTab(
           onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
         )
       }
+    }
     }
   }
 }

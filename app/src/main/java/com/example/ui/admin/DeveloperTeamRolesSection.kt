@@ -57,6 +57,7 @@ import com.example.data.firebase.FirestoreRoleAssignment
 import com.example.data.firebase.FirestoreUserProfile
 import com.example.data.firebase.FirestoreUserRepository
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -176,6 +177,7 @@ fun DeveloperTeamRolesSection(
       border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 0, triggerKey = "dev_roles_help")
         .testTag("developer_role_help_card")
     ) {
       Row(
@@ -214,6 +216,7 @@ fun DeveloperTeamRolesSection(
       border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 1, triggerKey = "dev_roles_assign")
         .testTag("developer_team_roles_card")
     ) {
       Column(
@@ -403,6 +406,7 @@ fun DeveloperTeamRolesSection(
       border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
       modifier = Modifier
         .fillMaxWidth()
+        .staggeredEntrance(index = 2, triggerKey = "dev_roles_list")
         .testTag("developer_role_assignment_list")
     ) {
       Column(
@@ -464,6 +468,7 @@ fun DeveloperTeamRolesSection(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
+                .staggeredEntrance(index = index.coerceAtMost(5), triggerKey = cleanEmail)
                 .padding(vertical = 4.dp)
                 .testTag("developer_role_row_$cleanEmail"),
               verticalAlignment = Alignment.CenterVertically,

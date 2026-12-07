@@ -2,10 +2,24 @@ package com.example
 
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.ui.components.LocalScrollRevealController
+import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.ScrollRevealViewportController
+import kotlinx.coroutines.launch
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -922,6 +936,144 @@ class QrAndErrorUiRobolectricTest {
         previousScale
       )
     }
+  }
+
+  @Test
+  fun scrollReveal_scrollState_revealsOnScrollDown_hidesOnScrollUp_andReReveals() {
+    lateinit var scrollState: androidx.compose.foundation.ScrollState
+    lateinit var coroutineScope: kotlinx.coroutines.CoroutineScope
+    var controllerRef: ScrollRevealViewportController? = null
+
+    composeTestRule.setContent {
+      scrollState = rememberScrollState()
+      coroutineScope = rememberCoroutineScope()
+      PeterChapatiTheme {
+        androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.height(300.dp)) {
+          ScrollRevealContainer(scrollState = scrollState) { viewportModifier ->
+            controllerRef = LocalScrollRevealController.current
+            androidx.compose.foundation.layout.Column(
+              modifier = androidx.compose.ui.Modifier
+                .fillMaxSize()
+                .then(viewportModifier)
+                .verticalScroll(scrollState)
+            ) {
+              repeat(6) { idx ->
+                androidx.compose.material3.Text(
+                  text = "Scroll Item $idx",
+                  modifier = androidx.compose.ui.Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .staggeredEntrance(index = idx, triggerKey = "scroll_item_$idx")
+                    .testTag("scroll_item_$idx")
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    val controller = controllerRef!!
+    // Top items visible inside 300dp viewport start revealed; bottom items start hidden (false)
+    val initialStates = controller.childRevealedStates()
+    assertTrue("Top items should initially be revealed", initialStates.first())
+    assertFalse("Below-the-fold items should wait until scrolled down", initialStates.last())
+
+    // Scroll down to bottom -> all items become revealed
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { scrollState.scrollTo(scrollState.maxValue) }
+    }
+    composeTestRule.waitForIdle()
+    val scrolledDownStates = controller.childRevealedStates()
+    assertTrue("Bottom item should reveal when scrolling down", scrolledDownStates.last())
+
+    // Scroll back up to top -> bottom items smoothly animate out (targetRevealed = false)
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { scrollState.scrollTo(0) }
+    }
+    composeTestRule.waitForIdle()
+    val scrolledUpStates = controller.childRevealedStates()
+    assertTrue("Top item should stay visible at top", scrolledUpStates.first())
+    assertFalse("Bottom item should hide when scrolling back up", scrolledUpStates.last())
+
+    // Scroll down again -> hidden items reveal again
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { scrollState.scrollTo(scrollState.maxValue) }
+    }
+    composeTestRule.waitForIdle()
+    assertTrue(
+      "Bottom item should reveal again when scrolling down a second time",
+      controller.childRevealedStates().last()
+    )
+    composeTestRule.onNodeWithTag("scroll_item_5").assertIsDisplayed()
+  }
+
+  @Test
+  fun scrollReveal_lazyListState_revealsOnScrollDown_hidesOnScrollUp_andReReveals() {
+    lateinit var listState: androidx.compose.foundation.lazy.LazyListState
+    lateinit var coroutineScope: kotlinx.coroutines.CoroutineScope
+    var controllerRef: ScrollRevealViewportController? = null
+    val data = (0 until 10).map { "Lazy Item $it" }
+
+    composeTestRule.setContent {
+      listState = rememberLazyListState()
+      coroutineScope = rememberCoroutineScope()
+      PeterChapatiTheme {
+        androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.height(260.dp)) {
+          ScrollRevealContainer(listState = listState) { viewportModifier ->
+            controllerRef = LocalScrollRevealController.current
+            LazyColumn(
+              state = listState,
+              modifier = androidx.compose.ui.Modifier
+                .fillMaxSize()
+                .then(viewportModifier)
+            ) {
+              itemsIndexed(data, key = { idx, _ -> idx }) { idx, label ->
+                androidx.compose.material3.Text(
+                  text = label,
+                  modifier = androidx.compose.ui.Modifier
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .staggeredEntrance(index = idx.coerceAtMost(5), triggerKey = "lazy_$idx")
+                    .testTag("lazy_reveal_item_$idx")
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    val controller = controllerRef!!
+    assertTrue("Initial visible items should be revealed", controller.childRevealedStates().first())
+
+    // Scroll down towards the end
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { listState.scrollToItem(7) }
+    }
+    composeTestRule.waitForIdle()
+    assertTrue(
+      "Newly scrolled-in items must be revealed",
+      controller.childRevealedStates().all { it }
+    )
+    composeTestRule.onNodeWithTag("lazy_reveal_item_8").assertIsDisplayed()
+
+    // Scroll back up to the top
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { listState.scrollToItem(0) }
+    }
+    composeTestRule.waitForIdle()
+    assertTrue("Top item remains revealed after scrolling back up", controller.childRevealedStates().first())
+
+    // Scroll down again
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { listState.scrollToItem(7) }
+    }
+    composeTestRule.waitForIdle()
+    assertTrue("Items reveal cleanly again on repeat downward scroll", controller.childRevealedStates().last())
+    composeTestRule.onNodeWithTag("lazy_reveal_item_8").assertIsDisplayed()
   }
 
   @Test

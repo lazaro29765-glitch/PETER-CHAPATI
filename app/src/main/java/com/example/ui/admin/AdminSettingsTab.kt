@@ -51,6 +51,7 @@ import com.example.data.AuthRepository
 import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
 import com.example.ui.components.RevolvingModeChangeButton
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeContentDescription
 import com.example.ui.components.verifiedBadgeForRole
@@ -95,14 +96,17 @@ fun AdminSettingsTab(
       ?: currentUser?.email.orEmpty()
   }
 
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = 20.dp, vertical = 14.dp)
-      .testTag("staff_settings_tab"),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
-  ) {
+  val settingsScrollState = rememberScrollState()
+  ScrollRevealContainer(scrollState = settingsScrollState) { viewportModifier ->
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .then(viewportModifier)
+        .verticalScroll(settingsScrollState)
+        .padding(horizontal = 20.dp, vertical = 14.dp)
+        .testTag("staff_settings_tab"),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
     Text(
       text = "Settings",
       fontSize = 18.sp,
@@ -260,6 +264,7 @@ fun AdminSettingsTab(
         color = TextSubdued,
         modifier = Modifier.padding(top = 2.dp)
       )
+    }
     }
   }
 }

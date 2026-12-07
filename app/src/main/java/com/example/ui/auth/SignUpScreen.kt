@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
@@ -279,12 +280,14 @@ fun SignUpScreen(
     ) {
       val viewportHeight = maxHeight
 
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-          .fillMaxSize()
-          .verticalScroll(scrollState)
-      ) {
+      ScrollRevealContainer(scrollState = scrollState) { viewportModifier ->
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          modifier = Modifier
+            .fillMaxSize()
+            .then(viewportModifier)
+            .verticalScroll(scrollState)
+        ) {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.SpaceEvenly,
@@ -605,6 +608,7 @@ fun SignUpScreen(
             }
           }
         }
+      }
       }
     }
 

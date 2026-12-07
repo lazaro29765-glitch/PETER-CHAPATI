@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import com.example.data.firebase.UiState
 import com.example.ui.auth.GoogleSignInButton
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -224,12 +226,16 @@ fun AdminCustomersTab(
     }
 
     if (!isAuthorizedOperations) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f)
-          .verticalScroll(rememberScrollState())
-      ) {
+      val gateScrollState = rememberScrollState()
+      val gateWeightModifier = Modifier
+        .fillMaxWidth()
+        .weight(1f)
+      ScrollRevealContainer(scrollState = gateScrollState) { viewportModifier ->
+        Column(
+          modifier = gateWeightModifier
+            .then(viewportModifier)
+            .verticalScroll(gateScrollState)
+        ) {
       Surface(
         shape = RoundedCornerShape(18.dp),
         color = SurfacePure,
@@ -342,6 +348,7 @@ fun AdminCustomersTab(
         }
       }
       }
+      }
       return@Column
     }
 
@@ -435,26 +442,32 @@ fun AdminCustomersTab(
       }
 
       is UiState.Success -> {
-        LazyColumn(
-          modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-            .testTag("admin_registered_customers_list"),
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          itemsIndexed(
-            items = state.data,
-            key = { _, it -> it.profile.uid.ifBlank { it.profile.id } },
-            contentType = { _, _ -> "registered_customer" }
-          ) { idx, summary ->
-            val rowKey = summary.profile.uid.ifBlank { summary.profile.id }
-            RegisteredCustomerRowCard(
-              summary = summary,
-              modifier = Modifier.staggeredEntrance(
-                index = if (idx < 5) 1 + idx else 1,
-                triggerKey = rowKey
+        val customersListState = rememberLazyListState()
+        val listWeightModifier = Modifier
+          .fillMaxWidth()
+          .weight(1f)
+        ScrollRevealContainer(listState = customersListState) { viewportModifier ->
+          LazyColumn(
+            state = customersListState,
+            modifier = listWeightModifier
+              .then(viewportModifier)
+              .testTag("admin_registered_customers_list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            itemsIndexed(
+              items = state.data,
+              key = { _, it -> it.profile.uid.ifBlank { it.profile.id } },
+              contentType = { _, _ -> "registered_customer" }
+            ) { idx, summary ->
+              val rowKey = summary.profile.uid.ifBlank { summary.profile.id }
+              RegisteredCustomerRowCard(
+                summary = summary,
+                modifier = Modifier.staggeredEntrance(
+                  index = if (idx < 5) 1 + idx else 1,
+                  triggerKey = rowKey
+                )
               )
-            )
+            }
           }
         }
       }

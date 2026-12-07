@@ -92,6 +92,7 @@ import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
@@ -228,12 +229,15 @@ fun OrdersScreen(
       testTag = "orders_pull_to_refresh",
       modifier = Modifier.fillMaxSize()
     ) {
+    val ordersScrollState = rememberScrollState()
+    ScrollRevealContainer(scrollState = ordersScrollState) { viewportModifier ->
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
         .padding(bottom = 88.dp)
-        .verticalScroll(rememberScrollState())
+        .then(viewportModifier)
+        .verticalScroll(ordersScrollState)
         .padding(bottom = 16.dp)
     ) {
       // 1. Top Header Bar
@@ -459,6 +463,7 @@ fun OrdersScreen(
           }
         }
       }
+    }
     }
     }
 
@@ -1048,7 +1053,10 @@ fun RecentOrdersView(
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Thin line date header
             Row(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(index = 0, triggerKey = dateHeader)
+                .padding(vertical = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {

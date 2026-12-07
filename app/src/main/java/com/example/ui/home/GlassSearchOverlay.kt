@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.LocalCartFlyController
 import com.example.ui.components.MenuFoodImage
+import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SurfacePure
@@ -184,6 +187,7 @@ fun GlassSearchOverlay(
         modifier = Modifier
           .fillMaxWidth()
           .heightIn(min = 56.dp)
+          .staggeredEntrance(index = 0, triggerKey = "search_glass_bar")
           .testTag("search_glass_bar")
       ) {
         Row(
@@ -302,9 +306,14 @@ fun GlassSearchOverlay(
               )
             }
           } else {
+            val searchListState = rememberLazyListState()
+            ScrollRevealContainer(listState = searchListState) { viewportModifier ->
             LazyColumn(
+              state = searchListState,
               contentPadding = PaddingValues(vertical = 8.dp),
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier
+                .fillMaxWidth()
+                .then(viewportModifier)
             ) {
               itemsIndexed(
                 items = assistedMatches,
@@ -317,6 +326,10 @@ fun GlassSearchOverlay(
                   horizontalArrangement = Arrangement.spacedBy(12.dp),
                   modifier = Modifier
                     .fillMaxWidth()
+                    .staggeredEntrance(
+                      index = idx.coerceAtMost(5),
+                      triggerKey = item.id
+                    )
                     .clickable { onSelectItem(item.id) }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .testTag("search_item_${item.id}")
@@ -386,6 +399,7 @@ fun GlassSearchOverlay(
                   )
                 }
               }
+            }
             }
           }
         }

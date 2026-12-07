@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -90,36 +91,40 @@ fun AdminHomeSection(
       .asReversed()
   }
 
-  Column(
-    modifier = modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = 20.dp, vertical = 10.dp)
-      .testTag("admin_home_section_root"),
-    verticalArrangement = Arrangement.spacedBy(16.dp)
-  ) {
-    // 1. Earnings Today Card
-    AdminEarningsTodayCard(
-      summary = summary,
-      modifier = Modifier.staggeredEntrance(index = 0)
-    )
+  val homeScrollState = rememberScrollState()
+  ScrollRevealContainer(scrollState = homeScrollState) { viewportModifier ->
+    Column(
+      modifier = modifier
+        .fillMaxSize()
+        .then(viewportModifier)
+        .verticalScroll(homeScrollState)
+        .padding(horizontal = 20.dp, vertical = 10.dp)
+        .testTag("admin_home_section_root"),
+      verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+      // 1. Earnings Today Card
+      AdminEarningsTodayCard(
+        summary = summary,
+        modifier = Modifier.staggeredEntrance(index = 0)
+      )
 
-    // 2. Minimalist Income Growth Graph Card
-    AdminIncomeGrowthGraphCard(
-      summary = summary,
-      selectedRange = selectedRange,
-      onSelectRange = { selectedRange = it },
-      modifier = Modifier.staggeredEntrance(index = 1)
-    )
+      // 2. Minimalist Income Growth Graph Card
+      AdminIncomeGrowthGraphCard(
+        summary = summary,
+        selectedRange = selectedRange,
+        onSelectRange = { selectedRange = it },
+        modifier = Modifier.staggeredEntrance(index = 1)
+      )
 
-    // 3. Income for Previous Days Card
-    AdminPreviousDaysIncomeCard(
-      previousDayPoints = previousDayPoints,
-      range = selectedRange,
-      modifier = Modifier.staggeredEntrance(index = 2)
-    )
+      // 3. Income for Previous Days Card
+      AdminPreviousDaysIncomeCard(
+        previousDayPoints = previousDayPoints,
+        range = selectedRange,
+        modifier = Modifier.staggeredEntrance(index = 2)
+      )
 
-    Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(6.dp))
+    }
   }
 }
 
@@ -632,6 +637,10 @@ private fun AdminPreviousDaysIncomeCard(
           Row(
             modifier = Modifier
               .fillMaxWidth()
+              .staggeredEntrance(
+                index = idx.coerceAtMost(5),
+                triggerKey = "prev_day_${day.dateKey}"
+              )
               .padding(vertical = 6.dp)
               .testTag("admin_previous_day_row_${day.dateKey}"),
             horizontalArrangement = Arrangement.SpaceBetween,

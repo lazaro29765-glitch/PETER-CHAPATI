@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
 import kotlinx.coroutines.launch
@@ -184,6 +185,7 @@ fun LoginScreen(
       .background(brush = AuthLightBlueTokens.SkyGradient)
       .testTag("login_screen_root")
   ) {
+    ScrollRevealContainer(scrollState = scrollState) { viewportModifier ->
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier
@@ -192,6 +194,7 @@ fun LoginScreen(
         .statusBarsPadding()
         .navigationBarsPadding()
         .imePadding()
+        .then(viewportModifier)
         .verticalScroll(scrollState)
         .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
@@ -412,6 +415,7 @@ fun LoginScreen(
       }
 
       Spacer(modifier = Modifier.height(8.dp))
+    }
     }
 
     if (googleAuthDialogMessage != null) {

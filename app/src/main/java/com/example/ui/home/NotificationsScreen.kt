@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.firebase.CustomerAnnouncement
 import com.example.model.ActiveOrder
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -160,7 +162,8 @@ fun NotificationsScreen(
       ) {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp)
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "notifications_empty")
         ) {
           Box(
             contentAlignment = Alignment.Center,
@@ -193,12 +196,16 @@ fun NotificationsScreen(
         }
       }
     } else {
+      val notifListState = rememberLazyListState()
+      ScrollRevealContainer(listState = notifListState) { viewportModifier ->
       LazyColumn(
+        state = notifListState,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
           .fillMaxWidth()
           .weight(1f)
+          .then(viewportModifier)
           .testTag("notifications_list")
       ) {
         if (announcement != null) {
@@ -331,6 +338,7 @@ fun NotificationsScreen(
             }
           }
         }
+      }
       }
 
       if (ordersList.isNotEmpty()) {
