@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 
-private val SmoothStaggerEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val SmoothStaggerEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private val SmoothScrollExitEase = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
 
 internal class ScrollRevealChildRef(
@@ -48,7 +48,8 @@ internal class ScrollRevealChildRef(
  */
 @Stable
 class ScrollRevealViewportController(
-  private val enterThresholdPx: Float,
+  private val initialEnterThresholdPx: Float,
+  private val scrollEnterThresholdPx: Float,
   private val maxExitThresholdPx: Float
 ) {
   internal var viewportCoords: LayoutCoordinates? = null
@@ -61,11 +62,47 @@ class ScrollRevealViewportController(
   private val children = linkedSetOf<ScrollRevealChildRef>()
   private var batchStartMs: Long = 0L
   private var batchCount: Int = 0
+  private var lastScrollPosition: Int? = null
+  private var lastLazyIndex: Int? = null
+  private var lastLazyOffset: Int? = null
 
   fun onViewportPositioned(coords: LayoutCoordinates) {
     if (!coords.isAttached) return
     viewportCoords = coords
     evaluateAllChildren()
+  }
+
+  fun syncScrollPosition(currentPosition: Int) {
+    val prev = lastScrollPosition
+    if (prev == null) {
+      lastScrollPosition = currentPosition
+      return
+    }
+    val delta = currentPosition - prev
+    if (delta != 0) {
+      lastScrollPosition = currentPosition
+      updateScrollDelta(delta)
+    }
+  }
+
+  fun syncLazyScrollPosition(index: Int, offset: Int) {
+    val prevIdx = lastLazyIndex
+    val prevOff = lastLazyOffset
+    if (prevIdx == null || prevOff == null) {
+      lastLazyIndex = index
+      lastLazyOffset = offset
+      return
+    }
+    val delta = when {
+      index > prevIdx -> 1
+      index < prevIdx -> -1
+      else -> offset - prevOff
+    }
+    if (delta != 0) {
+      lastLazyIndex = index
+      lastLazyOffset = offset
+      updateScrollDelta(delta)
+    }
   }
 
   fun updateScrollDelta(delta: Int) {
@@ -95,11 +132,11 @@ class ScrollRevealViewportController(
   }
 
   internal fun claimScrollStaggerDelayMs(
-    stepMs: Long = 55L,
-    maxDelayMs: Long = 220L
+    stepMs: Long = 45L,
+    maxDelayMs: Long = 135L
   ): Int {
     val now = SystemClock.uptimeMillis()
-    if (now - batchStartMs > 160L) {
+    if (now - batchStartMs > 110L) {
       batchStartMs = now
       batchCount = 0
     }
@@ -136,20 +173,27 @@ class ScrollRevealViewportController(
     val elemBottom = box.bottom
     val elemHeight = (elemBottom - elemTop).coerceAtLeast(0f)
 
-    val effectiveEnterInset = if (elemHeight > 0f) {
-      min(enterThresholdPx, elemHeight * 0.14f)
+    val effectiveInitialInset = if (elemHeight > 0f) {
+      min(initialEnterThresholdPx, min(elemHeight * 0.16f, vpHeight * 0.16f))
+    } else {
+      0f
+    }
+    val effectiveScrollEnterInset = if (elemHeight > 0f) {
+      min(scrollEnterThresholdPx, min(elemHeight * 0.28f, vpHeight * 0.22f))
     } else {
       0f
     }
     val effectiveExitInset = if (elemHeight > 0f) {
-      min(maxExitThresholdPx, elemHeight * 0.34f).coerceAtLeast(effectiveEnterInset + 2f)
+      min(maxExitThresholdPx, min(elemHeight * 0.18f, vpHeight * 0.14f))
+        .coerceAtMost((effectiveScrollEnterInset * 0.72f).coerceAtLeast(1f))
     } else {
       0f
     }
 
     if (!ref.hasEvaluatedOnce) {
       ref.hasEvaluatedOnce = true
-      val isInitiallyVisibleOrAbove = elemTop <= vpHeight - effectiveEnterInset
+      val threshold = if (hasUserScrolled) effectiveScrollEnterInset else effectiveInitialInset
+      val isInitiallyVisibleOrAbove = elemTop <= vpHeight - threshold
       val reEnteringFromTopWhileScrollingUp =
         scrollDirection < 0 && elemTop < vpHeight * 0.45f && elemBottom > 0f
       if (reEnteringFromTopWhileScrollingUp) {
@@ -174,7 +218,7 @@ class ScrollRevealViewportController(
     val nextRevealed = when {
       scrollDirection < 0 && currentRevealed && elemTop >= vpHeight - effectiveExitInset -> false
       scrollDirection < 0 && !currentRevealed -> false
-      elemTop <= vpHeight - effectiveEnterInset -> true
+      elemTop <= vpHeight - effectiveScrollEnterInset -> true
       else -> currentRevealed
     }
 
@@ -189,23 +233,20 @@ val LocalScrollRevealController = compositionLocalOf<ScrollRevealViewportControl
 @Composable
 fun rememberScrollRevealController(scrollState: ScrollState): ScrollRevealViewportController {
   val density = LocalDensity.current
-  val enterPx = with(density) { 18.dp.toPx() }
-  val exitPx = with(density) { 72.dp.toPx() }
-  val controller = remember(enterPx, exitPx) {
+  val initialEnterPx = with(density) { 36.dp.toPx() }
+  val scrollEnterPx = with(density) { 84.dp.toPx() }
+  val exitPx = with(density) { 48.dp.toPx() }
+  val controller = remember(initialEnterPx, scrollEnterPx, exitPx) {
     ScrollRevealViewportController(
-      enterThresholdPx = enterPx,
+      initialEnterThresholdPx = initialEnterPx,
+      scrollEnterThresholdPx = scrollEnterPx,
       maxExitThresholdPx = exitPx
     )
   }
 
   LaunchedEffect(controller, scrollState) {
-    var previous = scrollState.value
     snapshotFlow { scrollState.value }.collect { current ->
-      val delta = current - previous
-      if (delta != 0) {
-        controller.updateScrollDelta(delta)
-        previous = current
-      }
+      controller.syncScrollPosition(current)
     }
   }
 
@@ -215,31 +256,22 @@ fun rememberScrollRevealController(scrollState: ScrollState): ScrollRevealViewpo
 @Composable
 fun rememberScrollRevealController(listState: LazyListState): ScrollRevealViewportController {
   val density = LocalDensity.current
-  val enterPx = with(density) { 18.dp.toPx() }
-  val exitPx = with(density) { 72.dp.toPx() }
-  val controller = remember(enterPx, exitPx) {
+  val initialEnterPx = with(density) { 36.dp.toPx() }
+  val scrollEnterPx = with(density) { 84.dp.toPx() }
+  val exitPx = with(density) { 48.dp.toPx() }
+  val controller = remember(initialEnterPx, scrollEnterPx, exitPx) {
     ScrollRevealViewportController(
-      enterThresholdPx = enterPx,
+      initialEnterThresholdPx = initialEnterPx,
+      scrollEnterThresholdPx = scrollEnterPx,
       maxExitThresholdPx = exitPx
     )
   }
 
   LaunchedEffect(controller, listState) {
-    var prevIndex = listState.firstVisibleItemIndex
-    var prevOffset = listState.firstVisibleItemScrollOffset
     snapshotFlow {
       listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
     }.collect { (idx, offset) ->
-      val delta = when {
-        idx > prevIndex -> 1
-        idx < prevIndex -> -1
-        else -> offset - prevOffset
-      }
-      if (delta != 0) {
-        controller.updateScrollDelta(delta)
-        prevIndex = idx
-        prevOffset = offset
-      }
+      controller.syncLazyScrollPosition(idx, offset)
     }
   }
 
@@ -257,8 +289,9 @@ fun ScrollRevealContainer(
   content: @Composable (viewportModifier: Modifier) -> Unit
 ) {
   val controller = rememberScrollRevealController(scrollState)
-  val viewportModifier = remember(controller) {
+  val viewportModifier = remember(controller, scrollState) {
     Modifier.onGloballyPositioned { coords ->
+      controller.syncScrollPosition(scrollState.value)
       controller.onViewportPositioned(coords)
     }
   }
@@ -276,8 +309,12 @@ fun ScrollRevealContainer(
   content: @Composable (viewportModifier: Modifier) -> Unit
 ) {
   val controller = rememberScrollRevealController(listState)
-  val viewportModifier = remember(controller) {
+  val viewportModifier = remember(controller, listState) {
     Modifier.onGloballyPositioned { coords ->
+      controller.syncLazyScrollPosition(
+        listState.firstVisibleItemIndex,
+        listState.firstVisibleItemScrollOffset
+      )
       controller.onViewportPositioned(coords)
     }
   }
@@ -324,8 +361,8 @@ fun rememberReducedMotionEnabled(): Boolean {
 fun Modifier.staggeredEntrance(
   index: Int,
   stepDelayMs: Long = 80L,
-  durationMs: Int = 310,
-  offsetY: Dp = 14.dp,
+  durationMs: Int = 380,
+  offsetY: Dp = 22.dp,
   maxStaggerIndex: Int = 5,
   triggerKey: Any? = Unit
 ): Modifier = composed {

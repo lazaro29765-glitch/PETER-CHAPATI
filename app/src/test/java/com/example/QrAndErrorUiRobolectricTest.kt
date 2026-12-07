@@ -975,12 +975,36 @@ class QrAndErrorUiRobolectricTest {
 
     composeTestRule.waitForIdle()
     val controller = controllerRef!!
-    // Top items visible inside 300dp viewport start revealed; bottom items start hidden (false)
+    // Top items clearly visible inside 300dp viewport start revealed; below-the-fold items start hidden
     val initialStates = controller.childRevealedStates()
     assertTrue("Top items should initially be revealed", initialStates.first())
-    assertFalse("Below-the-fold items should wait until scrolled down", initialStates.last())
+    assertFalse("Below-the-fold items should wait until scrolled into view", initialStates[3])
+    assertFalse("Bottom item should start hidden", initialStates.last())
 
-    // Scroll down to bottom -> all items become revealed
+    // Small scroll where item 3 barely peeks (~10dp < 28% of 120dp) must NOT trigger early reveal
+    val peekPx = with(composeTestRule.density) { 70.dp.roundToPx() }
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { scrollState.scrollTo(peekPx) }
+    }
+    composeTestRule.waitForIdle()
+    assertFalse(
+      "Item barely peeking at bottom edge must stay hidden until user scrolls to reach it",
+      controller.childRevealedStates()[3]
+    )
+
+    // Scroll further so item 3 is meaningfully in view (>= 34dp visible) -> reveals smoothly
+    val reachItem3Px = with(composeTestRule.density) { 105.dp.roundToPx() }
+    composeTestRule.runOnIdle {
+      coroutineScope.launch { scrollState.scrollTo(reachItem3Px) }
+    }
+    composeTestRule.waitForIdle()
+    assertTrue(
+      "Item should reveal once scrolled meaningfully into view",
+      controller.childRevealedStates()[3]
+    )
+    assertFalse("Still-unreachable bottom item must remain hidden", controller.childRevealedStates().last())
+
+    // Scroll down to bottom -> bottom item reveals
     composeTestRule.runOnIdle {
       coroutineScope.launch { scrollState.scrollTo(scrollState.maxValue) }
     }
