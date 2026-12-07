@@ -1367,4 +1367,53 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.mainClock.advanceTimeBy(200L)
     composeTestRule.onNodeWithTag("auth_button_pancake_loader", useUnmergedTree = true).assertIsDisplayed()
   }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun ordersScreen_showsCookingStageWithoutAccepted_andDisplaysChapatiLoaderUntilReady() {
+    composeTestRule.mainClock.autoAdvance = false
+    var currentStatus by mutableStateOf("PAYMENT_SUBMITTED")
+    var currentPaymentStatus by mutableStateOf("PENDING_VERIFICATION")
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        OrdersScreen(
+          activeOrders = listOf(
+            sampleOrder(
+              orderNumber = "ORD-COOK-101",
+              status = currentStatus,
+              paymentStatus = currentPaymentStatus
+            )
+          ),
+          onNavigateTab = {},
+          onBack = {}
+        )
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(450L)
+
+    // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati loader yet
+    composeTestRule.onNodeWithTag("timeline_step_placed_label").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("timeline_step_cooking_label").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("timeline_step_ready_label").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Accepted").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
+
+    // Stage 2: Admin accepts / prepares order -> Cooking stage shows chapati-flipping loader
+    currentStatus = "PREPARING"
+    currentPaymentStatus = "VERIFIED"
+    composeTestRule.mainClock.advanceTimeBy(300L)
+
+    composeTestRule.onNodeWithTag("order_cooking_stage_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_cooking_chapati_loader").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Cooking chapati", useUnmergedTree = true).assertIsDisplayed()
+
+    // Stage 3: Admin confirms done (READY) -> chapati-flipping loader disappears
+    currentStatus = "READY"
+    composeTestRule.mainClock.advanceTimeBy(300L)
+
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
+  }
 }

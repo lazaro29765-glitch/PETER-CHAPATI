@@ -837,13 +837,17 @@ private fun TimelineTracker(
   isDineIn: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
-  // 3-step customer timeline as requested:
+  // 3-step customer timeline:
   // Step 1: Placed (Always active once order is submitted)
-  // Step 2: Accepted (Active once Admin approves order / moves past pending)
+  // Step 2: Cooking (Active once Admin approves order / moves past pending, until marked Ready)
   // Step 3: Ready (Active when Admin advances order to READY or COMPLETED)
-  val isStep1Active = true
-  val isStep2Active = paymentStatus == "VERIFIED" || status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
   val isStep3Active = status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
+  val isTerminalNegative = status in listOf("REJECTED", "CANCELLED") || paymentStatus == "REJECTED"
+  val isStep2Active = !isTerminalNegative && (
+    paymentStatus == "VERIFIED" ||
+      status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
+    )
+  val isCookingStage = isStep2Active && !isStep3Active
 
   val progressFraction = when {
     isStep3Active -> 1.0f
@@ -895,7 +899,7 @@ private fun TimelineTracker(
           Icon(Icons.Default.Check, contentDescription = "Order Placed", tint = SurfacePure, modifier = Modifier.size(15.dp))
         }
 
-        // Step 2: Accepted (Admin Approved)
+        // Step 2: Cooking (Active from Admin approval until Admin marks Ready)
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
@@ -903,15 +907,31 @@ private fun TimelineTracker(
             .clip(CircleShape)
             .background(if (isStep2Active) BrandBlue else Color(0xFFE5E7EB))
         ) {
-          if (isStep2Active) {
-            Icon(Icons.Default.Check, contentDescription = "Order Accepted", tint = SurfacePure, modifier = Modifier.size(15.dp))
-          } else {
-            Box(
-              modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(TextSubdued)
-            )
+          when {
+            isStep3Active -> {
+              Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Cooking Completed",
+                tint = SurfacePure,
+                modifier = Modifier.size(15.dp)
+              )
+            }
+            isCookingStage -> {
+              Icon(
+                imageVector = Icons.Default.Restaurant,
+                contentDescription = "Order Cooking",
+                tint = SurfacePure,
+                modifier = Modifier.size(15.dp)
+              )
+            }
+            else -> {
+              Box(
+                modifier = Modifier
+                  .size(8.dp)
+                  .clip(CircleShape)
+                  .background(TextSubdued)
+              )
+            }
           }
         }
 
@@ -954,25 +974,77 @@ private fun TimelineTracker(
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         color = BrandBlue,
-        modifier = Modifier.width(64.dp),
+        modifier = Modifier
+          .width(64.dp)
+          .testTag("timeline_step_placed_label"),
         textAlign = TextAlign.Center
       )
       Text(
-        text = "Accepted",
+        text = "Cooking",
         fontSize = 12.sp,
         fontWeight = if (isStep2Active) FontWeight.Bold else FontWeight.Medium,
         color = if (isStep2Active) BrandBlue else TextSubdued,
-        modifier = Modifier.width(72.dp),
+        modifier = Modifier
+          .width(72.dp)
+          .testTag("timeline_step_cooking_label"),
         textAlign = TextAlign.Center
       )
       Text(
-        text = if (isDineIn) "Ready" else "Ready",
+        text = "Ready",
         fontSize = 12.sp,
         fontWeight = if (isStep3Active) FontWeight.Bold else FontWeight.Medium,
         color = if (isStep3Active) BrandBlue else TextSubdued,
-        modifier = Modifier.width(64.dp),
+        modifier = Modifier
+          .width(64.dp)
+          .testTag("timeline_step_ready_label"),
         textAlign = TextAlign.Center
       )
+    }
+
+    // Chapati-flipping loader shown continuously while the order is in the Cooking stage
+    AnimatedVisibility(
+      visible = isCookingStage,
+      enter = fadeIn(tween(220)),
+      exit = fadeOut(tween(180))
+    ) {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFFFFBEB),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFDE68A)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 14.dp)
+          .testTag("order_cooking_stage_card")
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          com.example.ui.components.PancakeFlipLoader(
+            loaderSize = 76.dp,
+            contentDescriptionText = "Cooking chapati",
+            modifier = Modifier.testTag("order_cooking_chapati_loader")
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Cooking your order",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFF92400E)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = "Flipping fresh chapatis until confirmed ready.",
+              fontSize = 11.5.sp,
+              color = Color(0xFFB45309),
+              lineHeight = 16.sp
+            )
+          }
+        }
+      }
     }
   }
 }

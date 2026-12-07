@@ -126,7 +126,7 @@ object OrderQrEligibility {
       "PENDING_PAYMENT" -> "Awaiting Payment"
       "PAYMENT_SUBMITTED" -> "Payment Submitted"
       "PAYMENT_VERIFIED" -> "Payment Verified"
-      "ACCEPTED" -> "Accepted"
+      "ACCEPTED" -> "Cooking"
       "PREPARING" -> "Cooking"
       "READY" -> "Ready"
       "OUT_FOR_DELIVERY" -> "Out for Delivery"

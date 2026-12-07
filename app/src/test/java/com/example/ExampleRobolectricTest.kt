@@ -240,7 +240,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `verify order timeline has exactly 3 steps Placed Accepted and Ready`() {
+  fun `verify order timeline has exactly 3 steps Placed Cooking and Ready`() {
     val placedOrder = ActiveOrder(
       orderNumber = "ORD-PC-TIME1",
       refNumber = "ORD-PC-TIME1",
