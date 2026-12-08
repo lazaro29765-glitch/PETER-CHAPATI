@@ -704,7 +704,7 @@ fun MainAppNavHost(
         onDismiss = {},
         onBackToOnboarding = if (cameFromOnboarding) {
           {
-            onboardingInitialPage = 2
+            onboardingInitialPage = 3
             appFlowState = AppFlowState.ONBOARDING
           }
         } else {

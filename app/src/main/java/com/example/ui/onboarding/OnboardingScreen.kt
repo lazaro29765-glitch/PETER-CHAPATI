@@ -2,6 +2,7 @@ package com.example.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,23 +45,33 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
 import com.example.ui.auth.AuthLightBlueTokens
 import com.example.ui.auth.AuthPillCtaButton
 import com.example.ui.auth.AuthTopBackPillButton
+import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 data class OnboardingPageSpec(
   val stepNumber: Int,
-  @param:DrawableRes val imageRes: Int,
+  @param:DrawableRes val imageRes: Int? = null,
+  @param:RawRes val lottieRawRes: Int? = null,
   val imageContentDescription: String,
   val title: String,
   val description: String,
@@ -89,6 +101,14 @@ private val onboardingPages = listOf(
     imageContentDescription = "Nutritious braised meat dish garnished with fresh herbs",
     title = "Nutritious & Yummy",
     description = "Eat today live another memorable day with wholesome and nutrient-rich dishes.",
+    ctaText = "Next"
+  ),
+  OnboardingPageSpec(
+    stepNumber = 4,
+    lottieRawRes = R.raw.onboarding_delivery_cart,
+    imageContentDescription = "Animated rolling delivery cart loaded with food parcels",
+    title = "Fast & Reliable Delivery",
+    description = "Get your fresh chapatis, meals, and drinks delivered hot right to your doorstep.",
     ctaText = "Get Started"
   )
 )
@@ -145,7 +165,7 @@ fun OnboardingScreen(
           .fillMaxSize()
           .widthIn(max = 540.dp)
       ) {
-        // Top Bar: Back button (steps 2 & 3) and Skip button
+        // Top Bar: Back button (steps 2 to 4) and Skip button
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -251,18 +271,52 @@ fun OnboardingScreen(
                   )
               )
 
-              Image(
-                painter = painterResource(id = page.imageRes),
-                contentDescription = page.imageContentDescription,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                  .size(maxHeroSize)
-                  .graphicsLayer {
-                    scaleX = parallaxScale
-                    scaleY = parallaxScale
-                  }
-                  .testTag("onboarding_hero_image_${page.stepNumber}")
-              )
+              val lottieRawRes = page.lottieRawRes
+              val imageRes = page.imageRes
+              if (lottieRawRes != null) {
+                val context = LocalContext.current
+                val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+                val composition by rememberLottieComposition(
+                  LottieCompositionSpec.RawRes(lottieRawRes)
+                )
+                val animatedProgress by animateLottieCompositionAsState(
+                  composition = composition,
+                  iterations = LottieConstants.IterateForever,
+                  isPlaying = !reduceMotion && pagerState.currentPage == pageIndex
+                )
+                val displayProgress = if (reduceMotion) 0.45f else animatedProgress
+
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .size(maxHeroSize)
+                    .graphicsLayer {
+                      scaleX = parallaxScale
+                      scaleY = parallaxScale
+                    }
+                    .semantics { contentDescription = page.imageContentDescription }
+                    .testTag("onboarding_delivery_lottie")
+                ) {
+                  LottieAnimation(
+                    composition = composition,
+                    progress = { displayProgress },
+                    modifier = Modifier.fillMaxSize()
+                  )
+                }
+              } else if (imageRes != null) {
+                Image(
+                  painter = painterResource(id = imageRes),
+                  contentDescription = page.imageContentDescription,
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier
+                    .size(maxHeroSize)
+                    .graphicsLayer {
+                      scaleX = parallaxScale
+                      scaleY = parallaxScale
+                    }
+                    .testTag("onboarding_hero_image_${page.stepNumber}")
+                )
+              }
             }
 
             // Headline & Subtitle

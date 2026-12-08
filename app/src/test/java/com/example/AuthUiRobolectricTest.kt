@@ -726,7 +726,7 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun onboardingScreen_stepsThroughAllThreeScreens_backNextSkipAndGetStarted() {
+  fun onboardingScreen_stepsThroughAllFourScreens_backNextSkipAndGetStarted() {
     var finishedToSignUp = 0
     var skippedToSignUp = 0
     composeTestRule.setContent {
@@ -754,8 +754,14 @@ class AuthUiRobolectricTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("Nutritious & Yummy").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Get Started").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Next").assertIsDisplayed()
     composeTestRule.onNodeWithTag("onboarding_cta_button_3").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Fast & Reliable Delivery").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("onboarding_delivery_lottie").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Get Started").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("onboarding_cta_button_4").performClick()
     composeTestRule.waitForIdle()
     assertEquals(1, finishedToSignUp)
 
@@ -823,6 +829,9 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("onboarding_cta_button_2").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("onboarding_cta_button_3").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_delivery_lottie").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("onboarding_cta_button_4").performClick()
     composeTestRule.waitForIdle()
 
     assertTrue(UserSessionManager.hasCompletedOnboarding(context))
