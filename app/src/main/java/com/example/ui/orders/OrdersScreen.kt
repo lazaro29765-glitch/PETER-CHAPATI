@@ -3,9 +3,12 @@ package com.example.ui.orders
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
@@ -69,12 +74,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +101,7 @@ import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
@@ -145,6 +154,7 @@ fun OrdersScreen(
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   var selectedMode by remember { mutableStateOf(OrdersTabMode.ACTIVE) }
+  var expandedOrderNumbers by remember { mutableStateOf(emptySet<String>()) }
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
   var selectedQrOrder by remember { mutableStateOf<ActiveOrder?>(null) }
   var isRefreshing by remember { mutableStateOf(false) }
@@ -299,7 +309,10 @@ fun OrdersScreen(
           val isActive = selectedMode == OrdersTabMode.ACTIVE
           val activeCount = currentActiveOrders.size
           Surface(
-            onClick = { selectedMode = OrdersTabMode.ACTIVE },
+            onClick = {
+              selectedMode = OrdersTabMode.ACTIVE
+              expandedOrderNumbers = emptySet()
+            },
             shape = RoundedCornerShape(9999.dp),
             color = if (isActive) SurfacePure else Color.Transparent,
             shadowElevation = if (isActive) 2.dp else 0.dp,
@@ -409,8 +422,10 @@ fun OrdersScreen(
 
               else -> {
                 Column(
-                  modifier = Modifier.fillMaxWidth(),
-                  verticalArrangement = Arrangement.spacedBy(16.dp)
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("active_orders_view"),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                   if (ordersUiState is UiState.Error) {
                     AppInlineErrorBanner(
@@ -424,8 +439,17 @@ fun OrdersScreen(
                   }
                   currentActiveOrders.forEachIndexed { idx, order ->
                     key(order.orderNumber) {
+                      val isExpanded = order.orderNumber in expandedOrderNumbers
                       ActiveOrderCardView(
                         activeOrder = order,
+                        isExpanded = isExpanded,
+                        onToggleExpand = {
+                          expandedOrderNumbers = if (isExpanded) {
+                            expandedOrderNumbers - order.orderNumber
+                          } else {
+                            expandedOrderNumbers + order.orderNumber
+                          }
+                        },
                         onShowOrderQr = if (OrderQrEligibility.isEligibleForCustomerQr(order)) {
                           { selectedQrOrder = order }
                         } else {
@@ -569,124 +593,283 @@ fun EmptyActiveOrdersView(
   }
 }
 
+private data class ActiveOrderStatusStyle(
+  val label: String,
+  val containerColor: Color,
+  val contentColor: Color,
+  val borderColor: Color,
+)
+
+private fun activeOrderStatusBadge(order: ActiveOrder): ActiveOrderStatusStyle {
+  val upperStatus = order.status.trim().uppercase(Locale.US)
+  val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
+  return when {
+    upperStatus == "REJECTED" || upperPayment == "REJECTED" -> ActiveOrderStatusStyle(
+      label = "Rejected",
+      containerColor = Color(0xFFFEF2F2),
+      contentColor = ErrorRed,
+      borderColor = Color(0xFFFECACA)
+    )
+    upperStatus == "CANCELLED" -> ActiveOrderStatusStyle(
+      label = "Cancelled",
+      containerColor = Color(0xFFFEF2F2),
+      contentColor = ErrorRed,
+      borderColor = Color(0xFFFECACA)
+    )
+    upperStatus == "COMPLETED" -> ActiveOrderStatusStyle(
+      label = "Completed",
+      containerColor = Color(0xFFECFDF5),
+      contentColor = Color(0xFF047857),
+      borderColor = Color(0xFFA7F3D0)
+    )
+    upperStatus == "OUT_FOR_DELIVERY" -> ActiveOrderStatusStyle(
+      label = "Out for Delivery",
+      containerColor = Color(0xFFECFDF5),
+      contentColor = Color(0xFF047857),
+      borderColor = Color(0xFFA7F3D0)
+    )
+    upperStatus == "READY" -> ActiveOrderStatusStyle(
+      label = "Ready",
+      containerColor = Color(0xFFECFDF5),
+      contentColor = Color(0xFF047857),
+      borderColor = Color(0xFFA7F3D0)
+    )
+    upperPayment == "VERIFIED" || upperStatus in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING") ->
+      ActiveOrderStatusStyle(
+        label = "Cooking",
+        containerColor = Color(0xFFFFFBEB),
+        contentColor = Color(0xFF92400E),
+        borderColor = Color(0xFFFDE68A)
+      )
+    else -> ActiveOrderStatusStyle(
+      label = "Placed",
+      containerColor = BrandBlue.copy(alpha = 0.10f),
+      contentColor = BrandBlue,
+      borderColor = BrandBlue.copy(alpha = 0.24f)
+    )
+  }
+}
+
 @Composable
 fun ActiveOrderCardView(
   activeOrder: ActiveOrder,
+  isExpanded: Boolean = false,
+  onToggleExpand: () -> Unit = {},
   onRemindUs: () -> Unit = {},
   onCompleteOrder: (() -> Unit)? = null,
   onShowOrderQr: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Column(
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+  val statusStyle = remember(activeOrder.status, activeOrder.paymentStatus) {
+    activeOrderStatusBadge(activeOrder)
+  }
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (isExpanded) 180f else 0f,
+    animationSpec = tween(durationMillis = if (reduceMotion) 1 else 200),
+    label = "active_order_chevron_rotation"
+  )
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = SurfacePure,
+    shadowElevation = if (isExpanded) 4.dp else 1.5.dp,
+    border = if (isExpanded) {
+      androidx.compose.foundation.BorderStroke(1.25.dp, BrandBlue.copy(alpha = 0.28f))
+    } else {
+      OrdersCardBorderStroke
+    },
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 20.dp)
-      .testTag("active_orders_view")
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 2.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Text(
-        text = activeOrder.orderNumber,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextOnSurface
-      )
-      Text(
-        text = activeOrder.refNumber,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = TextSubdued
-      )
-    }
-
-    Spacer(modifier = Modifier.height(10.dp))
-
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = SurfacePure,
-      shadowElevation = 4.dp,
-      border = OrdersCardBorderStroke,
-      modifier = Modifier.fillMaxWidth().testTag("hero_active_order_card")
-    ) {
-      Box(modifier = Modifier.fillMaxWidth()) {
-        Box(
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // Compact placed order row: only order number and status until clicked
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = 64.dp)
+          .clickable(onClick = onToggleExpand)
+          .semantics {
+            contentDescription = "Order ${activeOrder.orderNumber}, status ${statusStyle.label}, " +
+              if (isExpanded) "tap to collapse details" else "tap to reveal details"
+          }
+          .padding(horizontal = 18.dp, vertical = 14.dp)
+          .testTag("active_order_card_${activeOrder.orderNumber}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = activeOrder.orderNumber,
+          fontSize = 17.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier
-            .size(120.dp)
-            .align(Alignment.TopEnd)
-            .background(
-              OrdersHeroGlowBrush,
-              CircleShape
-            )
+            .weight(1f)
+            .padding(end = 12.dp)
+            .testTag("active_order_number_${activeOrder.orderNumber}")
         )
 
-        Column(modifier = Modifier.padding(20.dp)) {
-          // Meta Header
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Surface(
+            shape = RoundedCornerShape(9999.dp),
+            color = statusStyle.containerColor,
+            border = androidx.compose.foundation.BorderStroke(1.dp, statusStyle.borderColor)
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-              Text(
-                text = activeOrder.orderedTime,
-                fontSize = 12.sp,
-                color = TextSubdued
-              )
-              if (activeOrder.isDineIn) {
-                val partyText = activeOrder.partySize?.let { " · $it guests" } ?: ""
-                Surface(
-                  shape = RoundedCornerShape(9999.dp),
-                  color = BrandBlue.copy(alpha = 0.1f),
-                  modifier = Modifier.padding(top = 4.dp)
-                ) {
-                  Text(
-                    text = "Dine-In$partyText · ${activeOrder.reservationDate ?: "Today"} at ${activeOrder.reservationTime ?: "Scheduled"}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandBlue,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                  )
-                }
-              } else {
-                Surface(
-                  shape = RoundedCornerShape(9999.dp),
-                  color = Color(0xFFEFF6FF),
-                  modifier = Modifier.padding(top = 4.dp)
-                ) {
-                  Text(
-                    text = "Delivery to: ${activeOrder.deliveryAddress?.takeIf { it.isNotBlank() } ?: "Current Location"}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BrandBlue,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                  )
-                }
-              }
-            }
+            Text(
+              text = statusStyle.label,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = statusStyle.contentColor,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 5.dp)
+                .testTag("active_order_status_${activeOrder.orderNumber}")
+            )
+          }
 
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+          Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = if (isExpanded) BrandBlue else TextSubdued,
+            modifier = Modifier
+              .size(20.dp)
+              .rotate(chevronRotation)
+          )
+        }
+      }
+
+      AnimatedVisibility(
+        visible = isExpanded,
+        enter = if (reduceMotion) {
+          fadeIn(tween(1))
+        } else {
+          expandVertically(animationSpec = tween(240), expandFrom = Alignment.Top) + fadeIn(tween(220))
+        },
+        exit = if (reduceMotion) {
+          fadeOut(tween(1))
+        } else {
+          shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Top) + fadeOut(tween(160))
+        }
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("hero_active_order_card")
+          ) {
+            Box(
+              modifier = Modifier
+                .size(120.dp)
+                .align(Alignment.TopEnd)
+                .background(
+                  OrdersHeroGlowBrush,
+                  CircleShape
+                )
+            )
+
+            Column(
+              modifier = Modifier
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .testTag("active_order_details_${activeOrder.orderNumber}")
             ) {
-              if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-                Surface(
-                  onClick = onShowOrderQr,
-                  shape = RoundedCornerShape(12.dp),
-                  color = BrandBlue.copy(alpha = 0.12f),
-                  border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
-                  modifier = Modifier
-                    .size(48.dp)
-                    .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+              // Meta Header
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                  if (activeOrder.refNumber.isNotBlank() && activeOrder.refNumber != activeOrder.orderNumber) {
+                    Text(
+                      text = "Ref: ${activeOrder.refNumber}",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Medium,
+                      color = TextSubdued
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                  }
+                  Text(
+                    text = activeOrder.orderedTime,
+                    fontSize = 12.sp,
+                    color = TextSubdued
+                  )
+                  if (activeOrder.isDineIn) {
+                    val partyText = activeOrder.partySize?.let { " · $it guests" } ?: ""
+                    Surface(
+                      shape = RoundedCornerShape(9999.dp),
+                      color = BrandBlue.copy(alpha = 0.1f),
+                      modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                      Text(
+                        text = "Dine-In$partyText · ${activeOrder.reservationDate ?: "Today"} at ${activeOrder.reservationTime ?: "Scheduled"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandBlue,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                      )
+                    }
+                  } else {
+                    Surface(
+                      shape = RoundedCornerShape(9999.dp),
+                      color = Color(0xFFEFF6FF),
+                      modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                      Text(
+                        text = "Delivery to: ${activeOrder.deliveryAddress?.takeIf { it.isNotBlank() } ?: "Current Location"}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandBlue,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                      )
+                    }
+                  }
+                }
+
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                  Box(contentAlignment = Alignment.Center) {
+                  if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+                    Surface(
+                      onClick = onShowOrderQr,
+                      shape = RoundedCornerShape(12.dp),
+                      color = BrandBlue.copy(alpha = 0.12f),
+                      border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
+                      modifier = Modifier
+                        .size(48.dp)
+                        .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+                    ) {
+                      Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                          imageVector = Icons.Default.QrCode2,
+                          contentDescription = "Show order QR code",
+                          tint = BrandBlue,
+                          modifier = Modifier.size(24.dp)
+                        )
+                      }
+                    }
+                  }
+
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(40.dp)
+                      .clip(CircleShape)
+                      .background(Color(0xFFEFF6FF))
+                  ) {
                     Icon(
-                      imageVector = Icons.Default.QrCode2,
-                      contentDescription = "Show order QR code",
+                      imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
+                      contentDescription = null,
                       tint = BrandBlue,
                       modifier = Modifier.size(24.dp)
                     )
@@ -694,136 +877,121 @@ fun ActiveOrderCardView(
                 }
               }
 
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                  .size(40.dp)
-                  .clip(CircleShape)
-                  .background(Color(0xFFEFF6FF))
-              ) {
-                Icon(
-                  imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
-                  contentDescription = null,
-                  tint = BrandBlue,
-                  modifier = Modifier.size(24.dp)
-                )
-              }
-            }
-          }
+              Spacer(modifier = Modifier.height(14.dp))
 
-          Spacer(modifier = Modifier.height(14.dp))
-
-          // Payment Status Badge (Separated from Order Acceptance Status!)
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = when (activeOrder.paymentStatus) {
-              "VERIFIED" -> Color(0xFFECFDF5)
-              "REJECTED" -> Color(0xFFFEF2F2)
-              else -> Color(0xFFFFFBEB)
-            },
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Icon(
-                imageVector = when (activeOrder.paymentStatus) {
-                  "VERIFIED" -> Icons.Default.CheckCircle
-                  "REJECTED" -> Icons.Default.Close
-                  else -> Icons.Default.AccessTime
-                },
-                contentDescription = null,
-                tint = when (activeOrder.paymentStatus) {
-                  "VERIFIED" -> Color(0xFF047857)
-                  "REJECTED" -> ErrorRed
-                  else -> Color(0xFFD97706)
-                },
-                modifier = Modifier.size(16.dp)
-              )
-              Text(
-                text = when (activeOrder.paymentStatus) {
-                  "VERIFIED" -> "Payment Verified by Restaurant Owner"
-                  "REJECTED" -> "Payment Rejected: ${activeOrder.rejectionReason ?: "Please check payment details"}"
-                  else -> "Payment Pending Verification (${activeOrder.paymentProvider ?: "Mobile Money"})"
-                },
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+              // Payment Status Badge (Separated from Order Acceptance Status!)
+              Surface(
+                shape = RoundedCornerShape(10.dp),
                 color = when (activeOrder.paymentStatus) {
-                  "VERIFIED" -> Color(0xFF047857)
-                  "REJECTED" -> ErrorRed
-                  else -> Color(0xFF92400E)
-                }
-              )
-            }
-          }
-
-          Spacer(modifier = Modifier.height(16.dp))
-
-          // Real Order State Timeline Tracker
-          TimelineTracker(
-            status = activeOrder.status,
-            paymentStatus = activeOrder.paymentStatus,
-            isDineIn = activeOrder.isDineIn
-          )
-
-          Spacer(modifier = Modifier.height(18.dp))
-
-          // Meal Items Accordion Preview
-          Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = BackgroundCream.copy(alpha = 0.9f),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                  "VERIFIED" -> Color(0xFFECFDF5)
+                  "REJECTED" -> Color(0xFFFEF2F2)
+                  else -> Color(0xFFFFFBEB)
+                },
+                modifier = Modifier.fillMaxWidth()
               ) {
-                Text(
-                  text = "ITEMS (${activeOrder.items.size})",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 1.sp,
-                  color = TextSubdued
-                )
-                Text("Price", fontSize = 11.sp, color = TextSubdued)
+                Row(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Icon(
+                    imageVector = when (activeOrder.paymentStatus) {
+                      "VERIFIED" -> Icons.Default.CheckCircle
+                      "REJECTED" -> Icons.Default.Close
+                      else -> Icons.Default.AccessTime
+                    },
+                    contentDescription = null,
+                    tint = when (activeOrder.paymentStatus) {
+                      "VERIFIED" -> Color(0xFF047857)
+                      "REJECTED" -> ErrorRed
+                      else -> Color(0xFFD97706)
+                    },
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Text(
+                    text = when (activeOrder.paymentStatus) {
+                      "VERIFIED" -> "Payment Verified by Restaurant Owner"
+                      "REJECTED" -> "Payment Rejected: ${activeOrder.rejectionReason ?: "Please check payment details"}"
+                      else -> "Payment Pending Verification (${activeOrder.paymentProvider ?: "Mobile Money"})"
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when (activeOrder.paymentStatus) {
+                      "VERIFIED" -> Color(0xFF047857)
+                      "REJECTED" -> ErrorRed
+                      else -> Color(0xFF92400E)
+                    }
+                  )
+                }
               }
 
-              HorizontalDivider(color = BorderMuted.copy(alpha = 0.6f))
-              Spacer(modifier = Modifier.height(6.dp))
+              Spacer(modifier = Modifier.height(16.dp))
 
-              activeOrder.items.forEachIndexed { idx, item ->
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                  Column {
-                    Text(text = "${item.name} x${item.quantity}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    if (!item.selectedOption.isNullOrBlank()) {
-                      Text(text = "Option: ${item.selectedOption}", fontSize = 11.sp, color = BrandBlue)
+              // Real Order State Timeline Tracker
+              TimelineTracker(
+                status = activeOrder.status,
+                paymentStatus = activeOrder.paymentStatus,
+                isDineIn = activeOrder.isDineIn
+              )
+
+              Spacer(modifier = Modifier.height(18.dp))
+
+              // Meal Items Accordion Preview
+              Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = BackgroundCream.copy(alpha = 0.9f),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Text(
+                      text = "ITEMS (${activeOrder.items.size})",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      letterSpacing = 1.sp,
+                      color = TextSubdued
+                    )
+                    Text("Price", fontSize = 11.sp, color = TextSubdued)
+                  }
+
+                  HorizontalDivider(color = BorderMuted.copy(alpha = 0.6f))
+                  Spacer(modifier = Modifier.height(6.dp))
+
+                  activeOrder.items.forEach { item ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                      Column {
+                        Text(text = "${item.name} x${item.quantity}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (!item.selectedOption.isNullOrBlank()) {
+                          Text(text = "Option: ${item.selectedOption}", fontSize = 11.sp, color = BrandBlue)
+                        }
+                      }
+                      Text(text = "TZS ${formatNumber(item.totalPrice)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                   }
-                  Text(text = "TZS ${formatNumber(item.totalPrice)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
               }
+
+              Spacer(modifier = Modifier.height(14.dp))
+
+              // Total Spent Row
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text("Total Amount", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextSubdued)
+                Text("TZS ${formatNumber(activeOrder.totalSpent)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
+              }
+
+              Spacer(modifier = Modifier.height(4.dp))
             }
           }
-
-          Spacer(modifier = Modifier.height(14.dp))
-
-          // Total Spent Row
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text("Total Amount", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextSubdued)
-            Text("TZS ${formatNumber(activeOrder.totalSpent)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
-          }
-
-          Spacer(modifier = Modifier.height(6.dp))
         }
       }
     }

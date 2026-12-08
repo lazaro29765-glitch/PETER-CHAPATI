@@ -21,6 +21,7 @@ import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.ScrollRevealViewportController
 import kotlinx.coroutines.launch
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -226,19 +227,43 @@ class QrAndErrorUiRobolectricTest {
     }
 
     unapprovedStatuses.indices.forEach { idx ->
+      composeTestRule.onNodeWithTag("active_order_card_ORD-UNAPP-$idx")
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
       assertTrue(
         "QR mini icon must NOT appear for unapproved ${unapprovedStatuses[idx]}",
         composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-UNAPP-$idx").fetchSemanticsNodes().isEmpty()
       )
+      composeTestRule.onNodeWithTag("active_order_card_ORD-UNAPP-$idx")
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
     }
+    composeTestRule.onNodeWithTag("active_order_card_ORD-APP-REJECTED")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
     assertTrue(
       "QR mini icon must NOT appear when paymentStatus == REJECTED",
       composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-APP-REJECTED").fetchSemanticsNodes().isEmpty()
     )
+    composeTestRule.onNodeWithTag("active_order_card_ORD-APP-REJECTED")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
     approvedStatuses.indices.forEach { idx ->
+      composeTestRule.onNodeWithTag("active_order_card_ORD-APP-$idx")
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("show_order_qr_button_ORD-APP-$idx")
         .performScrollTo()
         .assertIsDisplayed()
+      composeTestRule.onNodeWithTag("active_order_card_ORD-APP-$idx")
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
     }
 
     // Switch to Recent History and verify completed/approved order also shows mini QR icon and launches OrderQrScreen
@@ -289,6 +314,10 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
+    composeTestRule.onNodeWithTag("active_order_card_ORD-QR-777")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("show_order_qr_button_ORD-QR-777")
       .performScrollTo()
       .performClick()
@@ -779,6 +808,15 @@ class QrAndErrorUiRobolectricTest {
         )
       }
     }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("active_order_number_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_status_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(
+      "Delivery address details should stay hidden until the order is clicked",
+      composeTestRule.onAllNodesWithText("Delivery to: $selectedAddress").fetchSemanticsNodes().isEmpty()
+    )
+
+    composeTestRule.onNodeWithTag("active_order_card_ORD-ADDR-1").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Delivery to: $selectedAddress").assertIsDisplayed()
   }
@@ -1392,6 +1430,14 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.mainClock.advanceTimeBy(450L)
 
+    // Compact summary is shown first; click the order card to reveal timeline & details
+    composeTestRule.onNodeWithTag("active_order_number_ORD-COOK-101", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_status_ORD-COOK-101", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_placed_label").fetchSemanticsNodes().isEmpty())
+
+    composeTestRule.onNodeWithTag("active_order_card_ORD-COOK-101").performClick()
+    composeTestRule.mainClock.advanceTimeBy(350L)
+
     // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati loader yet
     composeTestRule.onNodeWithTag("timeline_step_placed_label").assertIsDisplayed()
     composeTestRule.onNodeWithTag("timeline_step_cooking_label").assertIsDisplayed()
@@ -1403,6 +1449,7 @@ class QrAndErrorUiRobolectricTest {
     // Stage 2: Admin accepts / prepares order -> Cooking stage shows chapati-flipping loader
     currentStatus = "PREPARING"
     currentPaymentStatus = "VERIFIED"
+    composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(300L)
 
     composeTestRule.onNodeWithTag("order_cooking_stage_card").performScrollTo().assertIsDisplayed()
@@ -1411,6 +1458,7 @@ class QrAndErrorUiRobolectricTest {
 
     // Stage 3: Admin confirms done (READY) -> chapati-flipping loader disappears
     currentStatus = "READY"
+    composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(300L)
 
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
@@ -1459,5 +1507,83 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("order_placed_check_progress_button").performClick()
     composeTestRule.mainClock.advanceTimeBy(100L)
     assertEquals(1, checkProgressClickedCount)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun ordersScreen_activeModeStartsCompactWithOrderNumberAndStatus_andRevealsAllInfoOnClick() {
+    val placedOrder = sampleOrder(
+      orderNumber = "ORD-COMPACT-1",
+      status = "PAYMENT_SUBMITTED",
+      paymentStatus = "PENDING_VERIFICATION"
+    )
+    val cookingOrder = sampleOrder(
+      orderNumber = "ORD-COMPACT-2",
+      status = "PREPARING",
+      paymentStatus = "VERIFIED"
+    )
+    val readyOrder = sampleOrder(
+      orderNumber = "ORD-COMPACT-3",
+      status = "READY",
+      paymentStatus = "VERIFIED"
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        OrdersScreen(
+          activeOrders = listOf(placedOrder, cookingOrder, readyOrder),
+          onNavigateTab = {},
+          onBack = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // On entering Active mode, only each placed order's order number and concise status are shown
+    composeTestRule.onNodeWithTag("active_order_number_ORD-COMPACT-1", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_status_ORD-COMPACT-1", useUnmergedTree = true).assertTextEquals("Placed")
+    composeTestRule.onNodeWithTag("active_order_number_ORD-COMPACT-2", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_status_ORD-COMPACT-2", useUnmergedTree = true).assertTextEquals("Cooking")
+    composeTestRule.onNodeWithTag("active_order_number_ORD-COMPACT-3", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_status_ORD-COMPACT-3", useUnmergedTree = true).assertTextEquals("Ready")
+
+    // Expanded details must NOT be shown initially
+    assertTrue(composeTestRule.onAllNodesWithTag("hero_active_order_card").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_placed_label").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Total Amount").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("ITEMS (1)").fetchSemanticsNodes().isEmpty())
+
+    // Clicking the second order reveals all of its information while keeping the others compact
+    composeTestRule.onNodeWithTag("active_order_card_ORD-COMPACT-2").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("active_order_details_ORD-COMPACT-2").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("show_order_qr_button_ORD-COMPACT-2").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("timeline_step_cooking_label").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_cooking_chapati_loader").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("ITEMS (1)").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Total Amount").performScrollTo().assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_details_ORD-COMPACT-1").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_details_ORD-COMPACT-3").fetchSemanticsNodes().isEmpty())
+
+    // Clicking the expanded order again collapses it back to only order number and status
+    composeTestRule.onNodeWithTag("active_order_card_ORD-COMPACT-2").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_details_ORD-COMPACT-2").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("hero_active_order_card").fetchSemanticsNodes().isEmpty())
+
+    // Expand an order, switch to Recent History, and re-enter Active mode -> starts compact again
+    composeTestRule.onNodeWithTag("active_order_card_ORD-COMPACT-1").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("active_order_details_ORD-COMPACT-1").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("tab_recent_orders").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("tab_active_orders").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("active_order_number_ORD-COMPACT-1", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_details_ORD-COMPACT-1").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("hero_active_order_card").fetchSemanticsNodes().isEmpty())
   }
 }
