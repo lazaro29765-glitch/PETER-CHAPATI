@@ -237,7 +237,7 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun adminDashboardScreen_rendersNormalStaffSettingsWithoutPermissionsAndWithCustomerSwitch() {
+  fun adminDashboardScreen_rendersUnifiedAdminSettingsWithModeSwitchAndStoreControls() {
     composeTestRule.setContent {
       PeterChapatiTheme {
         AdminDashboardScreen(onSignOut = {})
@@ -249,35 +249,35 @@ class AuthUiRobolectricTest {
 
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
-    // Staff Settings uses a normal Settings screen without permission wording, inline switch buttons, or developer-only controls
+    // Unified Admin Settings includes mode-switch button + Menus, Banners, Team & Roles, Notifications, Delivery without inline switch buttons
     assertEquals(0, composeTestRule.onAllNodesWithText("Staff Permissions", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("permission", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("store operations access", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_customer_button").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Customer Mode").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("staff_account_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("staff_settings_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Green verified badge")
+    composeTestRule.onNodeWithTag("admin_account_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_staff").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_admin").assertIsDisplayed()
     composeTestRule.onNodeWithTag("mode_option_customer").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_staff").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("mode_switcher_close_button").performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("mode_switcher_overlay").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_products").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_banners").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_delivery").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_notifications").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_settings_item_roles").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_roles").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
   }
 
   @Test
-  fun mainAppNavHost_customerAlwaysRemainsCustomer_whileStaffCanSwitchToCustomerModeAndBack() {
-    // 1. Regular Customer never sees any role-switch icon in Settings
+  fun mainAppNavHost_customerAlwaysRemainsCustomer_whileAdminCanSwitchToCustomerModeAndBackWithGoldBadge() {
+    // 1. Regular Customer never sees any role-switch icon in Settings and retains Blue verified badge
     var showCustomerOnly by mutableStateOf(true)
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -290,9 +290,9 @@ class AuthUiRobolectricTest {
           )
         } else {
           MainAppNavHost(
-            initialFlowState = AppFlowState.STAFF,
+            initialFlowState = AppFlowState.ADMIN,
             isSignedInProvider = { true },
-            userRoleProvider = { UserSessionManager.ROLE_STAFF },
+            userRoleProvider = { UserSessionManager.ROLE_ADMIN },
             observeFirebaseAuth = false
           )
         }
@@ -309,150 +309,42 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Staff Mode").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Switch to Developer Mode").fetchSemanticsNodes().size)
 
-    // 2. Staff user opens blurred mode switcher via revolving icon after username, switches to Customer Mode, then back to Staff Mode
+    // 2. Admin user opens blurred mode switcher via revolving icon after username, switches to Customer Mode, then back to Admin Mode, keeping Gold verified badge throughout
     showCustomerOnly = false
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithText("Settings").performClick()
     composeTestRule.waitForIdle()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_developer_button").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("staff_switch_to_customer_button").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("admin_settings_verified_badge", useUnmergedTree = true)
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mode_option_admin").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_staff").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("mode_option_customer").performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Green verified badge")
+      .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_back_role_button").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("customer_switch_to_staff_button").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Green verified badge")
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("mode_option_developer").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
-  }
-
-  @Test
-  fun mainAppNavHost_developerCanSwitchToCustomerModeToOrderFood_andSwitchBack() {
-    composeTestRule.setContent {
-      PeterChapatiTheme {
-        MainAppNavHost(
-          initialFlowState = AppFlowState.DEVELOPER,
-          isSignedInProvider = { true },
-          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
-          observeFirebaseAuth = false
-        )
-      }
-    }
-    composeTestRule.waitForIdle()
-
-    // Developer -> Customer Mode -> back to Developer Mode, keeping Gold verified tick throughout
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("developer_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_switch_to_staff_button").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_switch_to_customer_button").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("developer_settings_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_developer").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_staff").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_customer").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("nav_account").performClick()
-    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
       .assertContentDescriptionEquals("Gold verified badge")
     composeTestRule.onNodeWithTag("settings_mode_switch_icon").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("mode_switcher_overlay").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_developer").performClick()
+    composeTestRule.onNodeWithTag("mode_option_admin").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
-  }
-
-  @Test
-  fun mainAppNavHost_developerCanSwitchBetweenAllThreeModes_developerStaffAndCustomer() {
-    composeTestRule.setContent {
-      PeterChapatiTheme {
-        MainAppNavHost(
-          initialFlowState = AppFlowState.DEVELOPER,
-          isSignedInProvider = { true },
-          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
-          observeFirebaseAuth = false
-        )
-      }
-    }
-    composeTestRule.waitForIdle()
-
-    // 1. Developer -> Staff Mode via blurred mode switcher
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
-    composeTestRule.waitForIdle()
-
-    // 2. Inside Staff Mode, Developer's verified badge remains GOLD in both header and settings
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_verified_badge", useUnmergedTree = true)
       .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("staff_settings_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_option_developer").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("mode_option_customer").performClick()
-    composeTestRule.waitForIdle()
-
-    // 3. Inside Customer Mode, Developer keeps GOLD badge on Home & Account and can switch directly to Staff Mode
-    composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("customer_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("nav_account").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("settings_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_option_staff").performClick()
-    composeTestRule.waitForIdle()
-
-    // 4. Back in Staff Mode (still GOLD badge) -> switch back to Developer Mode
-    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_verified_badge", useUnmergedTree = true)
-      .assertContentDescriptionEquals("Gold verified badge")
-    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("settings_mode_switch_icon").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("mode_option_developer").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
   }
 
   @Test
@@ -553,11 +445,10 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("signup_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_dashboard_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
   }
 
   @Test
-  fun mainAppNavHost_verifiedDeveloperSessionRestore_keepsSplashWhileRestoringAndRoutesToDeveloper() {
+  fun mainAppNavHost_verifiedAdminSessionRestore_keepsSplashWhileRestoringAndRoutesToAdmin() {
     val gate = CompletableDeferred<SessionRestoreResult>()
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -565,7 +456,7 @@ class AuthUiRobolectricTest {
           initialFlowState = AppFlowState.SPLASH,
           restoreSessionAction = { gate.await() },
           isSignedInProvider = { true },
-          userRoleProvider = { UserSessionManager.ROLE_DEVELOPER },
+          userRoleProvider = { UserSessionManager.ROLE_ADMIN },
           observeFirebaseAuth = false
         )
       }
@@ -582,54 +473,22 @@ class AuthUiRobolectricTest {
 
     gate.complete(
       SessionRestoreResult.Authenticated(
-        userId = "dev-uid-1",
+        userId = "admin-uid-1",
         email = "lazarobenitho.dev@gmail.com",
-        fullName = "Lazaro Dev",
+        fullName = "Lazaro Admin",
         phone = "",
-        role = UserSessionManager.ROLE_DEVELOPER,
+        role = UserSessionManager.ROLE_ADMIN,
         isAuthorizedAdmin = true
       )
     )
     composeTestRule.waitForIdle()
 
-    // Navigates straight from Splash -> Developer Portal with no intermediate Onboarding/Login/Customer screens
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
+    // Navigates straight from Splash -> Admin Portal with no intermediate Onboarding/Login/Customer screens
+    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_role_badge").assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("onboarding_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("signup_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_dashboard_root").fetchSemanticsNodes().size)
-  }
-
-  @Test
-  fun mainAppNavHost_verifiedStaffSessionRestore_routesDirectlyToStaffPortal() {
-    composeTestRule.setContent {
-      PeterChapatiTheme {
-        MainAppNavHost(
-          initialFlowState = AppFlowState.SPLASH,
-          restoreSessionAction = {
-            SessionRestoreResult.Authenticated(
-              userId = "staff-uid-1",
-              email = "staff@chapati.tz",
-              fullName = "Amina Staff",
-              phone = "",
-              role = UserSessionManager.ROLE_STAFF,
-              isAuthorizedAdmin = true
-            )
-          },
-          isSignedInProvider = { true },
-          userRoleProvider = { UserSessionManager.ROLE_STAFF },
-          observeFirebaseAuth = false
-        )
-      }
-    }
-
-    composeTestRule.onNodeWithTag("splash_screen_root").performClick()
-    composeTestRule.waitForIdle()
-
-    composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("staff_role_badge").assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
   }
 
@@ -863,15 +722,15 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun mainAppNavHost_staffSignOut_clearsSessionAndRequiresReauthentication() {
+  fun mainAppNavHost_adminSignOut_clearsSessionAndRequiresReauthentication() {
     var signedIn = true
-    var currentRole = UserSessionManager.ROLE_STAFF
+    var currentRole = UserSessionManager.ROLE_ADMIN
     var signOutCalls = 0
 
     composeTestRule.setContent {
       PeterChapatiTheme {
         MainAppNavHost(
-          initialFlowState = AppFlowState.STAFF,
+          initialFlowState = AppFlowState.ADMIN,
           isSignedInProvider = { signedIn },
           userRoleProvider = { currentRole },
           signOutAction = {
@@ -896,39 +755,6 @@ class AuthUiRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_dashboard_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Browse as Guest").fetchSemanticsNodes().size)
-  }
-
-  @Test
-  fun mainAppNavHost_developerSignOut_clearsSessionAndRequiresReauthentication() {
-    var signedIn = true
-    var currentRole = UserSessionManager.ROLE_DEVELOPER
-    var signOutCalls = 0
-
-    composeTestRule.setContent {
-      PeterChapatiTheme {
-        MainAppNavHost(
-          initialFlowState = AppFlowState.DEVELOPER,
-          isSignedInProvider = { signedIn },
-          userRoleProvider = { currentRole },
-          signOutAction = {
-            signOutCalls++
-            signedIn = false
-            currentRole = UserSessionManager.ROLE_CUSTOMER
-          },
-          observeFirebaseAuth = false
-        )
-      }
-    }
-
-    composeTestRule.onNodeWithTag("developer_dashboard_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("developer_nav_settings").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("developer_sign_out_button").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals(1, signOutCalls)
-    composeTestRule.onNodeWithTag("login_screen_root").assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("developer_dashboard_root").fetchSemanticsNodes().size)
   }
 
   @Test
@@ -1263,13 +1089,13 @@ class AuthUiRobolectricTest {
     NotificationHelper.notifyOrderReady(context, "#PC-UNAUTH-3")
     assertEquals(0, shadowManager.allNotifications.size)
 
-    // 2. Logged in as STAFF: ALL customer notifications are strictly blocked; only staff alerts fire
+    // 2. Logged in as ADMIN: ALL customer notifications are strictly blocked; only admin alerts fire
     UserSessionManager.saveSession(
       context = context,
-      email = "staff@chapati.tz",
-      fullName = "LazaroStaff",
-      userId = "staff-uid-notif",
-      role = UserSessionManager.ROLE_STAFF
+      email = "admin@chapati.tz",
+      fullName = "LazaroAdmin",
+      userId = "admin-uid-notif",
+      role = UserSessionManager.ROLE_ADMIN
     )
     NotificationHelper.notifyCustomerOrderSubmitted(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderAccepted(context, "#PC-CUST-1")
@@ -1277,33 +1103,19 @@ class AuthUiRobolectricTest {
     NotificationHelper.notifyOrderReady(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderCompleted(context, "#PC-CUST-1")
     NotificationHelper.notifyOrderRejected(context, "#PC-CUST-1")
-    assertEquals("Staff must receive 0 customer notifications", 0, shadowManager.allNotifications.size)
+    assertEquals("Admin must receive 0 customer notifications", 0, shadowManager.allNotifications.size)
 
-    NotificationHelper.notifyStaffNewOrder(context, "#PC-STF-1")
-    assertEquals("Staff should receive new-order notification", 1, shadowManager.allNotifications.size)
-    val staffNotifTitle = shadowManager.allNotifications.first().extras
+    NotificationHelper.notifyAdminNewOrder(context, "#PC-ADM-1")
+    assertEquals("Admin should receive new-order notification", 1, shadowManager.allNotifications.size)
+    val adminNotifTitle = shadowManager.allNotifications.first().extras
       .getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-    assertEquals("New Customer Order", staffNotifTitle)
+    assertEquals("New Customer Order", adminNotifTitle)
 
     // 3. Signing out clears prior role notifications
     AuthRepository.signOut(context)
     assertEquals(0, shadowManager.allNotifications.size)
 
-    // 4. Logged in as DEVELOPER: isolated from both customer progress & staff new-order notifications
-    UserSessionManager.saveSession(
-      context = context,
-      email = "peterchapati.dev@gmail.com",
-      fullName = "Peter Dev",
-      userId = "dev-uid-notif",
-      role = UserSessionManager.ROLE_DEVELOPER
-    )
-    NotificationHelper.notifyCustomerOrderSubmitted(context, "#PC-DEV-1")
-    NotificationHelper.notifyStaffNewOrder(context, "#PC-DEV-2")
-    assertEquals("Developer should stay isolated from customer & staff order popups", 0, shadowManager.allNotifications.size)
-
-    AuthRepository.signOut(context)
-
-    // 5. Logged in as CUSTOMER: ALL staff notifications are strictly blocked; only customer alerts fire
+    // 4. Logged in as CUSTOMER: ALL admin notifications are strictly blocked; only customer alerts fire
     UserSessionManager.saveSession(
       context = context,
       email = "asha@chapati.tz",
@@ -1311,9 +1123,9 @@ class AuthUiRobolectricTest {
       userId = "cust-uid-notif",
       role = "CUSTOMER"
     )
-    NotificationHelper.notifyStaffNewOrder(context, "#PC-ADM-2")
+    NotificationHelper.notifyAdminNewOrder(context, "#PC-ADM-2")
     NotificationHelper.notifyNewOrder(context, "#PC-ADM-3")
-    assertEquals("Customer must receive 0 staff notifications", 0, shadowManager.allNotifications.size)
+    assertEquals("Customer must receive 0 admin notifications", 0, shadowManager.allNotifications.size)
 
     NotificationHelper.notifyOrderReady(context, "#PC-CUST-2")
     assertEquals("Customer should receive customer notification", 1, shadowManager.allNotifications.size)

@@ -31,8 +31,7 @@ import com.example.ui.theme.TextSubdued
 @androidx.annotation.DrawableRes
 fun verifiedBadgeForRole(role: String?): Int {
   return when (com.example.data.UserSessionManager.normalizeRole(role)) {
-    com.example.data.UserSessionManager.ROLE_DEVELOPER -> R.drawable.ic_verified_badge_gold
-    com.example.data.UserSessionManager.ROLE_STAFF -> R.drawable.ic_verified_badge_green
+    com.example.data.UserSessionManager.ROLE_ADMIN -> R.drawable.ic_verified_badge_gold
     else -> R.drawable.ic_verified_badge_blue
   }
 }
@@ -40,7 +39,6 @@ fun verifiedBadgeForRole(role: String?): Int {
 fun verifiedBadgeContentDescription(badgeDrawableRes: Int): String {
   return when (badgeDrawableRes) {
     R.drawable.ic_verified_badge_gold -> "Gold verified badge"
-    R.drawable.ic_verified_badge_green -> "Green verified badge"
     else -> "Blue verified badge"
   }
 }

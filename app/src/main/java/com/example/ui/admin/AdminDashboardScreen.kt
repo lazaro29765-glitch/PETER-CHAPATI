@@ -136,12 +136,11 @@ enum class AdminNavTab(val label: String, val icon: ImageVector) {
 fun AdminDashboardScreen(
   onSignOut: () -> Unit = {},
   onSwitchToCustomer: () -> Unit = {},
-  canSwitchToDeveloper: Boolean = false,
-  onSwitchToDeveloper: () -> Unit = {},
   verifyQrTokenAction: (suspend (String) -> QrVerificationOutcome)? = null,
   skipCameraPreviewForTest: Boolean = false,
   skipRepositoryInitForTest: Boolean = false,
   initialTab: AdminNavTab = AdminNavTab.HOME,
+  initialSettingsSection: AdminSettingsSection? = null,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -156,11 +155,6 @@ fun AdminDashboardScreen(
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
   var actionError by remember { mutableStateOf<AppError?>(null) }
-  val authorizedRole = if (canSwitchToDeveloper) {
-    UserSessionManager.ROLE_DEVELOPER
-  } else {
-    UserSessionManager.ROLE_STAFF
-  }
   val modePickerBlurRadius by animateDpAsState(
     targetValue = if (showModePicker) 20.dp else 0.dp,
     animationSpec = tween(durationMillis = 200),
@@ -246,7 +240,9 @@ fun AdminDashboardScreen(
           }
           AdminNavTab.SETTINGS -> {
             if (!skipRepositoryInitForTest) {
-              OrderRepository.refreshFromServer(context)
+              MenuRepository.refreshMenuFromFirestore(context, force = true)
+              StorefrontConfigRepository.refreshFromServer(context)
+              BusinessSettingsRepository(context).getBusinessSettings(forceRefresh = true)
             }
           }
         }
@@ -289,7 +285,6 @@ fun AdminDashboardScreen(
             .verticalScroll(rememberScrollState())
         ) {
           AdminTopHeader(
-            authorizedRole = authorizedRole,
             onProfileClick = { selectedTab = AdminNavTab.SETTINGS }
           )
         }
@@ -343,7 +338,7 @@ fun AdminDashboardScreen(
                         order = order,
                         newStatus = "REJECTED",
                         newPaymentStatus = "REJECTED",
-                        rejectionReason = "Payment mismatch / Declined by Staff"
+                        rejectionReason = "Payment mismatch / Declined by Admin"
                       ) { }
                     },
                     onMarkReady = { order ->
@@ -387,8 +382,8 @@ fun AdminDashboardScreen(
                 AdminNavTab.SETTINGS -> {
                   AdminSettingsTab(
                     onSignOut = onSignOut,
-                    canSwitchToDeveloper = canSwitchToDeveloper,
                     onOpenModePicker = { showModePicker = true },
+                    initialSection = initialSettingsSection,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
                 }
@@ -423,16 +418,12 @@ fun AdminDashboardScreen(
       exit = fadeOut(animationSpec = tween(150))
     ) {
       ModeSwitchBlurOverlay(
-        authorizedRole = authorizedRole,
-        currentActiveMode = UserSessionManager.ROLE_STAFF,
+        authorizedRole = UserSessionManager.ROLE_ADMIN,
+        currentActiveMode = UserSessionManager.ROLE_ADMIN,
         onSelectMode = { targetMode ->
           showModePicker = false
-          when (targetMode) {
-            UserSessionManager.ROLE_DEVELOPER -> {
-              if (canSwitchToDeveloper) onSwitchToDeveloper()
-            }
-            UserSessionManager.ROLE_CUSTOMER -> onSwitchToCustomer()
-            else -> Unit
+          if (targetMode == UserSessionManager.ROLE_CUSTOMER) {
+            onSwitchToCustomer()
           }
         },
         onDismiss = { showModePicker = false }
@@ -443,7 +434,6 @@ fun AdminDashboardScreen(
 
 @Composable
 private fun AdminTopHeader(
-  authorizedRole: String = UserSessionManager.ROLE_STAFF,
   onProfileClick: () -> Unit = {}
 ) {
   val context = LocalContext.current
@@ -454,40 +444,40 @@ private fun AdminTopHeader(
       null
     }
   }
-  val staffDisplayName = remember(currentUser) {
+  val adminDisplayName = remember(currentUser) {
     UserSessionManager.getCustomerName(context, "")
       .takeIf { it.isNotBlank() && it != "Valued Customer" }
       ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
       ?: UserSessionManager.getCustomerEmail(context, "")
         .substringBefore("@")
         .takeIf { it.isNotBlank() }
-      ?: "Staff"
+      ?: "Admin"
   }
-  val staffPhotoUrl = remember(currentUser) {
+  val adminPhotoUrl = remember(currentUser) {
     UserSessionManager.getUserPhotoUrl(context)
       ?: currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
   }
 
   BrandedWelcomeHeader(
-    userName = staffDisplayName,
-    userPhotoUrl = staffPhotoUrl,
+    userName = adminDisplayName,
+    userPhotoUrl = adminPhotoUrl,
     onAvatarClick = onProfileClick,
     cardTestTag = "admin_profile_header",
     avatarTestTag = "admin_header_user_avatar",
     usernameTestTag = "admin_header_username",
     badgeTestTag = "admin_verified_badge",
-    badgeDrawableRes = verifiedBadgeForRole(authorizedRole),
+    badgeDrawableRes = verifiedBadgeForRole(UserSessionManager.ROLE_ADMIN),
     trailingActions = {
       Surface(
         shape = RoundedCornerShape(9999.dp),
-        color = Color(0xFFDCFCE7),
-        modifier = Modifier.testTag("staff_role_badge")
+        color = Color(0xFFFEF3C7),
+        modifier = Modifier.testTag("admin_role_badge")
       ) {
         Text(
-          text = "Staff",
+          text = "Admin",
           fontSize = 11.sp,
           fontWeight = FontWeight.Bold,
-          color = Color(0xFF047857),
+          color = Color(0xFFB45309),
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
       }

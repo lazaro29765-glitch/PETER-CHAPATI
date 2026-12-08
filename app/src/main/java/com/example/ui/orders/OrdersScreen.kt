@@ -818,61 +818,27 @@ fun ActiveOrderCardView(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                       )
                     }
-                  } else {
-                    Surface(
-                      shape = RoundedCornerShape(9999.dp),
-                      color = Color(0xFFEFF6FF),
-                      modifier = Modifier.padding(top = 4.dp)
-                    ) {
-                      Text(
-                        text = "Delivery to: ${activeOrder.deliveryAddress?.takeIf { it.isNotBlank() } ?: "Current Location"}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandBlue,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                      )
-                    }
                   }
                 }
 
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                  if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-                    Surface(
-                      onClick = onShowOrderQr,
-                      shape = RoundedCornerShape(12.dp),
-                      color = BrandBlue.copy(alpha = 0.12f),
-                      border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
-                      modifier = Modifier
-                        .size(48.dp)
-                        .testTag("show_order_qr_button_${activeOrder.orderNumber}")
-                    ) {
-                      Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                          imageVector = Icons.Default.QrCode2,
-                          contentDescription = "Show order QR code",
-                          tint = BrandBlue,
-                          modifier = Modifier.size(24.dp)
-                        )
-                      }
-                    }
-                  }
-
-                  Box(
-                    contentAlignment = Alignment.Center,
+                if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+                  Surface(
+                    onClick = onShowOrderQr,
+                    shape = RoundedCornerShape(12.dp),
+                    color = BrandBlue.copy(alpha = 0.12f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
                     modifier = Modifier
-                      .size(40.dp)
-                      .clip(CircleShape)
-                      .background(Color(0xFFEFF6FF))
+                      .size(48.dp)
+                      .testTag("show_order_qr_button_${activeOrder.orderNumber}")
                   ) {
-                    Icon(
-                      imageVector = if (activeOrder.isDineIn) Icons.Default.Restaurant else Icons.Default.DeliveryDining,
-                      contentDescription = null,
-                      tint = BrandBlue,
-                      modifier = Modifier.size(24.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                      Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = "Show order QR code",
+                        tint = BrandBlue,
+                        modifier = Modifier.size(24.dp)
+                      )
+                    }
                   }
                 }
               }
@@ -1167,52 +1133,6 @@ private fun TimelineTracker(
           .testTag("timeline_step_ready_label"),
         textAlign = TextAlign.Center
       )
-    }
-
-    // Chapati-flipping loader shown continuously while the order is in the Cooking stage
-    AnimatedVisibility(
-      visible = isCookingStage,
-      enter = fadeIn(tween(220)),
-      exit = fadeOut(tween(180))
-    ) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFFFFFBEB),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFDE68A)),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 14.dp)
-          .testTag("order_cooking_stage_card")
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-          com.example.ui.components.PancakeFlipLoader(
-            loaderSize = 76.dp,
-            contentDescriptionText = "Cooking chapati",
-            modifier = Modifier.testTag("order_cooking_chapati_loader")
-          )
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Cooking your order",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color(0xFF92400E)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = "Flipping fresh chapatis until confirmed ready.",
-              fontSize = 11.5.sp,
-              color = Color(0xFFB45309),
-              lineHeight = 16.sp
-            )
-          }
-        }
-      }
     }
   }
 }

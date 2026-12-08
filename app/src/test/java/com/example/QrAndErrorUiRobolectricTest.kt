@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -555,7 +556,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.setContent {
       PeterChapatiTheme {
         if (!showCustomerView) {
-          com.example.ui.admin.DeveloperDashboardScreen(
+          AdminDashboardScreen(
             onSignOut = {},
             skipRepositoryInitForTest = true
           )
@@ -573,8 +574,10 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    // 1. Open Developer Menus tab -> verify '+' empty frame is visible
-    composeTestRule.onNodeWithTag("developer_nav_menus").performClick()
+    // 1. Open Admin Settings -> Menus & Products -> verify '+' empty frame is visible
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_add_product_frame").performScrollTo().assertIsDisplayed().performClick()
@@ -773,14 +776,14 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun ordersScreen_displaysOrderDeliveryAddressInsteadOfHardcodedCurrentLocation() {
+  fun ordersScreen_hidesDeliveryAddressLineAndMotorcycleIconEvenWhenOrderIsExpanded() {
     val selectedAddress = "Masaki, Chole Road"
     val order = ActiveOrder(
       orderId = "ord_addr_1",
       orderNumber = "ORD-ADDR-1",
       refNumber = "ORD-ADDR-1",
       orderedTime = "12:15 PM",
-      status = "PAYMENT_SUBMITTED",
+      status = "PREPARING",
       items = listOf(
         CartItem(
           id = "chapati",
@@ -796,7 +799,7 @@ class QrAndErrorUiRobolectricTest {
       totalSpent = 1200,
       fulfillmentType = "DELIVERY",
       deliveryAddress = selectedAddress,
-      paymentStatus = "PENDING_VERIFICATION"
+      paymentStatus = "VERIFIED"
     )
 
     composeTestRule.setContent {
@@ -811,14 +814,20 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("active_order_number_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("active_order_status_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
-    assertTrue(
-      "Delivery address details should stay hidden until the order is clicked",
-      composeTestRule.onAllNodesWithText("Delivery to: $selectedAddress").fetchSemanticsNodes().isEmpty()
-    )
+    assertTrue(composeTestRule.onAllNodesWithText("Delivery to: $selectedAddress").fetchSemanticsNodes().isEmpty())
 
     composeTestRule.onNodeWithTag("active_order_card_ORD-ADDR-1").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Delivery to: $selectedAddress").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_details_ORD-ADDR-1").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("show_order_qr_button_ORD-ADDR-1").performScrollTo().assertIsDisplayed()
+    assertTrue(
+      "Delivery address line must not be displayed inside active order card",
+      composeTestRule.onAllNodesWithText("Delivery to: $selectedAddress").fetchSemanticsNodes().isEmpty()
+    )
+    assertTrue(
+      "Motorcycle icon next to QR button must be removed",
+      composeTestRule.onAllNodesWithContentDescription("Delivery order").fetchSemanticsNodes().isEmpty()
+    )
   }
 
   @Test
@@ -1259,7 +1268,7 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.setContent {
         PeterChapatiTheme {
           if (!showCustomerView) {
-            com.example.ui.admin.DeveloperDashboardScreen(
+            AdminDashboardScreen(
               onSignOut = {},
               skipRepositoryInitForTest = true
             )
@@ -1269,8 +1278,10 @@ class QrAndErrorUiRobolectricTest {
         }
       }
 
-      // 1. Open Developer Menus tab
-      composeTestRule.onNodeWithTag("developer_nav_menus").performClick()
+      // 1. Open Admin Settings -> Menus & Products
+      composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("admin_settings_item_products").performScrollTo().performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("admin_product_settings_card").performScrollTo().assertIsDisplayed()
 
@@ -1408,7 +1419,7 @@ class QrAndErrorUiRobolectricTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
-  fun ordersScreen_showsCookingStageWithoutAccepted_andDisplaysChapatiLoaderUntilReady() {
+  fun ordersScreen_showsCookingStageWithoutAccepted_andOmitsChapatiFlippingAnimation() {
     composeTestRule.mainClock.autoAdvance = false
     var currentStatus by mutableStateOf("PAYMENT_SUBMITTED")
     var currentPaymentStatus by mutableStateOf("PENDING_VERIFICATION")
@@ -1438,7 +1449,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("active_order_card_ORD-COOK-101").performClick()
     composeTestRule.mainClock.advanceTimeBy(350L)
 
-    // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati loader yet
+    // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati animation
     composeTestRule.onNodeWithTag("timeline_step_placed_label").assertIsDisplayed()
     composeTestRule.onNodeWithTag("timeline_step_cooking_label").assertIsDisplayed()
     composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
@@ -1446,21 +1457,22 @@ class QrAndErrorUiRobolectricTest {
     assertTrue(composeTestRule.onAllNodesWithText("Accepted").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Stage 2: Admin accepts / prepares order -> Cooking stage shows chapati-flipping loader
+    // Stage 2: Admin accepts / prepares order -> Cooking step highlights without chapati-flipping loader card
     currentStatus = "PREPARING"
     currentPaymentStatus = "VERIFIED"
     composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(300L)
 
-    composeTestRule.onNodeWithTag("order_cooking_stage_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("order_cooking_chapati_loader").assertIsDisplayed()
-    composeTestRule.onNodeWithContentDescription("Cooking chapati", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("timeline_step_cooking_label").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Stage 3: Admin confirms done (READY) -> chapati-flipping loader disappears
+    // Stage 3: Admin confirms done (READY) -> remains clean without chapati-flipping loader
     currentStatus = "READY"
     composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(300L)
 
+    composeTestRule.onNodeWithTag("timeline_step_ready_label").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
   }
@@ -1560,7 +1572,9 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("active_order_details_ORD-COMPACT-2").assertIsDisplayed()
     composeTestRule.onNodeWithTag("show_order_qr_button_ORD-COMPACT-2").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("timeline_step_cooking_label").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("order_cooking_chapati_loader").performScrollTo().assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Delivery to:", substring = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithText("ITEMS (1)").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Total Amount").performScrollTo().assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_details_ORD-COMPACT-1").fetchSemanticsNodes().isEmpty())

@@ -71,17 +71,16 @@ object OrderRepository {
     val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
       val user = firebaseAuth.currentUser
       if (user != null) {
-        val isStaffOrDev = AuthRepository.isOperatingInStaffOrDeveloperMode(appContext, user)
-        startFirestoreSync(appContext, user.uid, isStaffOrDev)
+        val isAdminMode = AuthRepository.isOperatingInAdminMode(appContext, user)
+        startFirestoreSync(appContext, user.uid, isAdminMode)
         if (user.isEmailVerified) {
           repoScope.launch {
             val remoteRole = AuthRepository.refreshUserRole(appContext)
-            val remoteStaffOrDev = (remoteRole == UserSessionManager.ROLE_STAFF ||
-              remoteRole == UserSessionManager.ROLE_DEVELOPER) &&
+            val remoteAdminMode = remoteRole == UserSessionManager.ROLE_ADMIN &&
               !UserSessionManager.isViewingAsCustomer(appContext)
             val stillUser = AuthRepository.getCurrentUser()
-            if (stillUser?.uid == user.uid && remoteStaffOrDev != listeningAsAdmin) {
-              startFirestoreSync(appContext, user.uid, remoteStaffOrDev)
+            if (stillUser?.uid == user.uid && remoteAdminMode != listeningAsAdmin) {
+              startFirestoreSync(appContext, user.uid, remoteAdminMode)
             }
           }
         }
@@ -94,7 +93,7 @@ object OrderRepository {
     isInitialized = true
 
     auth.currentUser?.let { user ->
-      startFirestoreSync(appContext, user.uid, AuthRepository.isOperatingInStaffOrDeveloperMode(appContext, user))
+      startFirestoreSync(appContext, user.uid, AuthRepository.isOperatingInAdminMode(appContext, user))
     }
     StorefrontConfigRepository.startRealtimeSync(appContext)
   }
@@ -102,7 +101,7 @@ object OrderRepository {
   fun refreshSyncMode(context: Context) {
     val appContext = context.applicationContext
     val user = AuthRepository.getCurrentUser() ?: return
-    val opsMode = AuthRepository.isOperatingInStaffOrDeveloperMode(appContext, user)
+    val opsMode = AuthRepository.isOperatingInAdminMode(appContext, user)
     startFirestoreSync(appContext, user.uid, opsMode)
   }
 
@@ -187,7 +186,7 @@ object OrderRepository {
   ) {
     val currentUser = AuthRepository.getCurrentUser() ?: return
     if (currentUser.uid != listenerUid) return
-    val isCurrentlyOps = AuthRepository.isOperatingInStaffOrDeveloperMode(context, currentUser)
+    val isCurrentlyOps = AuthRepository.isOperatingInAdminMode(context, currentUser)
     if (isCurrentlyOps != listenerAsAdmin) return
     val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
     val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, currentRole)
@@ -208,13 +207,13 @@ object OrderRepository {
     }
 
     if (listenerAsAdmin) {
-      // Staff mode receives incoming new-order notifications; Developer mode stays isolated
-      if (effectiveRole == UserSessionManager.ROLE_STAFF) {
+      // Admin mode receives incoming new-order notifications; Customer progress alerts stay isolated
+      if (effectiveRole == UserSessionManager.ROLE_ADMIN) {
         for (order in activeList) {
           if (!knownOrderStatuses.containsKey(order.orderNumber) &&
             order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
           ) {
-            NotificationHelper.notifyStaffNewOrder(context, order.orderNumber)
+            NotificationHelper.notifyAdminNewOrder(context, order.orderNumber)
           }
         }
       }
@@ -285,7 +284,7 @@ object OrderRepository {
     startFirestoreSync(
       context = context.applicationContext,
       uid = user.uid,
-      asAdmin = AuthRepository.isOperatingInStaffOrDeveloperMode(context.applicationContext, user)
+      asAdmin = AuthRepository.isOperatingInAdminMode(context.applicationContext, user)
     )
   }
 
@@ -298,7 +297,7 @@ object OrderRepository {
     } ?: return Result.success(Unit)
 
     val appContext = context.applicationContext
-    val asAdmin = AuthRepository.isOperatingInStaffOrDeveloperMode(appContext, user)
+    val asAdmin = AuthRepository.isOperatingInAdminMode(appContext, user)
     return try {
       val db = FirebaseClient.getFirestore(appContext)
       val query = if (asAdmin) {

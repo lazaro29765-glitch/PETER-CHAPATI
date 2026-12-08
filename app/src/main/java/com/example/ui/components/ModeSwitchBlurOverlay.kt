@@ -56,7 +56,7 @@ import com.example.ui.theme.TextSubdued
 
 /**
  * Static circular revolving-arrows icon button placed directly after the username in Settings
- * for Staff and Developer accounts to change active view mode. Never shown to default Customers.
+ * for Admin accounts to change active view mode. Never shown to default Customers.
  */
 @Composable
 fun RevolvingModeChangeButton(
@@ -98,9 +98,7 @@ private data class SwitchableModeOption(
 
 /**
  * Frosted-glass overlay shown over the blurred screen when changing modes.
- * Displays only the modes the signed-in user is authorized to enter:
- * - Developer: Developer Mode, Staff Mode, Customer Mode
- * - Staff: Staff Mode, Customer Mode
+ * Displays the two modes an Admin can switch between: Admin Mode and Customer Mode.
  */
 @Composable
 fun ModeSwitchBlurOverlay(
@@ -112,46 +110,29 @@ fun ModeSwitchBlurOverlay(
 ) {
   val normalizedAuth = UserSessionManager.normalizeRole(authorizedRole)
   val normalizedCurrent = UserSessionManager.normalizeRole(currentActiveMode)
-  if (normalizedAuth != UserSessionManager.ROLE_DEVELOPER &&
-    normalizedAuth != UserSessionManager.ROLE_STAFF
-  ) {
+  if (normalizedAuth != UserSessionManager.ROLE_ADMIN) {
     return
   }
 
   BackHandler(onBack = onDismiss)
 
-  val options = remember(normalizedAuth) {
-    buildList {
-      if (normalizedAuth == UserSessionManager.ROLE_DEVELOPER) {
-        add(
-          SwitchableModeOption(
-            roleKey = UserSessionManager.ROLE_DEVELOPER,
-            title = "Developer Mode",
-            subtitle = "Menus, banners, analytics & team tools",
-            badgeRes = R.drawable.ic_verified_badge_gold,
-            testTag = "mode_option_developer"
-          )
-        )
-      }
-      add(
-        SwitchableModeOption(
-          roleKey = UserSessionManager.ROLE_STAFF,
-          title = "Staff Mode",
-          subtitle = "Confirm orders, scan QR codes & customers",
-          badgeRes = R.drawable.ic_verified_badge_green,
-          testTag = "mode_option_staff"
-        )
+  val options = remember {
+    listOf(
+      SwitchableModeOption(
+        roleKey = UserSessionManager.ROLE_ADMIN,
+        title = "Admin Mode",
+        subtitle = "Orders, analytics, menus, banners, QR & team tools",
+        badgeRes = R.drawable.ic_verified_badge_gold,
+        testTag = "mode_option_admin"
+      ),
+      SwitchableModeOption(
+        roleKey = UserSessionManager.ROLE_CUSTOMER,
+        title = "Customer Mode",
+        subtitle = "Order food and track your deliveries",
+        badgeRes = R.drawable.ic_verified_badge_blue,
+        testTag = "mode_option_customer"
       )
-      add(
-        SwitchableModeOption(
-          roleKey = UserSessionManager.ROLE_CUSTOMER,
-          title = "Customer Mode",
-          subtitle = "Order food and track your deliveries",
-          badgeRes = R.drawable.ic_verified_badge_blue,
-          testTag = "mode_option_customer"
-        )
-      )
-    }
+    )
   }
 
   val scrimBrush = remember {

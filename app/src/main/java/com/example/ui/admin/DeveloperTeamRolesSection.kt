@@ -79,7 +79,7 @@ fun DeveloperTeamRolesSection(
   val coroutineScope = rememberCoroutineScope()
 
   var targetEmail by remember { mutableStateOf("") }
-  var selectedRole by remember { mutableStateOf(UserSessionManager.ROLE_STAFF) }
+  var selectedRole by remember { mutableStateOf(UserSessionManager.ROLE_ADMIN) }
   var isSubmitting by remember { mutableStateOf(false) }
   var statusMessage by remember { mutableStateOf<String?>(null) }
   var errorBanner by remember { mutableStateOf<AppError?>(null) }
@@ -89,7 +89,7 @@ fun DeveloperTeamRolesSection(
   LaunchedEffect(skipRepositoryInitForTest) {
     if (skipRepositoryInitForTest) return@LaunchedEffect
     val user = AuthRepository.getCurrentUser() ?: return@LaunchedEffect
-    if (!AuthRepository.isAuthorizedDeveloper(context, user)) return@LaunchedEffect
+    if (!AuthRepository.isAuthorizedAdmin(context, user)) return@LaunchedEffect
     val repo = FirestoreUserRepository(context)
     launch {
       repo.observeRoleAssignments()
@@ -136,11 +136,7 @@ fun DeveloperTeamRolesSection(
       )
       isSubmitting = false
       result.onSuccess {
-        val label = when (selectedRole) {
-          UserSessionManager.ROLE_DEVELOPER -> "Developer"
-          UserSessionManager.ROLE_STAFF -> "Staff"
-          else -> "Customer"
-        }
+        val label = if (selectedRole == UserSessionManager.ROLE_ADMIN) "Admin" else "Customer"
         statusMessage = "$cleanEmail is now assigned as $label."
         targetEmail = ""
       }.onFailure { throwable ->
@@ -199,7 +195,7 @@ fun DeveloperTeamRolesSection(
             color = TextOnSurface
           )
           Text(
-            text = "Assign a verified Google account email as Staff (orders, analytics, customers, QR scan) or Developer (menus, images, banners, settings & roles). When they sign in with Google Sign-In, their mode opens automatically.",
+            text = "Assign a verified Google account email as Admin (orders, analytics, customers, QR scan, menus, banners, notifications & team roles) or Customer. When they sign in, Admins open Admin Mode automatically and can switch to Customer Mode to place orders.",
             fontSize = 12.sp,
             color = TextSubdued,
             lineHeight = 17.sp
@@ -234,7 +230,7 @@ fun DeveloperTeamRolesSection(
             modifier = Modifier.size(20.dp)
           )
           Text(
-            text = "Add Staff or Developer",
+            text = "Add Admin or Customer",
             fontSize = 15.5.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface
@@ -348,8 +344,7 @@ fun DeveloperTeamRolesSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             listOf(
-              Triple(UserSessionManager.ROLE_STAFF, "Staff", "developer_role_chip_staff"),
-              Triple(UserSessionManager.ROLE_DEVELOPER, "Developer", "developer_role_chip_developer"),
+              Triple(UserSessionManager.ROLE_ADMIN, "Admin", "developer_role_chip_admin"),
               Triple(UserSessionManager.ROLE_CUSTOMER, "Customer", "developer_role_chip_customer")
             ).forEach { (roleValue, label, chipTag) ->
               val isSelected = selectedRole == roleValue
@@ -452,7 +447,7 @@ fun DeveloperTeamRolesSection(
 
         if (roleAssignments.isEmpty()) {
           Text(
-            text = "No extra Staff or Developer emails assigned yet. Owner developer accounts remain active automatically.",
+            text = "No extra Admin emails assigned yet. Owner admin accounts remain active automatically.",
             fontSize = 12.sp,
             color = TextSubdued,
             lineHeight = 17.sp
@@ -464,7 +459,7 @@ fun DeveloperTeamRolesSection(
             }
             val cleanEmail = assignment.email.trim().lowercase()
             val normalizedRole = UserSessionManager.normalizeRole(assignment.role)
-            val isBootstrapOwner = UserSessionManager.isWhitelistedDeveloperEmail(cleanEmail)
+            val isBootstrapOwner = UserSessionManager.isWhitelistedAdminEmail(cleanEmail)
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -488,25 +483,17 @@ fun DeveloperTeamRolesSection(
                 )
                 Surface(
                   shape = RoundedCornerShape(9999.dp),
-                  color = when (normalizedRole) {
-                    UserSessionManager.ROLE_DEVELOPER -> BrandBlue.copy(alpha = 0.12f)
-                    UserSessionManager.ROLE_STAFF -> Color(0xFFDCFCE7)
-                    else -> SecondaryContainer
+                  color = if (normalizedRole == UserSessionManager.ROLE_ADMIN) {
+                    Color(0xFFFEF3C7)
+                  } else {
+                    SecondaryContainer
                   }
                 ) {
                   Text(
-                    text = when (normalizedRole) {
-                      UserSessionManager.ROLE_DEVELOPER -> "Developer"
-                      UserSessionManager.ROLE_STAFF -> "Staff"
-                      else -> "Customer"
-                    },
+                    text = if (normalizedRole == UserSessionManager.ROLE_ADMIN) "Admin" else "Customer",
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = when (normalizedRole) {
-                      UserSessionManager.ROLE_DEVELOPER -> BrandBlue
-                      UserSessionManager.ROLE_STAFF -> Color(0xFF047857)
-                      else -> TextSubdued
-                    },
+                    color = if (normalizedRole == UserSessionManager.ROLE_ADMIN) Color(0xFFB45309) else TextSubdued,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                   )
                 }

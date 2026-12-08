@@ -129,16 +129,15 @@ fun AdminCustomersTab(
   }
 
   var isAuthorizedOperations by remember(currentUser) {
-    mutableStateOf(AuthRepository.isAuthorizedOperationsUser(context, currentUser))
+    mutableStateOf(AuthRepository.isAuthorizedAdmin(context, currentUser))
   }
 
   LaunchedEffect(currentUser?.uid) {
     val user = currentUser
-    isAuthorizedOperations = AuthRepository.isAuthorizedOperationsUser(context, user)
+    isAuthorizedOperations = AuthRepository.isAuthorizedAdmin(context, user)
     if (user != null && user.isEmailVerified) {
       val refreshed = AuthRepository.refreshUserRole(context)
-      isAuthorizedOperations = refreshed == UserSessionManager.ROLE_STAFF ||
-        refreshed == UserSessionManager.ROLE_DEVELOPER
+      isAuthorizedOperations = refreshed == UserSessionManager.ROLE_ADMIN
     }
   }
 
@@ -162,8 +161,8 @@ fun AdminCustomersTab(
       users
         .map { user ->
           val key = user.uid.ifBlank { user.id }
-          val resolvedRole = if (UserSessionManager.isWhitelistedDeveloperEmail(user.email)) {
-            UserSessionManager.ROLE_DEVELOPER
+          val resolvedRole = if (UserSessionManager.isWhitelistedAdminEmail(user.email)) {
+            UserSessionManager.ROLE_ADMIN
           } else {
             UserSessionManager.normalizeRole(user.role)
           }
@@ -259,7 +258,7 @@ fun AdminCustomersTab(
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Default.People,
-                contentDescription = "Staff customer directory",
+                contentDescription = "Admin customer directory",
                 tint = BrandBlue,
                 modifier = Modifier.size(26.dp)
               )
@@ -267,16 +266,16 @@ fun AdminCustomersTab(
           }
 
           Text(
-            text = if (currentUser == null) "Staff Sign-In Required" else "Staff Account Required",
+            text = if (currentUser == null) "Admin Sign-In Required" else "Admin Account Required",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = TextOnSurface
           )
           Text(
             text = if (currentUser == null) {
-              "Sign in with your authorized Staff Google account to view registered customers and their order counts."
+              "Sign in with your authorized Admin Google account to view registered customers and their order counts."
             } else {
-              "Signed in as ${currentUser?.email ?: "guest"}. Please sign in with an authorized Staff Google account."
+              "Signed in as ${currentUser?.email ?: "guest"}. Please sign in with an authorized Admin Google account."
             },
             fontSize = 12.5.sp,
             color = TextSubdued,
@@ -312,10 +311,9 @@ fun AdminCustomersTab(
                       is FirebaseAuthResult.Success -> {
                         isSigningIn = false
                         val normalizedRole = UserSessionManager.normalizeRole(fbResult.role)
-                        val allowed = normalizedRole == UserSessionManager.ROLE_STAFF ||
-                          normalizedRole == UserSessionManager.ROLE_DEVELOPER
+                        val allowed = normalizedRole == UserSessionManager.ROLE_ADMIN
                         if (!allowed) {
-                          authError = "${fbResult.email} is not an authorized verified Staff account."
+                          authError = "${fbResult.email} is not an authorized verified Admin account."
                         } else {
                           isAuthorizedOperations = true
                         }
@@ -502,25 +500,18 @@ internal fun RegisteredCustomerRowCard(
       val displayName = user.fullName.ifBlank {
         user.email.substringBefore("@").ifBlank { "Registered Customer" }
       }
-      val normalizedRole = if (UserSessionManager.isWhitelistedDeveloperEmail(user.email)) {
-        UserSessionManager.ROLE_DEVELOPER
+      val normalizedRole = if (UserSessionManager.isWhitelistedAdminEmail(user.email)) {
+        UserSessionManager.ROLE_ADMIN
       } else {
         UserSessionManager.normalizeRole(user.role)
       }
       val (roleLabel, badgeResId, tagBgColor, tagTextColor, tagBorderColor) = when (normalizedRole) {
-        UserSessionManager.ROLE_DEVELOPER -> CustomerRoleVisualStyle(
-          label = "Developer",
+        UserSessionManager.ROLE_ADMIN -> CustomerRoleVisualStyle(
+          label = "Admin",
           badgeRes = R.drawable.ic_verified_badge_gold,
           backgroundColor = Color(0xFFFEF3C7),
           textColor = Color(0xFFB45309),
           borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
-        )
-        UserSessionManager.ROLE_STAFF -> CustomerRoleVisualStyle(
-          label = "Staff",
-          badgeRes = R.drawable.ic_verified_badge_green,
-          backgroundColor = Color(0xFFDCFCE7),
-          textColor = Color(0xFF047857),
-          borderColor = Color(0xFF16A34A).copy(alpha = 0.30f)
         )
         else -> CustomerRoleVisualStyle(
           label = "Customer",

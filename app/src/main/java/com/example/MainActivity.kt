@@ -44,7 +44,6 @@ import com.example.data.firebase.FirebaseClient
 import com.example.model.CartItem
 import com.example.ui.account.AccountScreen
 import com.example.ui.admin.AdminDashboardScreen
-import com.example.ui.admin.DeveloperDashboardScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
 import com.example.ui.cart.CartScreen
@@ -74,8 +73,7 @@ enum class AppFlowState {
   ONBOARDING,
   AUTH,
   MAIN,
-  STAFF,
-  DEVELOPER
+  ADMIN
 }
 
 class MainActivity : ComponentActivity() {
@@ -252,13 +250,8 @@ fun MainAppNavHost(
   ): AppPortal {
     if (!isSignedInProvider()) return AppPortal.AUTH
     return when (UserSessionManager.normalizeRole(authorizedRole)) {
-      UserSessionManager.ROLE_DEVELOPER -> when (overrideMode) {
-        UserSessionManager.ROLE_CUSTOMER -> AppPortal.CUSTOMER
-        UserSessionManager.ROLE_STAFF -> AppPortal.STAFF
-        else -> AppPortal.DEVELOPER
-      }
-      UserSessionManager.ROLE_STAFF -> {
-        if (overrideMode == UserSessionManager.ROLE_CUSTOMER) AppPortal.CUSTOMER else AppPortal.STAFF
+      UserSessionManager.ROLE_ADMIN -> {
+        if (overrideMode == UserSessionManager.ROLE_CUSTOMER) AppPortal.CUSTOMER else AppPortal.ADMIN
       }
       else -> AppPortal.CUSTOMER
     }
@@ -292,26 +285,8 @@ fun MainAppNavHost(
     }
 
     when (AuthRepository.resolvePortal(isSignedIn = true, role = normalizedRole)) {
-      AppPortal.DEVELOPER -> {
-        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_DEVELOPER)
-        currentTab = NavigationTab.HOME
-        selectedProductCategory = null
-        val appliedOverride = when (persistedOverride) {
-          UserSessionManager.ROLE_CUSTOMER -> UserSessionManager.ROLE_CUSTOMER
-          UserSessionManager.ROLE_STAFF -> UserSessionManager.ROLE_STAFF
-          else -> null
-        }
-        viewModeOverride = appliedOverride
-        UserSessionManager.setActiveViewModeOverride(context, appliedOverride)
-        OrderRepository.refreshSyncMode(context)
-        appFlowState = when (appliedOverride) {
-          UserSessionManager.ROLE_CUSTOMER -> AppFlowState.MAIN
-          UserSessionManager.ROLE_STAFF -> AppFlowState.STAFF
-          else -> AppFlowState.DEVELOPER
-        }
-      }
-      AppPortal.STAFF -> {
-        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_STAFF)
+      AppPortal.ADMIN -> {
+        UserSessionManager.setUserRole(context, UserSessionManager.ROLE_ADMIN)
         currentTab = NavigationTab.HOME
         selectedProductCategory = null
         val appliedOverride = if (persistedOverride == UserSessionManager.ROLE_CUSTOMER) {
@@ -325,7 +300,7 @@ fun MainAppNavHost(
         appFlowState = if (appliedOverride == UserSessionManager.ROLE_CUSTOMER) {
           AppFlowState.MAIN
         } else {
-          AppFlowState.STAFF
+          AppFlowState.ADMIN
         }
       }
       AppPortal.CUSTOMER -> {
@@ -353,9 +328,7 @@ fun MainAppNavHost(
 
   fun switchToCustomerMode() {
     val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
-    if (authorizedRole != UserSessionManager.ROLE_STAFF &&
-      authorizedRole != UserSessionManager.ROLE_DEVELOPER
-    ) {
+    if (authorizedRole != UserSessionManager.ROLE_ADMIN) {
       return
     }
     UserSessionManager.setActiveViewModeOverride(context, UserSessionManager.ROLE_CUSTOMER)
@@ -366,29 +339,9 @@ fun MainAppNavHost(
     appFlowState = AppFlowState.MAIN
   }
 
-  fun switchToStaffMode() {
+  fun switchToAdminMode() {
     val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
-    if (authorizedRole != UserSessionManager.ROLE_STAFF &&
-      authorizedRole != UserSessionManager.ROLE_DEVELOPER
-    ) {
-      return
-    }
-    val nextOverride = if (authorizedRole == UserSessionManager.ROLE_DEVELOPER) {
-      UserSessionManager.ROLE_STAFF
-    } else {
-      null
-    }
-    UserSessionManager.setActiveViewModeOverride(context, nextOverride)
-    viewModeOverride = nextOverride
-    currentTab = NavigationTab.HOME
-    selectedProductCategory = null
-    OrderRepository.refreshSyncMode(context)
-    appFlowState = AppFlowState.STAFF
-  }
-
-  fun switchToDeveloperMode() {
-    val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
-    if (authorizedRole != UserSessionManager.ROLE_DEVELOPER) {
+    if (authorizedRole != UserSessionManager.ROLE_ADMIN) {
       return
     }
     UserSessionManager.setActiveViewModeOverride(context, null)
@@ -396,19 +349,17 @@ fun MainAppNavHost(
     currentTab = NavigationTab.HOME
     selectedProductCategory = null
     OrderRepository.refreshSyncMode(context)
-    appFlowState = AppFlowState.DEVELOPER
+    appFlowState = AppFlowState.ADMIN
   }
 
   fun switchBackToOperationsMode() {
     val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
-    when (authorizedRole) {
-      UserSessionManager.ROLE_DEVELOPER -> switchToDeveloperMode()
-      UserSessionManager.ROLE_STAFF -> switchToStaffMode()
-      else -> {
-        viewModeOverride = null
-        UserSessionManager.setActiveViewModeOverride(context, null)
-        appFlowState = AppFlowState.MAIN
-      }
+    if (authorizedRole == UserSessionManager.ROLE_ADMIN) {
+      switchToAdminMode()
+    } else {
+      viewModeOverride = null
+      UserSessionManager.setActiveViewModeOverride(context, null)
+      appFlowState = AppFlowState.MAIN
     }
   }
 
@@ -418,8 +369,7 @@ fun MainAppNavHost(
     } else {
       val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
       when (effectivePortalForRole(authorizedRole)) {
-        AppPortal.DEVELOPER -> appFlowState = AppFlowState.DEVELOPER
-        AppPortal.STAFF -> appFlowState = AppFlowState.STAFF
+        AppPortal.ADMIN -> appFlowState = AppFlowState.ADMIN
         AppPortal.CUSTOMER -> currentTab = tab
         AppPortal.AUTH -> routeToAuth("Please sign in to continue.")
       }
@@ -439,10 +389,7 @@ fun MainAppNavHost(
         if (user == null) {
           clearInMemoryCustomerState()
           OrderRepository.stopFirestoreSync()
-          if (appFlowState == AppFlowState.MAIN ||
-            appFlowState == AppFlowState.STAFF ||
-            appFlowState == AppFlowState.DEVELOPER
-          ) {
+          if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.ADMIN) {
             currentTab = NavigationTab.HOME
             authNotice = null
             currentAuthDestination = AuthDestination.Login
@@ -453,17 +400,8 @@ fun MainAppNavHost(
           fun applyRoleToFlow(resolvedRole: String) {
             val normalized = UserSessionManager.normalizeRole(resolvedRole)
             val targetPortal = when (normalized) {
-              UserSessionManager.ROLE_DEVELOPER -> when (viewModeOverride) {
-                UserSessionManager.ROLE_CUSTOMER -> AppFlowState.MAIN
-                UserSessionManager.ROLE_STAFF -> AppFlowState.STAFF
-                else -> AppFlowState.DEVELOPER
-              }
-              UserSessionManager.ROLE_STAFF -> {
-                if (viewModeOverride == UserSessionManager.ROLE_STAFF) {
-                  viewModeOverride = null
-                  UserSessionManager.setActiveViewModeOverride(context, null)
-                }
-                if (viewModeOverride == UserSessionManager.ROLE_CUSTOMER) AppFlowState.MAIN else AppFlowState.STAFF
+              UserSessionManager.ROLE_ADMIN -> {
+                if (viewModeOverride == UserSessionManager.ROLE_CUSTOMER) AppFlowState.MAIN else AppFlowState.ADMIN
               }
               else -> {
                 viewModeOverride = null
@@ -471,10 +409,7 @@ fun MainAppNavHost(
                 AppFlowState.MAIN
               }
             }
-            if (appFlowState == AppFlowState.MAIN ||
-              appFlowState == AppFlowState.STAFF ||
-              appFlowState == AppFlowState.DEVELOPER
-            ) {
+            if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.ADMIN) {
               if (appFlowState != targetPortal) {
                 if (targetPortal == AppFlowState.MAIN) {
                   currentTab = NavigationTab.HOME
@@ -548,10 +483,7 @@ fun MainAppNavHost(
   var hasRequestedNotificationPermission by remember { mutableStateOf(false) }
   var hasRequestedLocationPermission by remember { mutableStateOf(false) }
   LaunchedEffect(appFlowState) {
-    if (appFlowState != AppFlowState.MAIN &&
-      appFlowState != AppFlowState.STAFF &&
-      appFlowState != AppFlowState.DEVELOPER
-    ) return@LaunchedEffect
+    if (appFlowState != AppFlowState.MAIN && appFlowState != AppFlowState.ADMIN) return@LaunchedEffect
 
     val neededPermissions = mutableListOf<String>()
     if (!hasRequestedNotificationPermission) {
@@ -581,10 +513,9 @@ fun MainAppNavHost(
   if (currentAuthDestination != null ||
     appFlowState == AppFlowState.ONBOARDING ||
     appFlowState == AppFlowState.AUTH ||
-    appFlowState == AppFlowState.STAFF ||
-    appFlowState == AppFlowState.DEVELOPER
+    appFlowState == AppFlowState.ADMIN
   ) {
-    // Onboarding, Root Auth, Staff, and Developer preserve their own flow; no Back shortcut to Customer Home
+    // Onboarding, Root Auth, and Admin preserve their own flow; no Back shortcut to Customer Home
   } else if (selectedProductCategory != null) {
     BackHandler {
       selectedProductCategory = null
@@ -723,39 +654,16 @@ fun MainAppNavHost(
       )
     }
 
-    AppFlowState.STAFF -> {
+    AppFlowState.ADMIN -> {
       val currentRole = UserSessionManager.normalizeRole(resolvedUserRole())
-      val hasVerifiedStaffSession = isSignedInProvider() &&
-        (currentRole == UserSessionManager.ROLE_STAFF || currentRole == UserSessionManager.ROLE_DEVELOPER)
-      if (!hasVerifiedStaffSession) {
+      val hasVerifiedAdminSession = isSignedInProvider() && currentRole == UserSessionManager.ROLE_ADMIN
+      if (!hasVerifiedAdminSession) {
         LaunchedEffect(currentRole) {
           routeToAuth()
         }
       } else {
         AdminDashboardScreen(
           onSignOut = { handleSignOut() },
-          onSwitchToCustomer = { switchToCustomerMode() },
-          canSwitchToDeveloper = currentRole == UserSessionManager.ROLE_DEVELOPER,
-          onSwitchToDeveloper = { switchToDeveloperMode() }
-        )
-      }
-    }
-
-    AppFlowState.DEVELOPER -> {
-      val currentRole = UserSessionManager.normalizeRole(resolvedUserRole())
-      val hasVerifiedDeveloperSession = isSignedInProvider() && currentRole == UserSessionManager.ROLE_DEVELOPER
-      if (!hasVerifiedDeveloperSession) {
-        LaunchedEffect(currentRole) {
-          if (isSignedInProvider() && currentRole == UserSessionManager.ROLE_STAFF) {
-            appFlowState = AppFlowState.STAFF
-          } else {
-            routeToAuth()
-          }
-        }
-      } else {
-        DeveloperDashboardScreen(
-          onSignOut = { handleSignOut() },
-          onSwitchToStaff = { switchToStaffMode() },
           onSwitchToCustomer = { switchToCustomerMode() }
         )
       }
@@ -764,20 +672,15 @@ fun MainAppNavHost(
     AppFlowState.MAIN -> {
       val signedIn = isSignedInProvider()
       val authorizedRole = UserSessionManager.normalizeRole(resolvedUserRole())
-      val canSwitchToOperations = authorizedRole == UserSessionManager.ROLE_STAFF ||
-        authorizedRole == UserSessionManager.ROLE_DEVELOPER
+      val canSwitchToOperations = authorizedRole == UserSessionManager.ROLE_ADMIN
       val effectivePortal = effectivePortalForRole(authorizedRole)
       if (!signedIn) {
         LaunchedEffect(Unit) {
           routeToAuth()
         }
-      } else if (effectivePortal == AppPortal.DEVELOPER) {
+      } else if (effectivePortal == AppPortal.ADMIN) {
         LaunchedEffect(Unit) {
-          appFlowState = AppFlowState.DEVELOPER
-        }
-      } else if (effectivePortal == AppPortal.STAFF) {
-        LaunchedEffect(Unit) {
-          appFlowState = AppFlowState.STAFF
+          appFlowState = AppFlowState.ADMIN
         }
       } else {
         val cartFlyController = rememberCartFlyController()
@@ -915,11 +818,6 @@ fun MainAppNavHost(
                   },
                   switchableOperationsRole = if (isLoggedIn && signedIn && canSwitchToOperations) authorizedRole else null,
                   onSwitchBackToOperationsRole = { switchBackToOperationsMode() },
-                  onSwitchToStaffMode = if (isLoggedIn && signedIn && authorizedRole == UserSessionManager.ROLE_DEVELOPER) {
-                    { switchToStaffMode() }
-                  } else {
-                    null
-                  },
                   onLogout = { handleSignOut() }
                 )
               }

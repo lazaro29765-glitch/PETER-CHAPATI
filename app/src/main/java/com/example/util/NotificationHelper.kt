@@ -14,22 +14,20 @@ import com.example.data.UserSessionManager
 
 enum class NotificationAudience {
   CUSTOMER,
-  STAFF,
-  DEVELOPER
+  ADMIN
 }
 
 /**
  * Global Notification System for PETER CHAPATI.
- * Enforces strict role isolation across Customer, Staff, and Developer modes:
+ * Enforces strict role isolation between Customer and Admin modes:
  * - Customers receive only customer order progress alerts.
- * - Staff receive incoming customer order alerts (never customer progress notifications).
- * - Developers are isolated from customer order alerts.
+ * - Admins in Admin Mode receive incoming customer order alerts (never customer progress notifications).
  */
 object NotificationHelper {
   private const val CHANNEL_ID_CUSTOMER = "peter_chapati_orders"
   private const val CHANNEL_NAME_CUSTOMER = "Order Updates"
-  private const val CHANNEL_ID_STAFF = "peter_chapati_staff_orders"
-  private const val CHANNEL_NAME_STAFF = "Incoming Kitchen Orders"
+  private const val CHANNEL_ID_ADMIN = "peter_chapati_admin_orders"
+  private const val CHANNEL_NAME_ADMIN = "Incoming Kitchen Orders"
   private const val BRAND_ACCENT_COLOR = 0xFFE87A00.toInt()
 
   fun createNotificationChannel(
@@ -37,11 +35,11 @@ object NotificationHelper {
     audience: NotificationAudience = NotificationAudience.CUSTOMER
   ) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val isStaffChannel = audience == NotificationAudience.STAFF || audience == NotificationAudience.DEVELOPER
-      val channelId = if (isStaffChannel) CHANNEL_ID_STAFF else CHANNEL_ID_CUSTOMER
-      val channelName = if (isStaffChannel) CHANNEL_NAME_STAFF else CHANNEL_NAME_CUSTOMER
-      val channelDesc = if (isStaffChannel) {
-        "Alerts for incoming customer orders awaiting staff review"
+      val isAdminChannel = audience == NotificationAudience.ADMIN
+      val channelId = if (isAdminChannel) CHANNEL_ID_ADMIN else CHANNEL_ID_CUSTOMER
+      val channelName = if (isAdminChannel) CHANNEL_NAME_ADMIN else CHANNEL_NAME_CUSTOMER
+      val channelDesc = if (isAdminChannel) {
+        "Alerts for incoming customer orders awaiting admin review"
       } else {
         "Live status updates and alerts for your orders"
       }
@@ -80,31 +78,33 @@ object NotificationHelper {
     val currentUser = AuthRepository.getCurrentUser()
     if (currentUser != null) {
       val authorizedRole = AuthRepository.resolveRoleForUser(context, currentUser)
-      val effectiveRole = if (AuthRepository.isAuthorizedOperationsUser(context, currentUser)) {
+      val effectiveRole = if (AuthRepository.isAuthorizedAdmin(context, currentUser)) {
         UserSessionManager.resolveEffectivePortalRole(context, authorizedRole)
       } else {
         UserSessionManager.ROLE_CUSTOMER
       }
-      return when (effectiveRole) {
-        UserSessionManager.ROLE_DEVELOPER -> NotificationAudience.DEVELOPER
-        UserSessionManager.ROLE_STAFF -> NotificationAudience.STAFF
-        else -> NotificationAudience.CUSTOMER
+      return if (effectiveRole == UserSessionManager.ROLE_ADMIN) {
+        NotificationAudience.ADMIN
+      } else {
+        NotificationAudience.CUSTOMER
       }
     }
 
     if (UserSessionManager.isLoggedIn(context)) {
       val cachedEmail = UserSessionManager.getCustomerEmail(context)
-      val authorizedRole = when {
-        UserSessionManager.isWhitelistedDeveloperEmail(cachedEmail) ||
-          UserSessionManager.isDeveloper(context) -> UserSessionManager.ROLE_DEVELOPER
-        UserSessionManager.isStaff(context) -> UserSessionManager.ROLE_STAFF
-        else -> UserSessionManager.ROLE_CUSTOMER
+      val authorizedRole = if (
+        UserSessionManager.isWhitelistedAdminEmail(cachedEmail) ||
+        UserSessionManager.isAdmin(context)
+      ) {
+        UserSessionManager.ROLE_ADMIN
+      } else {
+        UserSessionManager.ROLE_CUSTOMER
       }
       val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, authorizedRole)
-      return when (effectiveRole) {
-        UserSessionManager.ROLE_DEVELOPER -> NotificationAudience.DEVELOPER
-        UserSessionManager.ROLE_STAFF -> NotificationAudience.STAFF
-        else -> NotificationAudience.CUSTOMER
+      return if (effectiveRole == UserSessionManager.ROLE_ADMIN) {
+        NotificationAudience.ADMIN
+      } else {
+        NotificationAudience.CUSTOMER
       }
     }
     return null
@@ -130,8 +130,8 @@ object NotificationHelper {
     audience: NotificationAudience = NotificationAudience.CUSTOMER
   ): android.app.Notification {
     createNotificationChannel(context, audience)
-    val channelId = if (audience == NotificationAudience.STAFF || audience == NotificationAudience.DEVELOPER) {
-      CHANNEL_ID_STAFF
+    val channelId = if (audience == NotificationAudience.ADMIN) {
+      CHANNEL_ID_ADMIN
     } else {
       CHANNEL_ID_CUSTOMER
     }
@@ -169,26 +169,22 @@ object NotificationHelper {
   }
 
   // ==========================================
-  // STAFF-ONLY NOTIFICATIONS
+  // ADMIN-ONLY NOTIFICATIONS
   // ==========================================
 
-  fun notifyStaffNewOrder(context: Context, orderNumber: String) {
+  fun notifyAdminNewOrder(context: Context, orderNumber: String) {
     showNotification(
       context = context,
       title = "New Customer Order",
-      message = "Order $orderNumber has been received and is awaiting staff review.",
-      notificationId = orderNotificationId("staff_$orderNumber"),
-      audience = NotificationAudience.STAFF
+      message = "Order $orderNumber has been received and is awaiting admin review.",
+      notificationId = orderNotificationId("admin_$orderNumber"),
+      audience = NotificationAudience.ADMIN
     )
-  }
-
-  fun notifyAdminNewOrder(context: Context, orderNumber: String) {
-    notifyStaffNewOrder(context, orderNumber)
   }
 
   @Suppress("UNUSED_PARAMETER")
   fun notifyNewOrder(context: Context, orderNumber: String, customerName: String = "") {
-    notifyStaffNewOrder(context = context, orderNumber = orderNumber)
+    notifyAdminNewOrder(context = context, orderNumber = orderNumber)
   }
 
   // ==========================================

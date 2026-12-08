@@ -66,10 +66,9 @@ object UserSessionManager {
   private const val KEY_SAVED_PAYMENT_METHODS_JSON = "saved_payment_methods_json"
 
   const val ROLE_CUSTOMER = "CUSTOMER"
-  const val ROLE_STAFF = "STAFF"
-  const val ROLE_DEVELOPER = "DEVELOPER"
+  const val ROLE_ADMIN = "ADMIN"
 
-  private val BOOTSTRAP_DEVELOPER_EMAILS = setOf(
+  private val BOOTSTRAP_ADMIN_EMAILS = setOf(
     "peterchapati.dev@gmail.com",
     "lazarobenitho.dev@gmail.com"
   )
@@ -80,18 +79,15 @@ object UserSessionManager {
 
   fun normalizeRole(role: String?): String {
     return when (role?.trim()?.uppercase()) {
-      ROLE_DEVELOPER, "ADMIN" -> ROLE_DEVELOPER
-      ROLE_STAFF -> ROLE_STAFF
+      ROLE_ADMIN, "DEVELOPER", "STAFF" -> ROLE_ADMIN
       else -> ROLE_CUSTOMER
     }
   }
 
-  fun isWhitelistedDeveloperEmail(email: String?): Boolean {
+  fun isWhitelistedAdminEmail(email: String?): Boolean {
     if (email.isNullOrBlank()) return false
-    return BOOTSTRAP_DEVELOPER_EMAILS.contains(email.trim().lowercase())
+    return BOOTSTRAP_ADMIN_EMAILS.contains(email.trim().lowercase())
   }
-
-  fun isWhitelistedAdminEmail(email: String?): Boolean = isWhitelistedDeveloperEmail(email)
 
   fun getUserRole(context: Context): String {
     return normalizeRole(getPrefs(context).getString(KEY_USER_ROLE, ROLE_CUSTOMER))
@@ -101,55 +97,33 @@ object UserSessionManager {
     getPrefs(context).edit().putString(KEY_USER_ROLE, normalizeRole(role)).apply()
   }
 
-  fun isDeveloper(context: Context): Boolean {
-    return getUserRole(context) == ROLE_DEVELOPER
-  }
-
-  fun isStaff(context: Context): Boolean {
-    return getUserRole(context) == ROLE_STAFF
-  }
-
-  fun isOperationsOrDeveloper(context: Context): Boolean {
-    val role = getUserRole(context)
-    return role == ROLE_STAFF || role == ROLE_DEVELOPER
-  }
-
   fun isAdmin(context: Context): Boolean {
-    return isOperationsOrDeveloper(context)
+    return getUserRole(context) == ROLE_ADMIN
   }
 
   /**
    * Customers ALWAYS remain customers.
-   * Staff can switch between Staff and Customer modes.
-   * Developers can switch between Developer, Staff, and Customer modes.
+   * Admins default to Admin Mode and can temporarily switch to Customer Mode when placing orders.
    */
   fun getActiveViewModeOverride(context: Context): String? {
     val prefs = getPrefs(context)
     val raw = prefs.getString(KEY_ACTIVE_VIEW_MODE, null)?.trim()?.uppercase()
     if (!raw.isNullOrBlank()) {
-      return when (raw) {
-        ROLE_CUSTOMER -> ROLE_CUSTOMER
-        ROLE_STAFF -> ROLE_STAFF
-        ROLE_DEVELOPER -> ROLE_DEVELOPER
-        else -> null
-      }
+      return if (raw == ROLE_CUSTOMER) ROLE_CUSTOMER else null
     }
     return if (prefs.getBoolean(KEY_VIEW_AS_CUSTOMER, false)) ROLE_CUSTOMER else null
   }
 
   fun setActiveViewModeOverride(context: Context, mode: String?) {
     val cleanMode = mode?.trim()?.uppercase()
-    val validOverride = when (cleanMode) {
-      ROLE_CUSTOMER, ROLE_STAFF -> cleanMode
-      else -> null
-    }
+    val validOverride = if (cleanMode == ROLE_CUSTOMER) ROLE_CUSTOMER else null
     getPrefs(context).edit().apply {
       if (validOverride == null) {
         remove(KEY_ACTIVE_VIEW_MODE)
         putBoolean(KEY_VIEW_AS_CUSTOMER, false)
       } else {
-        putString(KEY_ACTIVE_VIEW_MODE, validOverride)
-        putBoolean(KEY_VIEW_AS_CUSTOMER, validOverride == ROLE_CUSTOMER)
+        putString(KEY_ACTIVE_VIEW_MODE, ROLE_CUSTOMER)
+        putBoolean(KEY_VIEW_AS_CUSTOMER, true)
       }
       apply()
     }
@@ -158,14 +132,10 @@ object UserSessionManager {
   fun resolveEffectivePortalRole(context: Context, authorizedRole: String?): String {
     val normalizedAuth = normalizeRole(authorizedRole)
     val override = getActiveViewModeOverride(context)
-    return when (normalizedAuth) {
-      ROLE_DEVELOPER -> when (override) {
-        ROLE_CUSTOMER -> ROLE_CUSTOMER
-        ROLE_STAFF -> ROLE_STAFF
-        else -> ROLE_DEVELOPER
-      }
-      ROLE_STAFF -> if (override == ROLE_CUSTOMER) ROLE_CUSTOMER else ROLE_STAFF
-      else -> ROLE_CUSTOMER
+    return if (normalizedAuth == ROLE_ADMIN) {
+      if (override == ROLE_CUSTOMER) ROLE_CUSTOMER else ROLE_ADMIN
+    } else {
+      ROLE_CUSTOMER
     }
   }
 
@@ -174,13 +144,7 @@ object UserSessionManager {
   }
 
   fun setViewingAsCustomer(context: Context, enabled: Boolean) {
-    if (enabled) {
-      setActiveViewModeOverride(context, ROLE_CUSTOMER)
-    } else if (getActiveViewModeOverride(context) == ROLE_CUSTOMER) {
-      setActiveViewModeOverride(context, null)
-    } else {
-      getPrefs(context).edit().putBoolean(KEY_VIEW_AS_CUSTOMER, false).apply()
-    }
+    setActiveViewModeOverride(context, if (enabled) ROLE_CUSTOMER else null)
   }
 
   fun hasCompletedOnboarding(context: Context): Boolean {
@@ -254,7 +218,7 @@ object UserSessionManager {
     clearPhotoUrl: Boolean = false
   ) {
     val resolvedRole = role?.let { normalizeRole(it) }
-      ?: if (isWhitelistedDeveloperEmail(email)) ROLE_DEVELOPER else ROLE_CUSTOMER
+      ?: if (isWhitelistedAdminEmail(email)) ROLE_ADMIN else ROLE_CUSTOMER
     val resolvedUid = userId?.takeIf { it.isNotBlank() } ?: getUserId(context)
 
     getPrefs(context).edit().apply {

@@ -1,9 +1,9 @@
 package com.example.ui.admin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,24 +21,34 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.RestaurantMenu
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -48,8 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
+import com.example.data.MenuRepository
 import com.example.data.OrderRepository
+import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
+import com.example.data.firebase.BusinessSettingsRepository
 import com.example.ui.components.RevolvingModeChangeButton
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
@@ -63,18 +76,26 @@ import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.delay
 
+enum class AdminSettingsSection {
+  PRODUCTS,
+  BANNERS,
+  TEAM_ROLES,
+  NOTIFICATIONS,
+  DELIVERY
+}
+
 /**
- * Clean Staff Settings screen:
- * Shows staff account card with role-persistent verified badge and revolving mode-change icon
- * right after the username, Sign Out button, and app version footer—without inline switch buttons,
- * permissions checklists, or developer controls.
+ * Unified Admin Settings & Store Management Hub:
+ * Combines account controls & mode switching (Admin / Customer) with
+ * Menus & Products, Storefront Banners, Team & Roles, Customer Pop-up Notifications,
+ * and Delivery Fee pricing.
  */
 @Composable
 fun AdminSettingsTab(
   onSignOut: () -> Unit,
-  canSwitchToDeveloper: Boolean = false,
   onOpenModePicker: () -> Unit = {},
-  @Suppress("UNUSED_PARAMETER") skipRepositoryInitForTest: Boolean = false
+  initialSection: AdminSettingsSection? = null,
+  skipRepositoryInitForTest: Boolean = false
 ) {
   val context = LocalContext.current
   val currentUser = remember {
@@ -84,16 +105,50 @@ fun AdminSettingsTab(
       null
     }
   }
-  val staffName = remember(currentUser) {
+  val adminName = remember(currentUser) {
     UserSessionManager.getCustomerName(context, "")
       .takeIf { it.isNotBlank() && it != "Valued Customer" }
       ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
-      ?: "Staff Member"
+      ?: UserSessionManager.getCustomerEmail(context, "")
+        .substringBefore("@")
+        .takeIf { it.isNotBlank() }
+      ?: "Admin"
   }
-  val staffEmail = remember(currentUser) {
+  val adminEmail = remember(currentUser) {
     UserSessionManager.getCustomerEmail(context, "")
       .takeIf { it.isNotBlank() }
       ?: currentUser?.email.orEmpty()
+  }
+
+  var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
+  var currentDeliveryFee by remember { mutableIntStateOf(OrderRepository.getFixedDeliveryFee(context)) }
+  val menuItems by MenuRepository.menuItemsFlow.collectAsState()
+  val banners by StorefrontConfigRepository.promoBannersFlow.collectAsState()
+  val activeAnnouncement by StorefrontConfigRepository.activeAnnouncementFlow.collectAsState()
+  val isAnnouncementLive = activeAnnouncement?.isActive == true
+
+  LaunchedEffect(skipRepositoryInitForTest) {
+    StorefrontConfigRepository.initLocalCacheIfNeeded(context)
+    if (skipRepositoryInitForTest) return@LaunchedEffect
+    MenuRepository.startRealtimeSync(context)
+    StorefrontConfigRepository.startRealtimeSync(context)
+    try {
+      BusinessSettingsRepository(context).getBusinessSettings().onSuccess { settings ->
+        val remoteFee = settings.deliveryPricing.baseDeliveryFee?.toInt()
+        if (remoteFee != null && remoteFee >= 0) {
+          currentDeliveryFee = remoteFee
+          UserSessionManager.setDeliveryFeePref(context, remoteFee)
+        }
+      }
+    } catch (_: Exception) {
+      // Keep cached fee when offline
+    }
+  }
+
+  if (activeSection != null) {
+    BackHandler {
+      activeSection = null
+    }
   }
 
   val settingsScrollState = rememberScrollState()
@@ -104,167 +159,390 @@ fun AdminSettingsTab(
         .then(viewportModifier)
         .verticalScroll(settingsScrollState)
         .padding(horizontal = 20.dp, vertical = 14.dp)
-        .testTag("staff_settings_tab"),
+        .testTag("admin_settings_tab"),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-    Text(
-      text = "Settings",
-      fontSize = 18.sp,
-      fontWeight = FontWeight.Bold,
-      color = TextOnSurface,
-      modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "staff_settings")
-    )
-    Text(
-      text = "Manage your account and app preferences.",
-      fontSize = 12.5.sp,
-      color = TextSubdued,
-      modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "staff_settings")
-    )
-
-    val authorizedRole = if (canSwitchToDeveloper) {
-      UserSessionManager.ROLE_DEVELOPER
-    } else {
-      UserSessionManager.ROLE_STAFF
-    }
-    val badgeRes = verifiedBadgeForRole(authorizedRole)
-
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = SurfacePure,
-      shadowElevation = 2.dp,
-      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-      modifier = Modifier
-        .fillMaxWidth()
-        .staggeredEntrance(index = 1, triggerKey = "staff_settings")
-        .testTag("staff_account_card")
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          modifier = Modifier.weight(1f)
-        ) {
-          Icon(
-            imageVector = Icons.Default.Badge,
-            contentDescription = null,
-            tint = BrandBlue,
-            modifier = Modifier.size(24.dp)
+      when (activeSection) {
+        null -> {
+          Text(
+            text = "Admin Settings",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextOnSurface,
+            modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "admin_settings_hub")
           )
-          Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Manage store menus, banners, team access, alerts, and delivery fees.",
+            fontSize = 12.5.sp,
+            color = TextSubdued,
+            modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "admin_settings_hub")
+          )
+
+          val badgeRes = verifiedBadgeForRole(UserSessionManager.ROLE_ADMIN)
+
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = SurfacePure,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 1, triggerKey = "admin_settings_hub")
+              .testTag("admin_account_card")
+          ) {
             Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
-              Text(
-                text = staffName,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                  .weight(1f, fill = false)
-                  .testTag("staff_settings_username")
-              )
-              Image(
-                painter = painterResource(id = badgeRes),
-                contentDescription = verifiedBadgeContentDescription(badgeRes),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                  .size(17.dp)
-                  .testTag("staff_settings_verified_badge")
-              )
-              RevolvingModeChangeButton(
-                onClick = onOpenModePicker
-              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Badge,
+                  contentDescription = null,
+                  tint = BrandBlue,
+                  modifier = Modifier.size(24.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    Text(
+                      text = adminName,
+                      fontSize = 15.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = TextOnSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("admin_settings_username")
+                    )
+                    Image(
+                      painter = painterResource(id = badgeRes),
+                      contentDescription = verifiedBadgeContentDescription(badgeRes),
+                      contentScale = ContentScale.Fit,
+                      modifier = Modifier
+                        .size(17.dp)
+                        .testTag("admin_settings_verified_badge")
+                    )
+                    RevolvingModeChangeButton(
+                      onClick = onOpenModePicker
+                    )
+                  }
+                  if (adminEmail.isNotBlank()) {
+                    Text(
+                      text = adminEmail,
+                      fontSize = 12.sp,
+                      color = TextSubdued,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
+              }
+
+              Spacer(modifier = Modifier.width(8.dp))
+
+              Surface(
+                shape = RoundedCornerShape(9999.dp),
+                color = Color(0xFFFEF3C7),
+                modifier = Modifier.testTag("admin_settings_role_badge")
+              ) {
+                Text(
+                  text = "Admin",
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = Color(0xFFB45309),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+              }
             }
-            if (staffEmail.isNotBlank()) {
-              Text(
-                text = staffEmail,
-                fontSize = 12.sp,
-                color = TextSubdued,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
+          }
+
+          AdminSettingsMenuRow(
+            icon = Icons.Default.RestaurantMenu,
+            title = "Menus & Products",
+            subtitle = "Add or update items, prices & product photos",
+            badgeText = "${menuItems.size} items",
+            onClick = { activeSection = AdminSettingsSection.PRODUCTS },
+            testTag = "admin_settings_item_products",
+            modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "admin_settings_hub")
+          )
+
+          AdminSettingsMenuRow(
+            icon = Icons.Default.ViewCarousel,
+            title = "Storefront Banners",
+            subtitle = "Manage promo banners & featured imagery",
+            badgeText = "${banners.size} banners",
+            onClick = { activeSection = AdminSettingsSection.BANNERS },
+            testTag = "admin_settings_item_banners",
+            modifier = Modifier.staggeredEntrance(index = 3, triggerKey = "admin_settings_hub")
+          )
+
+          AdminSettingsMenuRow(
+            icon = Icons.Default.ManageAccounts,
+            title = "Team & Roles",
+            subtitle = "Add or remove Admin accounts",
+            badgeText = "Manage",
+            onClick = { activeSection = AdminSettingsSection.TEAM_ROLES },
+            testTag = "admin_settings_item_roles",
+            modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "admin_settings_hub")
+          )
+
+          AdminSettingsMenuRow(
+            icon = Icons.Default.NotificationsActive,
+            title = "Notification Settings",
+            subtitle = "Post pop-up notifications to customers",
+            badgeText = if (isAnnouncementLive) "Live" else "Ready",
+            badgeHighlight = isAnnouncementLive,
+            onClick = { activeSection = AdminSettingsSection.NOTIFICATIONS },
+            testTag = "admin_settings_item_notifications",
+            modifier = Modifier.staggeredEntrance(index = 5, triggerKey = "admin_settings_hub")
+          )
+
+          AdminSettingsMenuRow(
+            icon = Icons.Default.DeliveryDining,
+            title = "Delivery Settings",
+            subtitle = "Set prices for delivery fees",
+            badgeText = if (currentDeliveryFee == 0) "Free" else "TZS $currentDeliveryFee",
+            onClick = { activeSection = AdminSettingsSection.DELIVERY },
+            testTag = "admin_settings_item_delivery",
+            modifier = Modifier.staggeredEntrance(index = 6, triggerKey = "admin_settings_hub")
+          )
+
+          Spacer(modifier = Modifier.height(6.dp))
+
+          Button(
+            onClick = {
+              AuthRepository.signOut(context)
+              onSignOut()
+            },
+            colors = ButtonDefaults.buttonColors(
+              containerColor = Color(0xFFDC2626)
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(index = 7, triggerKey = "admin_settings_hub")
+              .height(48.dp)
+              .testTag("admin_sign_out_button")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.Logout,
+              contentDescription = "Sign Out",
+              tint = Color.White,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Sign Out",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color.White
+            )
+          }
+
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+          ) {
+            Text(
+              text = "Peter Chapati",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFF047857),
+              letterSpacing = 1.sp
+            )
+            Text(
+              text = "Version 1.0.0",
+              fontSize = 11.sp,
+              color = TextSubdued,
+              modifier = Modifier.padding(top = 2.dp)
+            )
           }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        AdminSettingsSection.PRODUCTS -> {
+          AdminSettingsSubHeader(
+            title = "Menus & Products",
+            subtitle = "Add or update menu items, pricing, descriptions, and product photos",
+            onBack = { activeSection = null }
+          )
+          AdminProductSettingsSection()
+        }
 
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = Color(0xFFDCFCE7)
-        ) {
-          Text(
-            text = "Staff",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF047857),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        AdminSettingsSection.BANNERS -> {
+          AdminSettingsSubHeader(
+            title = "Storefront Banners",
+            subtitle = "Add or edit featured promotional banners and banner photos",
+            onBack = { activeSection = null }
+          )
+          AdminBannerSettingsSection()
+        }
+
+        AdminSettingsSection.TEAM_ROLES -> {
+          AdminSettingsSubHeader(
+            title = "Team & Roles",
+            subtitle = "Assign Admin access by verified email",
+            onBack = { activeSection = null }
+          )
+          DeveloperTeamRolesSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
+        }
+
+        AdminSettingsSection.NOTIFICATIONS -> {
+          AdminSettingsSubHeader(
+            title = "Notification Settings",
+            subtitle = "Post pop-up alerts that appear in front of customers",
+            onBack = { activeSection = null }
+          )
+          AdminNotificationSettingsSection()
+        }
+
+        AdminSettingsSection.DELIVERY -> {
+          AdminSettingsSubHeader(
+            title = "Delivery Settings",
+            subtitle = "Configure delivery fee prices for customer orders",
+            onBack = { activeSection = null }
+          )
+          AdminDeliverySettingsSection(
+            currentDeliveryFee = currentDeliveryFee,
+            onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
           )
         }
       }
     }
+  }
+}
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    Button(
-      onClick = {
-        AuthRepository.signOut(context)
-        onSignOut()
-      },
-      colors = ButtonDefaults.buttonColors(
-        containerColor = Color(0xFFDC2626)
-      ),
-      shape = RoundedCornerShape(12.dp),
+@Composable
+private fun AdminSettingsMenuRow(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+  badgeText: String,
+  badgeHighlight: Boolean = false,
+  onClick: () -> Unit,
+  testTag: String,
+  modifier: Modifier = Modifier
+) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(18.dp),
+    color = SurfacePure,
+    shadowElevation = 2.dp,
+    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    modifier = modifier
+      .fillMaxWidth()
+      .heightIn(min = 68.dp)
+      .testTag(testTag)
+  ) {
+    Row(
       modifier = Modifier
         .fillMaxWidth()
-        .staggeredEntrance(index = 3, triggerKey = "staff_settings")
-        .height(48.dp)
-        .testTag("admin_sign_out_button")
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(44.dp)
+          .background(BrandBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+      ) {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = BrandBlue,
+          modifier = Modifier.size(22.dp)
+        )
+      }
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
+        Text(
+          text = title,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface
+        )
+        Text(
+          text = subtitle,
+          fontSize = 12.sp,
+          color = TextSubdued,
+          lineHeight = 16.sp
+        )
+      }
+
+      Surface(
+        shape = RoundedCornerShape(9999.dp),
+        color = if (badgeHighlight) Color(0xFFDCFCE7) else SecondaryContainer
+      ) {
+        Text(
+          text = badgeText,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = if (badgeHighlight) Color(0xFF047857) else TextSubdued,
+          modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+      }
+
+      Icon(
+        imageVector = Icons.Default.ChevronRight,
+        contentDescription = "Open $title",
+        tint = TextSubdued,
+        modifier = Modifier.size(20.dp)
+      )
+    }
+  }
+}
+
+@Composable
+private fun AdminSettingsSubHeader(
+  title: String,
+  subtitle: String,
+  onBack: () -> Unit
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+  ) {
+    IconButton(
+      onClick = onBack,
+      modifier = Modifier
+        .size(48.dp)
+        .testTag("admin_settings_back_button")
     ) {
       Icon(
-        imageVector = Icons.AutoMirrored.Filled.Logout,
-        contentDescription = "Sign Out",
-        tint = Color.White,
-        modifier = Modifier.size(18.dp)
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = "Sign Out",
-        fontSize = 13.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.White
+        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+        contentDescription = "Back to Admin Settings",
+        tint = TextOnSurface
       )
     }
 
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(top = 8.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = "Peter Chapati",
-        fontSize = 12.sp,
+        text = title,
+        fontSize = 17.5.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF047857),
-        letterSpacing = 1.sp
+        color = TextOnSurface
       )
       Text(
-        text = "Version 1.0.0",
-        fontSize = 11.sp,
-        color = TextSubdued,
-        modifier = Modifier.padding(top = 2.dp)
+        text = subtitle,
+        fontSize = 12.sp,
+        color = TextSubdued
       )
-    }
     }
   }
 }

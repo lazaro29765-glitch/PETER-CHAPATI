@@ -93,7 +93,7 @@ class FirestoreUserRepository(
   }
 
   /**
-   * Assigns CUSTOMER, STAFF, or DEVELOPER role to a verified email in /role_assignments/{emailLower}
+   * Assigns CUSTOMER or ADMIN role to a verified email in /role_assignments/{emailLower}
    * and synchronizes any matching registered user profile in /users/{uid}.
    */
   suspend fun assignUserRoleByEmail(
@@ -107,8 +107,8 @@ class FirestoreUserRepository(
       return Result.failure(IllegalArgumentException("Please enter a valid email address."))
     }
     val normalizedRole = UserSessionManager.normalizeRole(role)
-    if (UserSessionManager.isWhitelistedDeveloperEmail(cleanEmail) && normalizedRole != UserSessionManager.ROLE_DEVELOPER) {
-      return Result.failure(IllegalArgumentException("Owner Developer accounts cannot be downgraded."))
+    if (UserSessionManager.isWhitelistedAdminEmail(cleanEmail) && normalizedRole != UserSessionManager.ROLE_ADMIN) {
+      return Result.failure(IllegalArgumentException("Owner Admin accounts cannot be downgraded."))
     }
 
     val assignmentRef = db.collection(COLLECTION_ROLE_ASSIGNMENTS).document(cleanEmail)
@@ -164,8 +164,8 @@ class FirestoreUserRepository(
     if (!EMAIL_DOC_REGEX.matches(cleanEmail)) {
       return Result.failure(IllegalArgumentException("Invalid email address."))
     }
-    if (UserSessionManager.isWhitelistedDeveloperEmail(cleanEmail)) {
-      return Result.failure(IllegalArgumentException("Owner Developer accounts cannot be removed."))
+    if (UserSessionManager.isWhitelistedAdminEmail(cleanEmail)) {
+      return Result.failure(IllegalArgumentException("Owner Admin accounts cannot be removed."))
     }
 
     val assignmentRef = db.collection(COLLECTION_ROLE_ASSIGNMENTS).document(cleanEmail)
@@ -223,8 +223,8 @@ class FirestoreUserRepository(
       return UserSessionManager.ROLE_CUSTOMER to false
     }
     val emailLower = (user.email ?: "").trim().lowercase()
-    if (UserSessionManager.isWhitelistedDeveloperEmail(emailLower)) {
-      return UserSessionManager.ROLE_DEVELOPER to true
+    if (UserSessionManager.isWhitelistedAdminEmail(emailLower)) {
+      return UserSessionManager.ROLE_ADMIN to true
     }
     val assignedRole = fetchRoleAssignmentForEmail(emailLower)
     if (assignedRole != null) {

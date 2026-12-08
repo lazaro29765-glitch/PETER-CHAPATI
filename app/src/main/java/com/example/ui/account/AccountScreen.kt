@@ -105,7 +105,6 @@ fun AccountScreen(
   onAddressUpdated: (String) -> Unit = {},
   switchableOperationsRole: String? = null,
   onSwitchBackToOperationsRole: () -> Unit = {},
-  onSwitchToStaffMode: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val context = androidx.compose.ui.platform.LocalContext.current
@@ -122,7 +121,7 @@ fun AccountScreen(
   var showModePicker by remember { mutableStateOf(false) }
 
   val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
-    it == UserSessionManager.ROLE_STAFF || it == UserSessionManager.ROLE_DEVELOPER
+    it == UserSessionManager.ROLE_ADMIN
   }
   val canSwitchModes = isLoggedIn && normalizedOpsRole != null
   val modePickerBlurRadius by animateDpAsState(
@@ -741,20 +740,8 @@ fun AccountScreen(
         currentActiveMode = UserSessionManager.ROLE_CUSTOMER,
         onSelectMode = { targetMode ->
           showModePicker = false
-          when (targetMode) {
-            UserSessionManager.ROLE_DEVELOPER -> {
-              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER) {
-                onSwitchBackToOperationsRole()
-              }
-            }
-            UserSessionManager.ROLE_STAFF -> {
-              if (normalizedOpsRole == UserSessionManager.ROLE_DEVELOPER && onSwitchToStaffMode != null) {
-                onSwitchToStaffMode()
-              } else if (normalizedOpsRole == UserSessionManager.ROLE_STAFF) {
-                onSwitchBackToOperationsRole()
-              }
-            }
-            else -> Unit
+          if (targetMode == UserSessionManager.ROLE_ADMIN && normalizedOpsRole == UserSessionManager.ROLE_ADMIN) {
+            onSwitchBackToOperationsRole()
           }
         },
         onDismiss = { showModePicker = false }

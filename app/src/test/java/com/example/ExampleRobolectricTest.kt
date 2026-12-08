@@ -210,33 +210,33 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `verify role session manager maps developer staff and customer roles cleanly`() {
+  fun `verify role session manager maps admin and customer roles cleanly`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
-    UserSessionManager.saveSession(context, "peterchapati.dev@gmail.com", "Developer Peter")
-    assertEquals(UserSessionManager.ROLE_DEVELOPER, UserSessionManager.getUserRole(context))
-    assertTrue(UserSessionManager.isDeveloper(context))
-    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
+    UserSessionManager.saveSession(context, "peterchapati.dev@gmail.com", "Admin Peter")
+    assertEquals(UserSessionManager.ROLE_ADMIN, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isAdmin(context))
 
-    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Developer Lazaro")
-    assertEquals(UserSessionManager.ROLE_DEVELOPER, UserSessionManager.getUserRole(context))
-    assertTrue(UserSessionManager.isDeveloper(context))
-    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
+    UserSessionManager.saveSession(context, "lazarobenitho.dev@gmail.com", "Admin Lazaro")
+    assertEquals(UserSessionManager.ROLE_ADMIN, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isAdmin(context))
 
     UserSessionManager.saveSession(
       context = context,
-      email = "staff@chapati.tz",
-      fullName = "Staff Member",
-      role = UserSessionManager.ROLE_STAFF
+      email = "admin@chapati.tz",
+      fullName = "Store Admin",
+      role = UserSessionManager.ROLE_ADMIN
     )
-    assertEquals(UserSessionManager.ROLE_STAFF, UserSessionManager.getUserRole(context))
-    assertTrue(UserSessionManager.isStaff(context))
-    assertFalse(UserSessionManager.isDeveloper(context))
-    assertTrue(UserSessionManager.isOperationsOrDeveloper(context))
+    assertEquals(UserSessionManager.ROLE_ADMIN, UserSessionManager.getUserRole(context))
+    assertTrue(UserSessionManager.isAdmin(context))
+
+    // Legacy STAFF / DEVELOPER strings normalize seamlessly to ADMIN
+    assertEquals(UserSessionManager.ROLE_ADMIN, UserSessionManager.normalizeRole("STAFF"))
+    assertEquals(UserSessionManager.ROLE_ADMIN, UserSessionManager.normalizeRole("DEVELOPER"))
 
     UserSessionManager.saveSession(context, "customer123@example.com", "Juma Regular")
     assertEquals(UserSessionManager.ROLE_CUSTOMER, UserSessionManager.getUserRole(context))
-    assertFalse(UserSessionManager.isOperationsOrDeveloper(context))
+    assertFalse(UserSessionManager.isAdmin(context))
   }
 
   @Test

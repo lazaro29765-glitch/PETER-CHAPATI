@@ -180,13 +180,13 @@ class QrVerificationRepository(
   ): Result<OrderQrTokenDoc> {
     val currentUser = auth.currentUser
     val authorized = if (appContext != null) {
-      AuthRepository.isAuthorizedOperationsUser(appContext, currentUser)
+      AuthRepository.isAuthorizedAdmin(appContext, currentUser)
     } else {
-      AuthRepository.isAuthorizedOperationsUser(currentUser)
+      AuthRepository.isAuthorizedAdmin(currentUser)
     }
     if (!authorized || currentUser == null) {
       return Result.failure(
-        IllegalStateException("Staff or developer authorization required to issue order QR tokens.")
+        IllegalStateException("Admin authorization required to issue order QR tokens.")
       )
     }
     if (!OrderQrEligibility.isEligibleForAdminVerification(order.status, order.paymentStatus)) {
@@ -311,15 +311,15 @@ class QrVerificationRepository(
   ): QrVerificationOutcome {
     val currentUser = auth.currentUser
     val authorized = if (appContext != null) {
-      AuthRepository.isAuthorizedOperationsUser(appContext, currentUser)
+      AuthRepository.isAuthorizedAdmin(appContext, currentUser)
     } else {
-      AuthRepository.isAuthorizedOperationsUser(currentUser)
+      AuthRepository.isAuthorizedAdmin(currentUser)
     }
     if (!authorized || currentUser == null) {
       return QrVerificationOutcome.Failed(
         AppError(
           title = "Access Denied",
-          message = "Only authorized Peter Chapati staff can verify customer order QR codes.",
+          message = "Only authorized Peter Chapati admins can verify customer order QR codes.",
           category = ErrorCategory.PERMISSION,
           actionLabel = "Go Back",
           canRetry = false
