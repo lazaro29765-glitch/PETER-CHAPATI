@@ -162,6 +162,7 @@ fun CartScreen(
   onClearCart: () -> Unit,
   onBrowseMenus: () -> Unit,
   onOrderCreated: (ActiveOrder) -> Unit = {},
+  onCheckOrderProgress: (ActiveOrder) -> Unit = {},
   onNavigateTab: (NavigationTab) -> Unit,
   onBack: () -> Unit,
   currentAddress: String = "Prinsengracht 512, Dar es Salaam",
@@ -170,6 +171,7 @@ fun CartScreen(
 ) {
   val isEmpty = cartItems.isEmpty()
   val totalItemCount by remember(cartItems) { derivedStateOf { cartItems.sumOf { it.quantity } } }
+  var recentlyPlacedOrder by remember { mutableStateOf<ActiveOrder?>(null) }
 
   Box(
     modifier = modifier
@@ -177,33 +179,51 @@ fun CartScreen(
       .background(BackgroundCream)
       .testTag("cart_screen_root")
   ) {
-    if (isEmpty) {
-      EmptyCartView(
-        onBack = onBack,
-        onBrowseMenus = onBrowseMenus
-      )
-    } else {
-      FilledCartView(
-        cartItems = cartItems,
-        onUpdateQuantity = onUpdateQuantity,
-        onClearCart = onClearCart,
-        onOrderCreated = onOrderCreated,
-        onBack = onBack,
-        defaultAddress = currentAddress,
-        initialReservationTime = initialReservationTime
-      )
+    when {
+      recentlyPlacedOrder != null -> {
+        OrderPlacedConfirmationScreen(
+          order = recentlyPlacedOrder!!,
+          onCheckProgress = {
+            val placed = recentlyPlacedOrder!!
+            recentlyPlacedOrder = null
+            onCheckOrderProgress(placed)
+          }
+        )
+      }
+      isEmpty -> {
+        EmptyCartView(
+          onBack = onBack,
+          onBrowseMenus = onBrowseMenus
+        )
+      }
+      else -> {
+        FilledCartView(
+          cartItems = cartItems,
+          onUpdateQuantity = onUpdateQuantity,
+          onClearCart = onClearCart,
+          onOrderCreated = { createdOrder ->
+            recentlyPlacedOrder = createdOrder
+            onOrderCreated(createdOrder)
+          },
+          onBack = onBack,
+          defaultAddress = currentAddress,
+          initialReservationTime = initialReservationTime
+        )
+      }
     }
 
-    // Floating Bottom Bar Docked with dynamic numerical badge
-    AppFloatingBottomBar(
-      selectedTab = NavigationTab.CART,
-      onSelectTab = onNavigateTab,
-      cartItemCount = totalItemCount,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(horizontal = 20.dp, vertical = 12.dp)
-    )
+    if (recentlyPlacedOrder == null) {
+      // Floating Bottom Bar Docked with dynamic numerical badge
+      AppFloatingBottomBar(
+        selectedTab = NavigationTab.CART,
+        onSelectTab = onNavigateTab,
+        cartItemCount = totalItemCount,
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp, vertical = 12.dp)
+      )
+    }
   }
 }
 

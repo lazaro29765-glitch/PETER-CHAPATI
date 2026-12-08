@@ -1416,4 +1416,48 @@ class QrAndErrorUiRobolectricTest {
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
   }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun orderPlacedConfirmationScreen_rendersLottieTitleAndCheckProgressButton() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val rawJson = context.resources.openRawResource(R.raw.order_placed_success).bufferedReader().use { it.readText() }
+    assertTrue(rawJson.contains("\"nm\":\"success\""))
+
+    var checkProgressClickedCount = 0
+    val placedOrder = sampleOrder(
+      orderNumber = "ORD-PC-9090",
+      status = "PAYMENT_SUBMITTED",
+      paymentStatus = "PENDING_VERIFICATION"
+    )
+
+    composeTestRule.mainClock.autoAdvance = false
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        com.example.ui.cart.OrderPlacedConfirmationScreen(
+          order = placedOrder,
+          onCheckProgress = { checkProgressClickedCount++ }
+        )
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(400L)
+
+    composeTestRule.onNodeWithTag("order_placed_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_placed_lottie_animation").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Order placed animation", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_placed_title").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order placed").assertIsDisplayed()
+    composeTestRule.onNodeWithText("ORD-PC-9090").assertIsDisplayed()
+
+    val buttonNode = composeTestRule.onNodeWithTag("order_placed_check_progress_button").assertIsDisplayed().fetchSemanticsNode()
+    val titleNode = composeTestRule.onNodeWithTag("order_placed_title").fetchSemanticsNode()
+    val animNode = composeTestRule.onNodeWithTag("order_placed_lottie_animation").fetchSemanticsNode()
+    assertTrue("Title must appear below animation", titleNode.boundsInRoot.top >= animNode.boundsInRoot.bottom - 1f)
+    assertTrue("Button must appear below title", buttonNode.boundsInRoot.top >= titleNode.boundsInRoot.bottom - 1f)
+
+    composeTestRule.onNodeWithText("Check Progress").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("order_placed_check_progress_button").performClick()
+    composeTestRule.mainClock.advanceTimeBy(100L)
+    assertEquals(1, checkProgressClickedCount)
+  }
 }

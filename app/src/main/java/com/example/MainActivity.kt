@@ -877,6 +877,8 @@ fun MainAppNavHost(
                   onOrderCreated = { _ ->
                     cartItems.clear()
                     activeOrders = OrderRepository.getActiveOrders(context)
+                  },
+                  onCheckOrderProgress = { _ ->
                     currentTab = NavigationTab.ORDERS
                   },
                   onNavigateTab = { navigateToTab(it) },
