@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -234,9 +235,6 @@ internal fun ActiveOrderCardView(
   onShowOrderQr: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
-  val statusStyle = remember(activeOrder.status, activeOrder.paymentStatus) {
-    resolveOrderStatusStyle(activeOrder)
-  }
   val dateTimeLabel = remember(activeOrder.createdAtMillis, activeOrder.orderedTime) {
     formatOrderDateTime(activeOrder.createdAtMillis, activeOrder.orderedTime)
   }
@@ -306,24 +304,6 @@ internal fun ActiveOrderCardView(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("active_order_date_${activeOrder.orderNumber}")
-          )
-        }
-
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = statusStyle.containerColor,
-          border = BorderStroke(1.dp, statusStyle.borderColor)
-        ) {
-          Text(
-            text = statusStyle.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = statusStyle.contentColor,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-              .padding(horizontal = 12.dp, vertical = 5.dp)
-              .testTag("active_order_status_${activeOrder.orderNumber}")
           )
         }
       }
@@ -403,10 +383,10 @@ internal fun ActiveOrderCardView(
         )
       }
 
-      // 4. Primary Action Row: Track Order / View Details + Optional QR Action
+      // 4. Primary Action Row: Compact Track Order button on the left + standalone QR icon on the right
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Button(
@@ -415,7 +395,6 @@ internal fun ActiveOrderCardView(
           colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
           contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier
-            .weight(1f)
             .heightIn(min = 48.dp)
             .testTag("track_order_button_${activeOrder.orderNumber}")
         ) {
@@ -423,12 +402,12 @@ internal fun ActiveOrderCardView(
             imageVector = Icons.Default.ReceiptLong,
             contentDescription = null,
             tint = SurfacePure,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size(16.dp)
           )
-          Spacer(modifier = Modifier.width(8.dp))
+          Spacer(modifier = Modifier.width(6.dp))
           Text(
             text = "Track Order",
-            fontSize = 14.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,
             color = SurfacePure,
             maxLines = 1,
@@ -437,23 +416,19 @@ internal fun ActiveOrderCardView(
         }
 
         if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-          Surface(
-            onClick = onShowOrderQr,
-            shape = RoundedCornerShape(14.dp),
-            color = BrandBlue.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.30f)),
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .size(48.dp)
+              .clickable(onClick = onShowOrderQr)
               .testTag("show_order_qr_button_${activeOrder.orderNumber}")
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Default.QrCode2,
-                contentDescription = "Show order QR code",
-                tint = BrandBlue,
-                modifier = Modifier.size(23.dp)
-              )
-            }
+            Icon(
+              imageVector = Icons.Default.QrCode2,
+              contentDescription = "Show order QR code",
+              tint = BrandBlue,
+              modifier = Modifier.size(48.dp)
+            )
           }
         }
       }

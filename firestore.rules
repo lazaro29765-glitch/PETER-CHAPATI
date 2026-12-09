@@ -409,7 +409,7 @@ service cloud.firestore {
         incoming().createdByAdminUid == existing().createdByAdminUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt <= request.time;
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     match /order_verifications/{orderId} {
@@ -434,7 +434,7 @@ service cloud.firestore {
         incoming().scanCount >= existing().scanCount &&
         incoming().lastVerifiedAt <= request.time &&
         incoming().updatedAt <= request.time;
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
   }
 }

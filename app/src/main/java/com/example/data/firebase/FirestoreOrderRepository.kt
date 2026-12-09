@@ -246,4 +246,53 @@ class FirestoreOrderRepository(
       Result.failure(e)
     }
   }
+
+  /**
+   * Deletes every existing order document (and associated QR/verification records) from Firestore
+   * in safe transaction batches. Preserves counters/orders so sequential numbering never resets
+   * or reuses previously assigned order numbers.
+   */
+  suspend fun clearAllOrdersAsAdmin(): Result<Int> {
+    if (auth.currentUser == null) {
+      return Result.failure(IllegalStateException("Admin authentication required to clear orders."))
+    }
+    return try {
+      val deletedOrders = deleteCollectionInBatches(COLLECTION_ORDERS)
+      try {
+        deleteCollectionInBatches(QrVerificationRepository.COLLECTION_QR_TOKENS)
+      } catch (_: Exception) {
+        // Best-effort cleanup of auxiliary QR token records
+      }
+      try {
+        deleteCollectionInBatches(QrVerificationRepository.COLLECTION_VERIFICATIONS)
+      } catch (_: Exception) {
+        // Best-effort cleanup of auxiliary verification records
+      }
+      Result.success(deletedOrders)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, COLLECTION_ORDERS)
+      Result.failure(e)
+    }
+  }
+
+  private suspend fun deleteCollectionInBatches(collectionName: String): Int {
+    var totalDeleted = 0
+    while (true) {
+      val snapshot = db.collection(collectionName)
+        .limit(400)
+        .get()
+        .awaitResult()
+      if (snapshot.isEmpty) break
+
+      val batch = db.batch()
+      snapshot.documents.forEach { doc ->
+        batch.delete(doc.reference)
+      }
+      batch.commit().awaitResult()
+      totalDeleted += snapshot.size()
+    }
+    return totalDeleted
+  }
 }

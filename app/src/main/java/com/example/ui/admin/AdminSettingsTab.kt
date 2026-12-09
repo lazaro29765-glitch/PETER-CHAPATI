@@ -25,15 +25,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,13 +80,15 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class AdminSettingsSection {
   PRODUCTS,
   BANNERS,
   TEAM_ROLES,
   NOTIFICATIONS,
-  DELIVERY
+  DELIVERY,
+  ORDER_DATABASE
 }
 
 /**
@@ -317,6 +324,16 @@ fun AdminSettingsTab(
             modifier = Modifier.staggeredEntrance(index = 6, triggerKey = "admin_settings_hub")
           )
 
+          AdminSettingsMenuRow(
+            icon = Icons.Default.DeleteSweep,
+            title = "Order Database",
+            subtitle = "Clear old or legacy orders from database",
+            badgeText = "Reset",
+            onClick = { activeSection = AdminSettingsSection.ORDER_DATABASE },
+            testTag = "admin_settings_item_order_database",
+            modifier = Modifier.staggeredEntrance(index = 7, triggerKey = "admin_settings_hub")
+          )
+
           Spacer(modifier = Modifier.height(6.dp))
 
           Button(
@@ -417,6 +434,15 @@ fun AdminSettingsTab(
             currentDeliveryFee = currentDeliveryFee,
             onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
           )
+        }
+
+        AdminSettingsSection.ORDER_DATABASE -> {
+          AdminSettingsSubHeader(
+            title = "Order Database",
+            subtitle = "Remove all existing orders from the database",
+            onBack = { activeSection = null }
+          )
+          AdminOrderDatabaseSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
         }
       }
     }
@@ -688,5 +714,199 @@ internal fun AdminDeliverySettingsSection(
         )
       }
     }
+  }
+}
+
+@Composable
+internal fun AdminOrderDatabaseSection(
+  skipRepositoryInitForTest: Boolean = false,
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val activeOrders by OrderRepository.activeOrdersFlow.collectAsState()
+  val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
+  val cancelledOrders by OrderRepository.cancelledOrdersFlow.collectAsState()
+  val totalStoredCount = activeOrders.size + pastOrders.size + cancelledOrders.size
+
+  var showConfirmDialog by remember { mutableStateOf(false) }
+  var isClearing by remember { mutableStateOf(false) }
+  var statusMessage by remember { mutableStateOf<String?>(null) }
+  var errorMessage by remember { mutableStateOf<String?>(null) }
+
+  Surface(
+    shape = RoundedCornerShape(20.dp),
+    color = SurfacePure,
+    shadowElevation = 2.dp,
+    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("admin_order_database_card")
+  ) {
+    Column(
+      modifier = Modifier.padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.DeleteSweep,
+          contentDescription = null,
+          tint = Color(0xFFDC2626),
+          modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Clear All Existing Orders",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextOnSurface
+          )
+          Text(
+            text = "Deletes all stored orders (including legacy ORDC orders) so only new sequential #0001+ orders appear.",
+            fontSize = 12.sp,
+            color = TextSubdued,
+            lineHeight = 16.sp
+          )
+        }
+      }
+
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SecondaryContainer,
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Loaded Orders in Database",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextOnSurface
+          )
+          Text(
+            text = "$totalStoredCount orders",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = BrandBlue,
+            modifier = Modifier.testTag("admin_order_database_count")
+          )
+        }
+      }
+
+      Button(
+        onClick = { showConfirmDialog = true },
+        enabled = !isClearing,
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("admin_clear_all_orders_button")
+      ) {
+        if (isClearing) {
+          CircularProgressIndicator(
+            color = Color.White,
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Clearing Orders...", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        } else {
+          Icon(
+            imageVector = Icons.Default.DeleteSweep,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Clear All Orders", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+      }
+
+      if (statusMessage != null) {
+        Text(
+          text = statusMessage!!,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF047857),
+          modifier = Modifier.testTag("admin_clear_orders_confirmation")
+        )
+      }
+
+      if (errorMessage != null) {
+        Text(
+          text = errorMessage!!,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFFDC2626),
+          modifier = Modifier.testTag("admin_clear_orders_error")
+        )
+      }
+    }
+  }
+
+  if (showConfirmDialog) {
+    AlertDialog(
+      onDismissRequest = { if (!isClearing) showConfirmDialog = false },
+      title = {
+        Text(
+          text = "Clear All Orders?",
+          fontWeight = FontWeight.Bold,
+          color = TextOnSurface
+        )
+      },
+      text = {
+        Text(
+          text = "This will permanently delete all existing orders from Cloud Firestore so only new sequential orders (#0002, #0003, ...) appear.",
+          fontSize = 13.5.sp,
+          color = TextSubdued
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showConfirmDialog = false
+            isClearing = true
+            statusMessage = null
+            errorMessage = null
+            scope.launch {
+              val result = OrderRepository.clearAllOrdersAsAdmin(
+                context = context,
+                skipFirestoreForTest = skipRepositoryInitForTest
+              )
+              isClearing = false
+              result.onSuccess { count ->
+                statusMessage = if (count > 0) {
+                  "Cleared $count order(s) from the database."
+                } else {
+                  "All orders cleared from the database."
+                }
+              }.onFailure { err ->
+                errorMessage = err.message ?: "Failed to clear orders from the database."
+              }
+            }
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+          modifier = Modifier.testTag("confirm_clear_all_orders_button")
+        ) {
+          Text("Delete All Orders", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        OutlinedButton(
+          onClick = { showConfirmDialog = false },
+          modifier = Modifier.testTag("cancel_clear_all_orders_button")
+        ) {
+          Text("Cancel", color = TextOnSurface)
+        }
+      },
+      modifier = Modifier.testTag("clear_all_orders_confirm_dialog")
+    )
   }
 }

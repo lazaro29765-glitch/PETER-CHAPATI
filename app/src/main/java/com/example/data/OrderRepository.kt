@@ -724,6 +724,31 @@ object OrderRepository {
     }
   }
 
+  suspend fun clearAllOrdersAsAdmin(
+    context: Context,
+    skipFirestoreForTest: Boolean = false
+  ): Result<Int> {
+    return try {
+      val deletedCount = if (skipFirestoreForTest) {
+        _activeOrdersFlow.value.size + _pastOrdersFlow.value.size + _cancelledOrdersFlow.value.size
+      } else {
+        FirestoreOrderRepository(context).clearAllOrdersAsAdmin().getOrThrow()
+      }
+      knownOrderStatuses.clear()
+      _activeOrdersFlow.value = emptyList()
+      _pastOrdersFlow.value = emptyList()
+      _cancelledOrdersFlow.value = emptyList()
+      _ordersAppError.value = null
+      _ordersUiState.value = UiState.Empty
+      Result.success(deletedCount)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to clear orders in database: ${e.javaClass.simpleName}", e)
+      Result.failure(e)
+    }
+  }
+
   fun clearInMemoryOrdersForTest() {
     authListener?.let { listener ->
       try {

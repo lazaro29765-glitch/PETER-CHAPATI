@@ -798,7 +798,10 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("active_order_number_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_status_ORD-ADDR-1", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(
+      "Top-right status pill must be removed from Active order card",
+      composeTestRule.onAllNodesWithTag("active_order_status_ORD-ADDR-1", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    )
     composeTestRule.onNodeWithTag("show_order_qr_button_ORD-ADDR-1").performScrollTo().assertIsDisplayed()
     assertTrue(
       "Delivery address line must not be displayed inside active order card",
@@ -1421,9 +1424,11 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.mainClock.advanceTimeBy(450L)
 
-    // Active card prominently displays order number, status badge, and 3-step tracker (Placed, Cooking, Ready)
+    // Active card prominently displays order number and 3-step tracker (Placed, Cooking, Ready) without top-right status badge
     composeTestRule.onNodeWithTag("active_order_number_ORD-COOK-101", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_status_ORD-COOK-101", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(
+      composeTestRule.onAllNodesWithTag("active_order_status_ORD-COOK-101", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    )
 
     // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati animation
     composeTestRule.onNodeWithTag("timeline_step_placed_label", useUnmergedTree = true).assertIsDisplayed()
@@ -1547,17 +1552,21 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("tab_completed_orders").assertIsDisplayed()
     composeTestRule.onNodeWithTag("tab_cancelled_orders").assertIsDisplayed()
 
-    // Active tab shows prominent order cards immediately (#0001, #0002) with thumbnails, tracker, total & Track Order CTA
+    // Active tab shows prominent order cards immediately (#0001, #0002) without top-right status frame
     composeTestRule.onNodeWithTag("active_order_number_#0001", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_status_#0001", useUnmergedTree = true).assertTextEquals("Placed")
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0001", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("active_order_thumbnail_#0001", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("active_order_total_#0001", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("track_order_button_#0001", useUnmergedTree = true).assertIsDisplayed()
 
-    composeTestRule.onNodeWithTag("active_order_card_#0002").performScrollTo()
+    val cardBounds = composeTestRule.onNodeWithTag("active_order_card_#0002").performScrollTo().fetchSemanticsNode().boundsInRoot
     composeTestRule.onNodeWithTag("active_order_number_#0002", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_status_#0002", useUnmergedTree = true).assertTextEquals("Cooking")
-    composeTestRule.onNodeWithTag("show_order_qr_button_#0002", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    val trackBounds = composeTestRule.onNodeWithTag("track_order_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val qrBounds = composeTestRule.onNodeWithTag("show_order_qr_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertTrue("Track Order button must stay squeezed on the left side", trackBounds.width < cardBounds.width * 0.65f)
+    assertTrue("Track Order must be on the left and QR icon on the right", trackBounds.right < qrBounds.left)
+    assertTrue("QR icon must fill the full 48dp target size", qrBounds.width >= 120f && qrBounds.height >= 120f)
     assertTrue(composeTestRule.onAllNodesWithText("Delivery to:", substring = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 

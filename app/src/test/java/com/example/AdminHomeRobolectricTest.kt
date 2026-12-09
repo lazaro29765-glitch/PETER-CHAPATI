@@ -827,4 +827,66 @@ class AdminHomeRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("customer_announcement_popup_dialog").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
   }
+
+  @Test
+  fun adminSettingsTab_orderDatabaseClearAllOrders_clearsLoadedOrdersWithConfirmation() {
+    OrderRepository.setInMemoryOrdersForTest(
+      listOf(
+        ActiveOrder(
+          orderId = "legacy_ordc_6516",
+          orderNumber = "ORDC 6516",
+          refNumber = "ORDC 6516",
+          orderedTime = "10:00 AM",
+          status = "PREPARING",
+          paymentStatus = "VERIFIED",
+          items = listOf(CartItem("chapati", "chapati", "Chapati", "", 600, 2, R.drawable.food_chapati)),
+          itemsSubtotal = 1200,
+          totalSpent = 1200
+        )
+      )
+    )
+    OrderRepository.setInMemoryPastOrdersForTest(
+      listOf(
+        PastOrder(
+          id = "legacy_past_1",
+          orderNumber = "ORDC 6510",
+          status = "Delivered",
+          isDelivered = true,
+          timeText = "08:00 AM",
+          priceTzs = "TZS 600",
+          totalAmountTzs = 600
+        )
+      )
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_order_database").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_order_database_card").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_order_database_count").assertTextEquals("2 orders")
+    composeTestRule.onNodeWithTag("admin_clear_all_orders_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("clear_all_orders_confirm_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("confirm_clear_all_orders_button").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_order_database_count").assertTextEquals("0 orders")
+    composeTestRule.onNodeWithTag("admin_clear_orders_confirmation").performScrollTo().assertIsDisplayed()
+    assertTrue(OrderRepository.activeOrdersFlow.value.isEmpty())
+    assertTrue(OrderRepository.pastOrdersFlow.value.isEmpty())
+    assertTrue(OrderRepository.cancelledOrdersFlow.value.isEmpty())
+  }
 }
