@@ -184,8 +184,12 @@ fun isDeliveryBannerLottie(
   bannerId: String,
   fallbackImageCode: String,
   imageUrl: String?,
-  @DrawableRes imageRes: Int? = null
+  @DrawableRes imageRes: Int? = null,
+  mediaType: String = "AUTO"
 ): Boolean {
+  val normalizedType = mediaType.uppercase().trim()
+  if (normalizedType == "LOTTIE_DELIVERY") return true
+  if (normalizedType == "LOTTIE_CUSTOM" || normalizedType == "IMAGE" || normalizedType == "NONE") return false
   if (!imageUrl.isNullOrBlank()) return false
   return bannerId.equals("banner_delivery", ignoreCase = true) ||
     fallbackImageCode.equals("delivery", ignoreCase = true) ||
@@ -197,13 +201,44 @@ fun DeliveryBannerLottie(
   contentDescriptionText: String,
   modifier: Modifier = Modifier,
   isPlaying: Boolean = true,
+  contentScale: ContentScale = ContentScale.Fit,
+  testTag: String? = null
+) {
+  BannerLottieAnimation(
+    lottieJson = null,
+    useDeliveryBuiltIn = true,
+    contentDescriptionText = contentDescriptionText,
+    modifier = modifier,
+    isPlaying = isPlaying,
+    contentScale = contentScale,
+    testTag = testTag
+  )
+}
+
+@Composable
+fun BannerLottieAnimation(
+  lottieJson: String?,
+  useDeliveryBuiltIn: Boolean,
+  contentDescriptionText: String,
+  modifier: Modifier = Modifier,
+  isPlaying: Boolean = true,
+  contentScale: ContentScale = ContentScale.Fit,
   testTag: String? = null
 ) {
   val context = LocalContext.current
   val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
-  val composition by rememberLottieComposition(
-    LottieCompositionSpec.RawRes(com.example.R.raw.banner_delivery_man)
-  )
+  val cleanJson = remember(lottieJson) { lottieJson?.trim()?.takeIf { it.isNotBlank() } }
+  val compositionResult = if (!useDeliveryBuiltIn && cleanJson != null) {
+    rememberLottieComposition(
+      spec = LottieCompositionSpec.JsonString(cleanJson),
+      cacheKey = "banner_lottie_${cleanJson.hashCode()}_${cleanJson.length}"
+    )
+  } else {
+    rememberLottieComposition(
+      LottieCompositionSpec.RawRes(com.example.R.raw.banner_delivery_man)
+    )
+  }
+  val composition = compositionResult.value
   val animatedProgress by animateLottieCompositionAsState(
     composition = composition,
     iterations = LottieConstants.IterateForever,
@@ -217,12 +252,14 @@ fun DeliveryBannerLottie(
       .semantics { contentDescription = contentDescriptionText }
       .let { base -> if (testTag != null) base.testTag(testTag) else base }
   ) {
-    LottieAnimation(
-      composition = composition,
-      progress = { displayProgress },
-      contentScale = ContentScale.Fit,
-      modifier = Modifier.fillMaxSize()
-    )
+    if (composition != null) {
+      LottieAnimation(
+        composition = composition,
+        progress = { displayProgress },
+        contentScale = contentScale,
+        modifier = Modifier.fillMaxSize()
+      )
+    }
   }
 }
 

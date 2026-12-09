@@ -839,4 +839,64 @@ class CustomerFixesRobolectricTest {
     assertTrue("Single-row card should span >= 340dp on 400dp screen (was $cardWidthDp)", cardWidthDp >= 340f)
     assertTrue("Showcase product image should be large (>= 300dp wide, >= 180dp tall; was ${imgWidthDp}x${imgHeightDp})", imgWidthDp >= 300f && imgHeightDp >= 180f)
   }
+
+  @Test
+  fun homeScreen_respectsPerBannerSecondsDuration_andCustomLottieJsonPlacement() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val sampleLottie = context.resources.openRawResource(R.raw.banner_delivery_man).bufferedReader().use { it.readText() }
+
+    StorefrontConfigRepository.setInMemoryBannersForTest(
+      listOf(
+        com.example.data.firebase.PromoBannerConfig(
+          id = "banner_slow_custom",
+          title = "Custom 5s Lottie Deal",
+          subtitle = "Animates cleanly in background",
+          targetItemId = "chapati",
+          displayOrder = 0,
+          durationSeconds = 5,
+          mediaType = "LOTTIE_CUSTOM",
+          lottieJson = sampleLottie,
+          lottieFileName = "custom_deal.json",
+          mediaPosition = "BACKGROUND",
+          isFullBlue = true,
+          badgeText = "FLASH SALE",
+          ctaText = "Order Combo"
+        ),
+        com.example.data.firebase.PromoBannerConfig(
+          id = "banner_fast_next",
+          title = "Fast Second Banner",
+          subtitle = "Shown after 5 seconds",
+          targetItemId = "beans",
+          displayOrder = 1,
+          durationSeconds = 2,
+          mediaType = "IMAGE",
+          fallbackImageCode = "beans",
+          isFullBlue = false,
+          backgroundColorHex = "#0F5338"
+        )
+      )
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        HomeScreen(onSelectCategory = {})
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("promo_banner_banner_slow_custom").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("promo_banner_custom_lottie_banner_slow_custom", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("FLASH SALE").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order Combo").assertIsDisplayed()
+
+    // After 3.6 seconds (old hardcoded 3s timeout), banner 1 must STILL be visible because durationSeconds == 5
+    composeTestRule.mainClock.advanceTimeBy(3600L)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("promo_banner_banner_slow_custom").assertIsDisplayed()
+
+    // After passing 5s + transition (2000ms more = 5600ms total), banner 2 must be displayed
+    composeTestRule.mainClock.advanceTimeBy(2200L)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("promo_banner_banner_fast_next").assertIsDisplayed()
+  }
 }

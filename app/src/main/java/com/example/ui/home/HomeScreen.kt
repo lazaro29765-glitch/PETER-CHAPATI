@@ -1,6 +1,7 @@
 package com.example.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -195,7 +196,21 @@ fun HomeScreen(
         imageRes = com.example.data.StorefrontConfigRepository.resolveBannerDrawable(cfg.fallbackImageCode),
         imageUrl = cfg.imageUrl,
         targetItemId = cfg.targetItemId,
-        fallbackImageCode = cfg.fallbackImageCode
+        fallbackImageCode = cfg.fallbackImageCode,
+        durationSeconds = cfg.durationSeconds,
+        mediaType = cfg.mediaType,
+        lottieJson = cfg.lottieJson,
+        lottieFileName = cfg.lottieFileName,
+        mediaPosition = cfg.mediaPosition,
+        mediaShape = cfg.mediaShape,
+        mediaSizeDp = cfg.mediaSizeDp,
+        isFullBlue = cfg.isFullBlue,
+        isFullScreenWidth = cfg.isFullScreenWidth,
+        backgroundColorHex = cfg.backgroundColorHex,
+        badgeText = cfg.badgeText,
+        ctaText = cfg.ctaText,
+        showCtaButton = cfg.showCtaButton,
+        bannerHeightDp = cfg.bannerHeightDp
       )
     }
   }
@@ -583,8 +598,47 @@ data class PromoBannerItem(
   val imageRes: Int,
   val imageUrl: String? = null,
   val targetItemId: String,
-  val fallbackImageCode: String = ""
-)
+  val fallbackImageCode: String = "",
+  val durationSeconds: Int = 3,
+  val mediaType: String = "AUTO",
+  val lottieJson: String? = null,
+  val lottieFileName: String? = null,
+  val mediaPosition: String = "RIGHT",
+  val mediaShape: String = "CIRCLE",
+  val mediaSizeDp: Int = 150,
+  val isFullBlue: Boolean = true,
+  val isFullScreenWidth: Boolean = false,
+  val backgroundColorHex: String = "#1A66FF",
+  val badgeText: String = "",
+  val ctaText: String = "Order now",
+  val showCtaButton: Boolean = true,
+  val bannerHeightDp: Int = 160
+) {
+  fun toRenderSpec(): com.example.ui.components.BannerRenderSpec =
+    com.example.ui.components.BannerRenderSpec(
+      id = id,
+      title = title,
+      subtitle = subtitle,
+      imageRes = imageRes,
+      imageUrl = imageUrl,
+      targetItemId = targetItemId,
+      fallbackImageCode = fallbackImageCode,
+      durationSeconds = durationSeconds,
+      mediaType = mediaType,
+      lottieJson = lottieJson,
+      lottieFileName = lottieFileName,
+      mediaPosition = mediaPosition,
+      mediaShape = mediaShape,
+      mediaSizeDp = mediaSizeDp,
+      isFullBlue = isFullBlue,
+      isFullScreenWidth = isFullScreenWidth,
+      backgroundColorHex = backgroundColorHex,
+      badgeText = badgeText,
+      ctaText = ctaText,
+      showCtaButton = showCtaButton,
+      bannerHeightDp = bannerHeightDp
+    )
+}
 
 @Composable
 fun PromoBannerCarousel(
@@ -601,15 +655,20 @@ fun PromoBannerCarousel(
     pageCount = { pageCount }
   )
 
-  // Auto-advance every 3s when idle; cancels immediately when user drags and resets 3s countdown afterward
+  val activeBannerIndex = if (banners.isNotEmpty()) pagerState.currentPage % banners.size else 0
+  val currentBanner = banners[activeBannerIndex]
+  // Per-banner timed auto-advance when idle; cancels immediately on user drag and restarts for the displayed banner
   val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
-  LaunchedEffect(banners.size, pageCount, isDragged) {
+  LaunchedEffect(banners, pageCount, isDragged) {
     if (banners.size <= 1 || isDragged) return@LaunchedEffect
     while (true) {
       while (pagerState.isScrollInProgress) {
         delay(50L)
       }
-      delay(3000L)
+      val slideDurationMs = banners[pagerState.currentPage % banners.size]
+        .durationSeconds
+        .coerceIn(1, 60) * 1000L
+      delay(slideDurationMs)
       if (!pagerState.isScrollInProgress && !isDragged) {
         val nextPage = if (pagerState.currentPage + 1 < pageCount) pagerState.currentPage + 1 else initialPage
         pagerState.animateScrollToPage(
@@ -620,23 +679,43 @@ fun PromoBannerCarousel(
     }
   }
 
-  val activeBannerIndex = if (banners.isNotEmpty()) pagerState.currentPage % banners.size else 0
+  val containerPadding by animateDpAsState(
+    targetValue = if (currentBanner.isFullScreenWidth) 0.dp else 20.dp,
+    animationSpec = tween(durationMillis = 280),
+    label = "banner_h_padding"
+  )
+  val containerCorner by animateDpAsState(
+    targetValue = if (currentBanner.isFullScreenWidth) 0.dp else 24.dp,
+    animationSpec = tween(durationMillis = 280),
+    label = "banner_corner"
+  )
+  val containerHeight by animateDpAsState(
+    targetValue = currentBanner.bannerHeightDp.coerceIn(136, 240).dp,
+    animationSpec = tween(durationMillis = 280),
+    label = "banner_height"
+  )
+  val containerBgColor by animateColorAsState(
+    targetValue = com.example.ui.components.resolveBannerBackgroundColor(
+      isFullBlue = currentBanner.isFullBlue,
+      backgroundColorHex = currentBanner.backgroundColorHex
+    ),
+    animationSpec = tween(durationMillis = 320),
+    label = "banner_bg"
+  )
 
   Column(
     modifier = modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    // 1. THE FIXED BLUE BANNER (Container stays stationary while contents swipe freely left or right)
     Box(
       modifier = Modifier
-        .padding(horizontal = 20.dp)
+        .padding(horizontal = containerPadding)
         .fillMaxWidth()
-        .height(160.dp)
-        .clip(RoundedCornerShape(24.dp))
-        .background(Color(0xFF1A66FF)) // Pure solid blue interior
+        .height(containerHeight)
+        .clip(RoundedCornerShape(containerCorner))
+        .background(containerBgColor)
         .testTag("promo_banner_fixed_container")
     ) {
-      // 2. BIDIRECTIONAL SWIPEABLE CONTENTS (User can swipe left or right anytime without waiting)
       HorizontalPager(
         state = pagerState,
         beyondViewportPageCount = 1,
@@ -647,108 +726,27 @@ fun PromoBannerCarousel(
           .testTag("promo_banner_pager")
       ) { pageIndex ->
         val banner = banners[pageIndex % banners.size]
+        val isCurrentBannerPage = (pagerState.currentPage % banners.size) == (pageIndex % banners.size)
+        val pageBg = com.example.ui.components.resolveBannerBackgroundColor(
+          isFullBlue = banner.isFullBlue,
+          backgroundColorHex = banner.backgroundColorHex
+        )
+
         Box(
           modifier = Modifier
             .fillMaxSize()
+            .background(pageBg)
             .clipToBounds()
             .testTag("promo_banner_${banner.id}")
         ) {
-          // Left Content: Title, subtitle, and pure white Order now button
-          Column(
-            modifier = Modifier
-              .align(Alignment.CenterStart)
-              .fillMaxWidth(0.63f)
-              .padding(start = 20.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
-            verticalArrangement = Arrangement.Center
-          ) {
-            Text(
-              text = banner.title,
-              fontSize = 18.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color.White,
-              lineHeight = 22.sp,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-              text = banner.subtitle,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Normal,
-              color = Color.White.copy(alpha = 0.92f),
-              lineHeight = 15.sp,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.padding(top = 4.dp)
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Clean white pill button with bold blue text "Order now"
-            Button(
-              onClick = { onOrderNowClick(banner) },
-              shape = RoundedCornerShape(9999.dp),
-              colors = ButtonDefaults.buttonColors(
-                containerColor = Color.White,
-                contentColor = Color(0xFF1A66FF)
-              ),
-              elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = 3.dp,
-                pressedElevation = 6.dp
-              ),
-              contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
-              modifier = Modifier
-                .height(36.dp)
-                .testTag("order_now_button_${banner.id}")
-            ) {
-              Text(
-                text = "Order now",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1A66FF)
-              )
-            }
-          }
-
-          val useDeliveryLottie = com.example.ui.components.isDeliveryBannerLottie(
-            bannerId = banner.id,
-            fallbackImageCode = banner.fallbackImageCode,
-            imageUrl = banner.imageUrl,
-            imageRes = banner.imageRes
+          com.example.ui.components.PromoBannerSlideContent(
+            banner = banner.toRenderSpec(),
+            isCurrentPage = isCurrentBannerPage,
+            onOrderNowClick = { onOrderNowClick(banner) },
+            deliveryLottieTestTag = "promo_banner_delivery_lottie",
+            ctaTestTag = "order_now_button_${banner.id}",
+            modifier = Modifier.fillMaxSize()
           )
-          val isCurrentBannerPage = (pagerState.currentPage % banners.size) == (pageIndex % banners.size)
-
-          // Right Content: Circular visual overlapping edge (Lottie animation for delivery banner or food image)
-          Box(
-            modifier = Modifier
-              .align(Alignment.CenterEnd)
-              .offset(x = 18.dp)
-              .size(150.dp)
-              .clip(CircleShape)
-              .background(
-                if (useDeliveryLottie) Color.White.copy(alpha = 0.94f)
-                else Color.White.copy(alpha = 0.12f)
-              )
-          ) {
-            if (useDeliveryLottie) {
-              com.example.ui.components.DeliveryBannerLottie(
-                contentDescriptionText = banner.title,
-                isPlaying = isCurrentBannerPage,
-                testTag = "promo_banner_delivery_lottie",
-                modifier = Modifier
-                  .fillMaxSize()
-                  .padding(8.dp)
-              )
-            } else {
-              com.example.ui.components.MenuFoodImage(
-                imageRes = banner.imageRes,
-                imageUrl = banner.imageUrl,
-                contentDescription = banner.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-              )
-            }
-          }
         }
       }
     }
@@ -760,6 +758,7 @@ fun PromoBannerCarousel(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
+      val dotActiveColor = if (currentBanner.isFullBlue) Color(0xFF1A66FF) else containerBgColor
       banners.indices.forEach { index ->
         val isSelected = activeBannerIndex == index
         Box(
@@ -768,7 +767,7 @@ fun PromoBannerCarousel(
             .width(if (isSelected) 18.dp else 6.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(
-              if (isSelected) Color(0xFF1A66FF) else Color(0xFFCBD5E1)
+              if (isSelected) dotActiveColor else Color(0xFFCBD5E1)
             )
             .clickable {
               val currentMod = pagerState.currentPage % banners.size

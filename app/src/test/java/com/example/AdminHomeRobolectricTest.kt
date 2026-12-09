@@ -889,4 +889,111 @@ class AdminHomeRobolectricTest {
     assertTrue(OrderRepository.pastOrdersFlow.value.isEmpty())
     assertTrue(OrderRepository.cancelledOrdersFlow.value.isEmpty())
   }
+
+  @Test
+  fun adminBannerStudio_editsDurationPlacementFullBlueFullWidth_andSyncsToCustomer() {
+    var showCustomerHome by mutableStateOf(false)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (!showCustomerHome) {
+          AdminDashboardScreen(
+            onSignOut = {},
+            skipRepositoryInitForTest = true
+          )
+        } else {
+          com.example.ui.home.HomeScreen(onSelectCategory = {})
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_settings_item_banners").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    // Open Banner Studio on existing banner
+    composeTestRule.onNodeWithTag("admin_banner_card_banner_chapati").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_banner_editor_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_banner_live_preview").assertIsDisplayed()
+
+    // Change stay duration to 8s
+    composeTestRule.onNodeWithTag("admin_banner_duration_chip_8").performScrollTo().performClick()
+
+    // Switch media source to Delivery Lottie & move animation to LEFT side with FRAMELESS look
+    composeTestRule.onNodeWithTag("admin_banner_media_delivery_lottie").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_pos_LEFT").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_shape_FRAMELESS").performScrollTo().performClick()
+
+    // Toggle Full Blue OFF, choose Emerald, then turn Full Blue back ON and enable Full-Screen Width
+    composeTestRule.onNodeWithTag("admin_banner_full_blue_switch").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_color_#0F5338").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_full_blue_switch").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_full_width_switch").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("admin_banner_height_190").performScrollTo().performClick()
+
+    // Update CTA label & save
+    composeTestRule.onNodeWithTag("admin_banner_cta_input").performScrollTo().performTextReplacement("Grab Deal")
+    composeTestRule.onNodeWithTag("admin_save_banner_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    val updated = StorefrontConfigRepository.promoBannersFlow.value.first { it.id == "banner_chapati" }
+    assertEquals(8, updated.durationSeconds)
+    assertEquals("LOTTIE_DELIVERY", updated.mediaType)
+    assertEquals("LEFT", updated.mediaPosition)
+    assertEquals("FRAMELESS", updated.mediaShape)
+    assertTrue(updated.isFullBlue)
+    assertTrue(updated.isFullScreenWidth)
+    assertEquals(190, updated.bannerHeightDp)
+    assertEquals("Grab Deal", updated.ctaText)
+
+    // Switch to Customer Home and verify full-width Full Blue banner & custom CTA render
+    showCustomerHome = true
+    composeTestRule.waitForIdle()
+    val containerBounds = composeTestRule.onNodeWithTag("promo_banner_fixed_container")
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    assertEquals("Full-width banner must stretch edge-to-edge (left=0)", 0f, containerBounds.left, 2f)
+    composeTestRule.onNodeWithTag("order_now_button_banner_chapati").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Grab Deal").assertIsDisplayed()
+  }
+
+  @Test
+  fun storefrontConfigRepository_validatesLottieJson_andReordersBanners() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    val invalidJson = StorefrontConfigRepository.validateAndMinifyLottieJson("{not valid json")
+    assertTrue(invalidJson.isFailure)
+
+    val missingLayers = StorefrontConfigRepository.validateAndMinifyLottieJson("""{"v":"5.7.4","fr":30}""")
+    assertTrue(missingLayers.isFailure)
+
+    val validSample = """
+      {
+        "v": "5.7.4",
+        "fr": 30,
+        "ip": 0,
+        "op": 60,
+        "w": 200,
+        "h": 200,
+        "layers": [ { "ty": 4, "nm": "shape", "ip": 0, "op": 60, "st": 0 } ]
+      }
+    """.trimIndent()
+    val validResult = StorefrontConfigRepository.validateAndMinifyLottieJson(validSample)
+    assertTrue(validResult.isSuccess)
+    assertTrue(!validResult.getOrThrow().contains("\n"))
+
+    val originalOrder = StorefrontConfigRepository.promoBannersFlow.value.map { it.id }
+    assertTrue(originalOrder.size >= 2)
+    kotlinx.coroutines.runBlocking {
+      val moveRes = StorefrontConfigRepository.movePromoBanner(context, originalOrder[1], moveUp = true)
+      assertTrue(moveRes.isSuccess)
+    }
+    val newOrder = StorefrontConfigRepository.promoBannersFlow.value.map { it.id }
+    assertEquals(originalOrder[1], newOrder[0])
+    assertEquals(originalOrder[0], newOrder[1])
+  }
 }

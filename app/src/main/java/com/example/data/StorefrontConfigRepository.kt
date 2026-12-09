@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import com.example.R
 import com.example.data.firebase.CustomerAnnouncement
@@ -18,12 +19,15 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 /**
@@ -36,6 +40,9 @@ object StorefrontConfigRepository {
   private const val COLLECTION_SETTINGS = "business_settings"
   private const val DOC_PROMO_BANNERS = "promo_banners"
   private const val DOC_CUSTOMER_ANNOUNCEMENT = "customer_announcement"
+  const val MAX_LOTTIE_JSON_BYTES = 260_000
+  private const val MAX_TOTAL_BANNERS_DOC_BYTES = 900_000
+  const val BRAND_FULL_BLUE_HEX = "#1A66FF"
 
   val DEFAULT_PROMO_BANNERS: List<PromoBannerConfig> = listOf(
     PromoBannerConfig(
@@ -212,6 +219,81 @@ object StorefrontConfigRepository {
     }
   }
 
+  fun validateAndMinifyLottieJson(rawJson: String): Result<String> {
+    val trimmed = rawJson.trim()
+    if (trimmed.isBlank()) {
+      return Result.failure(IllegalArgumentException("The selected Lottie JSON file is empty."))
+    }
+    return try {
+      val jsonObj = JSONObject(trimmed)
+      val hasLayers = jsonObj.optJSONArray("layers")?.let { it.length() > 0 } ?: false
+      val hasAssets = jsonObj.optJSONArray("assets")?.let { it.length() > 0 } ?: false
+      val hasVersionOrFrameRate = jsonObj.has("v") || jsonObj.has("fr") || (jsonObj.has("w") && jsonObj.has("h"))
+      if (!hasLayers && !hasAssets) {
+        return Result.failure(IllegalArgumentException("This JSON file does not contain Lottie animation layers."))
+      }
+      if (!hasVersionOrFrameRate) {
+        return Result.failure(IllegalArgumentException("This JSON file is missing standard Lottie animation fields."))
+      }
+      val minified = jsonObj.toString()
+      val sizeBytes = minified.toByteArray(Charsets.UTF_8).size
+      if (sizeBytes > MAX_LOTTIE_JSON_BYTES) {
+        val kb = sizeBytes / 1024
+        return Result.failure(
+          IllegalArgumentException("Lottie JSON is too large (${kb} KB). Please use a Lottie file under 250 KB.")
+        )
+      }
+      Result.success(minified)
+    } catch (_: Exception) {
+      Result.failure(IllegalArgumentException("Invalid JSON format. Please choose a valid Lottie .json file."))
+    }
+  }
+
+  suspend fun readLottieJsonFromUri(context: Context, uri: Uri): Result<Pair<String, String>> =
+    withContext(Dispatchers.IO) {
+      try {
+        val resolver = context.contentResolver
+        var fileName = "animation.json"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) {
+              cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { fileName = it }
+            }
+          }
+        }
+
+        val maxReadBytes = 1_500_000
+        val rawBytes = resolver.openInputStream(uri)?.use { stream ->
+          val buffer = ByteArray(8192)
+          val output = ByteArrayOutputStream()
+          var total = 0
+          while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxReadBytes) {
+              return@withContext Result.failure(
+                IllegalArgumentException("File exceeds 1.5 MB. Please select a lighter Lottie .json animation.")
+              )
+            }
+            output.write(buffer, 0, read)
+          }
+          output.toByteArray()
+        } ?: return@withContext Result.failure(
+          IllegalStateException("Could not open the selected file. Please try again.")
+        )
+
+        val rawText = rawBytes.toString(Charsets.UTF_8)
+        val validated = validateAndMinifyLottieJson(rawText)
+        validated.map { minified -> fileName to minified }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Result.failure(IllegalStateException(e.message ?: "Failed to read Lottie JSON file."))
+      }
+    }
+
   suspend fun savePromoBanner(
     context: Context,
     existingId: String? = null,
@@ -220,7 +302,21 @@ object StorefrontConfigRepository {
     targetItemId: String = "chapati",
     pickedImageUri: Uri? = null,
     existingImageUrl: String? = null,
-    fallbackImageCode: String? = null
+    fallbackImageCode: String? = null,
+    durationSeconds: Int = 3,
+    mediaType: String = "AUTO",
+    lottieJson: String? = null,
+    lottieFileName: String? = null,
+    mediaPosition: String = "RIGHT",
+    mediaShape: String = "CIRCLE",
+    mediaSizeDp: Int = 150,
+    isFullBlue: Boolean = true,
+    isFullScreenWidth: Boolean = false,
+    backgroundColorHex: String = BRAND_FULL_BLUE_HEX,
+    badgeText: String = "",
+    ctaText: String = "Order now",
+    showCtaButton: Boolean = true,
+    bannerHeightDp: Int = 160
   ): Result<PromoBannerConfig> {
     val appContext = context.applicationContext
     initLocalCacheIfNeeded(appContext)
@@ -228,12 +324,34 @@ object StorefrontConfigRepository {
     val cleanTitle = title.trim()
     val cleanSubtitle = subtitle.trim()
     val cleanTarget = targetItemId.trim().ifBlank { "chapati" }
+    val normalizedMediaType = normalizeMediaType(mediaType)
+    val normalizedPosition = normalizeMediaPosition(mediaPosition)
+    val normalizedShape = normalizeMediaShape(mediaShape)
+    val clampedDuration = durationSeconds.coerceIn(1, 60)
+    val clampedMediaSize = mediaSizeDp.coerceIn(92, 180)
+    val clampedHeight = bannerHeightDp.coerceIn(136, 240)
+    val normalizedBgHex = normalizeColorHex(backgroundColorHex, BRAND_FULL_BLUE_HEX)
+    val cleanBadge = badgeText.trim().take(28)
+    val cleanCta = ctaText.trim().ifBlank { "Order now" }.take(24)
 
     if (cleanTitle.isBlank()) {
       return Result.failure(IllegalArgumentException("Please enter a banner title."))
     }
     if (cleanSubtitle.isBlank()) {
       return Result.failure(IllegalArgumentException("Please enter a banner subtitle."))
+    }
+
+    var validatedLottieJson: String? = null
+    var resolvedLottieFileName: String? = null
+    if (normalizedMediaType == "LOTTIE_CUSTOM") {
+      val rawLottie = lottieJson?.takeIf { it.isNotBlank() }
+        ?: return Result.failure(IllegalArgumentException("Please upload a Lottie .json file or pick another media mode."))
+      val validation = validateAndMinifyLottieJson(rawLottie)
+      if (validation.isFailure) {
+        return Result.failure(validation.exceptionOrNull() ?: IllegalArgumentException("Invalid Lottie JSON."))
+      }
+      validatedLottieJson = validation.getOrNull()
+      resolvedLottieFileName = lottieFileName?.trim()?.takeIf { it.isNotBlank() } ?: "custom_animation.json"
     }
 
     val currentList = _promoBannersFlow.value
@@ -244,7 +362,11 @@ object StorefrontConfigRepository {
       ?: existing?.fallbackImageCode
       ?: cleanTarget
 
-    var resolvedImageUrl: String? = existingImageUrl?.takeIf { it.isNotBlank() }
+    var resolvedImageUrl: String? = if (normalizedMediaType == "IMAGE" || normalizedMediaType == "AUTO") {
+      existingImageUrl?.takeIf { it.isNotBlank() }
+    } else {
+      null
+    }
     if (pickedImageUri != null) {
       val compressedBytes = MenuImageProcessor.compressUriToJpegBytes(appContext, pickedImageUri)
         ?: return Result.failure(IllegalStateException("We couldn't read the selected image. Please choose another photo."))
@@ -275,7 +397,21 @@ object StorefrontConfigRepository {
       imageUrl = resolvedImageUrl,
       fallbackImageCode = resolvedFallbackCode,
       targetItemId = cleanTarget,
-      displayOrder = resolvedOrder
+      displayOrder = resolvedOrder,
+      durationSeconds = clampedDuration,
+      mediaType = normalizedMediaType,
+      lottieJson = validatedLottieJson,
+      lottieFileName = resolvedLottieFileName,
+      mediaPosition = normalizedPosition,
+      mediaShape = normalizedShape,
+      mediaSizeDp = clampedMediaSize,
+      isFullBlue = isFullBlue,
+      isFullScreenWidth = isFullScreenWidth,
+      backgroundColorHex = if (isFullBlue) BRAND_FULL_BLUE_HEX else normalizedBgHex,
+      badgeText = cleanBadge,
+      ctaText = cleanCta,
+      showCtaButton = showCtaButton,
+      bannerHeightDp = clampedHeight
     )
 
     val updatedList = if (existing != null) {
@@ -283,6 +419,13 @@ object StorefrontConfigRepository {
     } else {
       currentList + updatedBanner
     }.sortedBy { it.displayOrder }
+
+    val serializedBytes = serializeBanners(updatedList).toByteArray(Charsets.UTF_8).size
+    if (serializedBytes > MAX_TOTAL_BANNERS_DOC_BYTES) {
+      return Result.failure(
+        IllegalArgumentException("Combined banners exceed cloud sync storage limit. Use smaller Lottie files or fewer heavy media uploads.")
+      )
+    }
 
     if (isFirebaseSignedIn(appContext)) {
       val remoteResult = persistBannersToFirestore(appContext, updatedList)
@@ -297,6 +440,73 @@ object StorefrontConfigRepository {
     UserSessionManager.setCachedPromoBannersJson(appContext, serializeBanners(updatedList))
     localCacheLoaded = true
     return Result.success(updatedBanner)
+  }
+
+  suspend fun movePromoBanner(context: Context, bannerId: String, moveUp: Boolean): Result<Unit> {
+    val appContext = context.applicationContext
+    initLocalCacheIfNeeded(appContext)
+    val currentList = _promoBannersFlow.value.toMutableList()
+    val index = currentList.indexOfFirst { it.id == bannerId }
+    if (index < 0) return Result.failure(IllegalArgumentException("Banner not found."))
+    val targetIndex = if (moveUp) index - 1 else index + 1
+    if (targetIndex !in currentList.indices) return Result.success(Unit)
+
+    val item = currentList.removeAt(index)
+    currentList.add(targetIndex, item)
+    val reindexed = currentList.mapIndexed { idx, banner -> banner.copy(displayOrder = idx) }
+
+    if (isFirebaseSignedIn(appContext)) {
+      val remoteResult = persistBannersToFirestore(appContext, reindexed)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Could not reorder banners.")
+        )
+      }
+    }
+
+    _promoBannersFlow.value = reindexed
+    UserSessionManager.setCachedPromoBannersJson(appContext, serializeBanners(reindexed))
+    localCacheLoaded = true
+    return Result.success(Unit)
+  }
+
+  suspend fun duplicatePromoBanner(context: Context, bannerId: String): Result<PromoBannerConfig> {
+    val appContext = context.applicationContext
+    initLocalCacheIfNeeded(appContext)
+    val currentList = _promoBannersFlow.value
+    val sourceIndex = currentList.indexOfFirst { it.id == bannerId }
+    if (sourceIndex < 0) return Result.failure(IllegalArgumentException("Banner not found."))
+    val source = currentList[sourceIndex]
+    val copyTitle = if (source.title.endsWith("Copy")) source.title else "${source.title} Copy"
+    val newId = generateBannerId(copyTitle, currentList)
+    val copy = source.copy(
+      id = newId,
+      title = copyTitle
+    )
+    val mutable = currentList.toMutableList()
+    mutable.add(sourceIndex + 1, copy)
+    val reindexed = mutable.mapIndexed { idx, b -> b.copy(displayOrder = idx) }
+
+    val serializedBytes = serializeBanners(reindexed).toByteArray(Charsets.UTF_8).size
+    if (serializedBytes > MAX_TOTAL_BANNERS_DOC_BYTES) {
+      return Result.failure(
+        IllegalArgumentException("Cannot duplicate banner: combined banner size exceeds cloud sync limit.")
+      )
+    }
+
+    if (isFirebaseSignedIn(appContext)) {
+      val remoteResult = persistBannersToFirestore(appContext, reindexed)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Could not duplicate banner.")
+        )
+      }
+    }
+
+    _promoBannersFlow.value = reindexed
+    UserSessionManager.setCachedPromoBannersJson(appContext, serializeBanners(reindexed))
+    localCacheLoaded = true
+    return Result.success(reindexed[sourceIndex + 1])
   }
 
   suspend fun removePromoBanner(context: Context, bannerId: String): Result<Unit> {
@@ -411,6 +621,20 @@ object StorefrontConfigRepository {
           put("fallbackImageCode", b.fallbackImageCode)
           put("targetItemId", b.targetItemId)
           put("displayOrder", idx)
+          put("durationSeconds", b.durationSeconds.coerceIn(1, 60))
+          put("mediaType", normalizeMediaType(b.mediaType))
+          b.lottieJson?.takeIf { it.isNotBlank() }?.let { put("lottieJson", it) }
+          b.lottieFileName?.takeIf { it.isNotBlank() }?.let { put("lottieFileName", it) }
+          put("mediaPosition", normalizeMediaPosition(b.mediaPosition))
+          put("mediaShape", normalizeMediaShape(b.mediaShape))
+          put("mediaSizeDp", b.mediaSizeDp.coerceIn(92, 180))
+          put("isFullBlue", b.isFullBlue)
+          put("isFullScreenWidth", b.isFullScreenWidth)
+          put("backgroundColorHex", normalizeColorHex(b.backgroundColorHex, BRAND_FULL_BLUE_HEX))
+          put("badgeText", b.badgeText)
+          put("ctaText", b.ctaText)
+          put("showCtaButton", b.showCtaButton)
+          put("bannerHeightDp", b.bannerHeightDp.coerceIn(136, 240))
         }
       }
       val payload = mapOf(
@@ -476,7 +700,21 @@ object StorefrontConfigRepository {
         imageUrl = (map["imageUrl"] as? String)?.takeIf { it.isNotBlank() },
         fallbackImageCode = (map["fallbackImageCode"] as? String)?.takeIf { it.isNotBlank() } ?: "chapati",
         targetItemId = (map["targetItemId"] as? String)?.takeIf { it.isNotBlank() } ?: "chapati",
-        displayOrder = (map["displayOrder"] as? Number)?.toInt() ?: idx
+        displayOrder = (map["displayOrder"] as? Number)?.toInt() ?: idx,
+        durationSeconds = ((map["durationSeconds"] as? Number)?.toInt() ?: 3).coerceIn(1, 60),
+        mediaType = normalizeMediaType(map["mediaType"] as? String),
+        lottieJson = (map["lottieJson"] as? String)?.takeIf { it.isNotBlank() },
+        lottieFileName = (map["lottieFileName"] as? String)?.takeIf { it.isNotBlank() },
+        mediaPosition = normalizeMediaPosition(map["mediaPosition"] as? String),
+        mediaShape = normalizeMediaShape(map["mediaShape"] as? String),
+        mediaSizeDp = ((map["mediaSizeDp"] as? Number)?.toInt() ?: 150).coerceIn(92, 180),
+        isFullBlue = (map["isFullBlue"] as? Boolean) ?: true,
+        isFullScreenWidth = (map["isFullScreenWidth"] as? Boolean) ?: false,
+        backgroundColorHex = normalizeColorHex(map["backgroundColorHex"] as? String, BRAND_FULL_BLUE_HEX),
+        badgeText = (map["badgeText"] as? String).orEmpty(),
+        ctaText = (map["ctaText"] as? String)?.takeIf { it.isNotBlank() } ?: "Order now",
+        showCtaButton = (map["showCtaButton"] as? Boolean) ?: true,
+        bannerHeightDp = ((map["bannerHeightDp"] as? Number)?.toInt() ?: 160).coerceIn(136, 240)
       )
     }.sortedBy { it.displayOrder }
   }
@@ -511,6 +749,20 @@ object StorefrontConfigRepository {
           put("fallbackImageCode", b.fallbackImageCode)
           put("targetItemId", b.targetItemId)
           put("displayOrder", b.displayOrder)
+          put("durationSeconds", b.durationSeconds.coerceIn(1, 60))
+          put("mediaType", normalizeMediaType(b.mediaType))
+          if (!b.lottieJson.isNullOrBlank()) put("lottieJson", b.lottieJson)
+          if (!b.lottieFileName.isNullOrBlank()) put("lottieFileName", b.lottieFileName)
+          put("mediaPosition", normalizeMediaPosition(b.mediaPosition))
+          put("mediaShape", normalizeMediaShape(b.mediaShape))
+          put("mediaSizeDp", b.mediaSizeDp.coerceIn(92, 180))
+          put("isFullBlue", b.isFullBlue)
+          put("isFullScreenWidth", b.isFullScreenWidth)
+          put("backgroundColorHex", normalizeColorHex(b.backgroundColorHex, BRAND_FULL_BLUE_HEX))
+          put("badgeText", b.badgeText)
+          put("ctaText", b.ctaText)
+          put("showCtaButton", b.showCtaButton)
+          put("bannerHeightDp", b.bannerHeightDp.coerceIn(136, 240))
         }
       )
     }
@@ -532,11 +784,56 @@ object StorefrontConfigRepository {
           imageUrl = obj.optString("imageUrl", "").takeIf { it.isNotBlank() },
           fallbackImageCode = obj.optString("fallbackImageCode", "chapati").ifBlank { "chapati" },
           targetItemId = obj.optString("targetItemId", "chapati").ifBlank { "chapati" },
-          displayOrder = obj.optInt("displayOrder", i)
+          displayOrder = obj.optInt("displayOrder", i),
+          durationSeconds = obj.optInt("durationSeconds", 3).coerceIn(1, 60),
+          mediaType = normalizeMediaType(obj.optString("mediaType", "AUTO")),
+          lottieJson = obj.optString("lottieJson", "").takeIf { it.isNotBlank() },
+          lottieFileName = obj.optString("lottieFileName", "").takeIf { it.isNotBlank() },
+          mediaPosition = normalizeMediaPosition(obj.optString("mediaPosition", "RIGHT")),
+          mediaShape = normalizeMediaShape(obj.optString("mediaShape", "CIRCLE")),
+          mediaSizeDp = obj.optInt("mediaSizeDp", 150).coerceIn(92, 180),
+          isFullBlue = obj.optBoolean("isFullBlue", true),
+          isFullScreenWidth = obj.optBoolean("isFullScreenWidth", false),
+          backgroundColorHex = normalizeColorHex(obj.optString("backgroundColorHex", BRAND_FULL_BLUE_HEX), BRAND_FULL_BLUE_HEX),
+          badgeText = obj.optString("badgeText", ""),
+          ctaText = obj.optString("ctaText", "Order now").ifBlank { "Order now" },
+          showCtaButton = obj.optBoolean("showCtaButton", true),
+          bannerHeightDp = obj.optInt("bannerHeightDp", 160).coerceIn(136, 240)
         )
       )
     }
     return result.sortedBy { it.displayOrder }
+  }
+
+  fun normalizeMediaType(raw: String?): String {
+    return when (raw?.uppercase()?.trim()) {
+      "LOTTIE_CUSTOM", "LOTTIE_DELIVERY", "IMAGE", "NONE" -> raw.uppercase().trim()
+      else -> "AUTO"
+    }
+  }
+
+  fun normalizeMediaPosition(raw: String?): String {
+    return when (raw?.uppercase()?.trim()) {
+      "LEFT", "BACKGROUND", "TOP_CENTER" -> raw.uppercase().trim()
+      else -> "RIGHT"
+    }
+  }
+
+  fun normalizeMediaShape(raw: String?): String {
+    return when (raw?.uppercase()?.trim()) {
+      "FRAMELESS", "ROUNDED_CARD" -> raw.uppercase().trim()
+      else -> "CIRCLE"
+    }
+  }
+
+  fun normalizeColorHex(raw: String?, fallback: String = BRAND_FULL_BLUE_HEX): String {
+    val clean = raw?.trim().orEmpty()
+    val withHash = if (clean.startsWith("#")) clean else "#$clean"
+    return if (Regex("^#[0-9A-Fa-f]{6}$").matches(withHash)) {
+      withHash.uppercase()
+    } else {
+      fallback
+    }
   }
 
   private fun serializeAnnouncement(announcement: CustomerAnnouncement): String {

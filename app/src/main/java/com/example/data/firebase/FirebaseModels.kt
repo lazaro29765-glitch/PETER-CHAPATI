@@ -42,7 +42,21 @@ data class PromoBannerConfig(
   val imageUrl: String? = null,
   val fallbackImageCode: String = "chapati",
   val targetItemId: String = "chapati",
-  val displayOrder: Int = 0
+  val displayOrder: Int = 0,
+  val durationSeconds: Int = 3,
+  val mediaType: String = "AUTO",
+  val lottieJson: String? = null,
+  val lottieFileName: String? = null,
+  val mediaPosition: String = "RIGHT",
+  val mediaShape: String = "CIRCLE",
+  val mediaSizeDp: Int = 150,
+  val isFullBlue: Boolean = true,
+  val isFullScreenWidth: Boolean = false,
+  val backgroundColorHex: String = "#1A66FF",
+  val badgeText: String = "",
+  val ctaText: String = "Order now",
+  val showCtaButton: Boolean = true,
+  val bannerHeightDp: Int = 160
 )
 
 @IgnoreExtraProperties
