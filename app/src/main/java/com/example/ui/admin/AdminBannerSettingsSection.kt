@@ -74,7 +74,9 @@ import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.PromoBannerConfig
 import com.example.ui.components.AppInlineErrorBanner
+import com.example.ui.components.DeliveryBannerLottie
 import com.example.ui.components.MenuFoodImage
+import com.example.ui.components.isDeliveryBannerLottie
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -216,16 +218,32 @@ fun AdminBannerSettingsSection(
               modifier = Modifier.size(64.dp),
               contentAlignment = Alignment.Center
             ) {
-              MenuFoodImage(
-                imageRes = StorefrontConfigRepository.resolveBannerDrawable(banner.fallbackImageCode),
-                imageUrl = banner.imageUrl,
-                contentDescription = banner.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .clip(CircleShape)
-                  .background(Color.White.copy(alpha = 0.16f))
-              )
+              if (isDeliveryBannerLottie(banner.id, banner.fallbackImageCode, banner.imageUrl)) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .padding(4.dp)
+                ) {
+                  DeliveryBannerLottie(
+                    contentDescriptionText = banner.title,
+                    testTag = "admin_banner_delivery_lottie",
+                    modifier = Modifier.fillMaxSize()
+                  )
+                }
+              } else {
+                MenuFoodImage(
+                  imageRes = StorefrontConfigRepository.resolveBannerDrawable(banner.fallbackImageCode),
+                  imageUrl = banner.imageUrl,
+                  contentDescription = banner.title,
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                )
+              }
               Surface(
                 shape = CircleShape,
                 color = SurfacePure,
@@ -417,15 +435,30 @@ private fun AdminBannerEditorDialog(
           ) {
             if (hasVisualPreview) {
               val fallbackCode = existingBanner?.fallbackImageCode ?: targetItemId
-              MenuFoodImage(
-                imageRes = StorefrontConfigRepository.resolveBannerDrawable(fallbackCode),
-                imageUrl = previewImageUrl,
-                contentDescription = title.ifBlank { "Selected banner photo" },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .clip(RoundedCornerShape(16.dp))
-              )
+              if (pickedImageUri == null && isDeliveryBannerLottie(existingBanner?.id.orEmpty(), fallbackCode, previewImageUrl)) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .padding(10.dp)
+                ) {
+                  DeliveryBannerLottie(
+                    contentDescriptionText = title.ifBlank { "Delivery banner animation" },
+                    modifier = Modifier.fillMaxSize()
+                  )
+                }
+              } else {
+                MenuFoodImage(
+                  imageRes = StorefrontConfigRepository.resolveBannerDrawable(fallbackCode),
+                  imageUrl = previewImageUrl,
+                  contentDescription = title.ifBlank { "Selected banner photo" },
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                )
+              }
               Surface(
                 shape = RoundedCornerShape(9999.dp),
                 color = SurfacePure.copy(alpha = 0.92f),

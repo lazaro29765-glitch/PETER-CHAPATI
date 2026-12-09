@@ -194,7 +194,8 @@ fun HomeScreen(
         subtitle = cfg.subtitle,
         imageRes = com.example.data.StorefrontConfigRepository.resolveBannerDrawable(cfg.fallbackImageCode),
         imageUrl = cfg.imageUrl,
-        targetItemId = cfg.targetItemId
+        targetItemId = cfg.targetItemId,
+        fallbackImageCode = cfg.fallbackImageCode
       )
     }
   }
@@ -581,7 +582,8 @@ data class PromoBannerItem(
   val subtitle: String,
   val imageRes: Int,
   val imageUrl: String? = null,
-  val targetItemId: String
+  val targetItemId: String,
+  val fallbackImageCode: String = ""
 )
 
 @Composable
@@ -708,22 +710,44 @@ fun PromoBannerCarousel(
             }
           }
 
-          // Right Content: Circular appetizing image overlapping edge (supports admin uploaded image or default drawable)
+          val useDeliveryLottie = com.example.ui.components.isDeliveryBannerLottie(
+            bannerId = banner.id,
+            fallbackImageCode = banner.fallbackImageCode,
+            imageUrl = banner.imageUrl,
+            imageRes = banner.imageRes
+          )
+          val isCurrentBannerPage = (pagerState.currentPage % banners.size) == (pageIndex % banners.size)
+
+          // Right Content: Circular visual overlapping edge (Lottie animation for delivery banner or food image)
           Box(
             modifier = Modifier
               .align(Alignment.CenterEnd)
               .offset(x = 18.dp)
               .size(150.dp)
               .clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.12f))
+              .background(
+                if (useDeliveryLottie) Color.White.copy(alpha = 0.94f)
+                else Color.White.copy(alpha = 0.12f)
+              )
           ) {
-            com.example.ui.components.MenuFoodImage(
-              imageRes = banner.imageRes,
-              imageUrl = banner.imageUrl,
-              contentDescription = banner.title,
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxSize()
-            )
+            if (useDeliveryLottie) {
+              com.example.ui.components.DeliveryBannerLottie(
+                contentDescriptionText = banner.title,
+                isPlaying = isCurrentBannerPage,
+                testTag = "promo_banner_delivery_lottie",
+                modifier = Modifier
+                  .fillMaxSize()
+                  .padding(8.dp)
+              )
+            } else {
+              com.example.ui.components.MenuFoodImage(
+                imageRes = banner.imageRes,
+                imageUrl = banner.imageUrl,
+                contentDescription = banner.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+              )
+            }
           }
         }
       }

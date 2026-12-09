@@ -156,11 +156,17 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(firstBannerTag).assertIsDisplayed()
 
-    // 2c. Swiping left immediately moves to second banner without waiting 3 seconds
+    // 2c. Swiping left immediately moves to second banner (delivery banner) and renders its Lottie animation
     composeTestRule.onNodeWithTag("promo_banner_pager").performTouchInput { swipeLeft() }
     composeTestRule.mainClock.advanceTimeBy(500L)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(secondBannerTag).assertIsDisplayed()
+    if (banners[1].id == "banner_delivery") {
+      val context = ApplicationProvider.getApplicationContext<Context>()
+      val rawLottie = context.resources.openRawResource(R.raw.banner_delivery_man).bufferedReader().use { it.readText() }
+      assertTrue(rawLottie.contains("\"moto y personaje\""))
+      composeTestRule.onNodeWithTag("promo_banner_delivery_lottie", useUnmergedTree = true).assertIsDisplayed()
+    }
   }
 
   @Test
