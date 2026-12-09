@@ -432,7 +432,8 @@ internal fun ActiveOrderDetailPullUpSheet(
 
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically
         ) {
           OutlinedButton(
             onClick = onDismiss,
@@ -452,27 +453,19 @@ internal fun ActiveOrderDetailPullUpSheet(
           }
 
           if (OrderQrEligibility.isEligibleForCustomerQr(order) && onShowOrderQr != null) {
-            Button(
-              onClick = onShowOrderQr,
-              shape = RoundedCornerShape(9999.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+            Box(
+              contentAlignment = Alignment.Center,
               modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onShowOrderQr)
                 .testTag("active_order_detail_qr_button")
             ) {
               Icon(
                 imageVector = Icons.Default.QrCode2,
-                contentDescription = null,
-                tint = SurfacePure,
-                modifier = Modifier.size(17.dp)
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = "Show QR",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = SurfacePure
+                contentDescription = "Order QR code",
+                tint = Color.Black,
+                modifier = Modifier.size(46.dp)
               )
             }
           }

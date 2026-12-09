@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -583,18 +584,34 @@ private fun OrdersTabChip(
         overflow = TextOverflow.Ellipsis
       )
       if (count > 0) {
-        Spacer(modifier = Modifier.size(4.dp))
+        Spacer(modifier = Modifier.size(5.dp))
+        val countText = count.toString()
+        val isCircularCount = countText.length <= 2
         Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .clip(RoundedCornerShape(9999.dp))
+            .then(
+              if (isCircularCount) {
+                Modifier
+                  .size(19.dp)
+                  .clip(CircleShape)
+              } else {
+                Modifier
+                  .defaultMinSize(minWidth = 19.dp, minHeight = 19.dp)
+                  .clip(RoundedCornerShape(9999.dp))
+              }
+            )
             .background(if (selected) accentBadge else Color.Black.copy(alpha = 0.08f))
-            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+            .then(if (isCircularCount) Modifier else Modifier.padding(horizontal = 5.dp))
+            .testTag("${testTag}_count_badge")
         ) {
           Text(
-            text = "$count",
-            fontSize = 10.sp,
+            text = countText,
+            fontSize = if (countText.length >= 2) 9.sp else 10.sp,
+            lineHeight = 10.sp,
             fontWeight = FontWeight.Bold,
             color = if (selected) SurfacePure else TextSubdued,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false
           )

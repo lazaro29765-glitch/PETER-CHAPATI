@@ -22,12 +22,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material3.Button
@@ -257,11 +258,11 @@ internal fun ActiveOrderCardView(
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      // 1. Header: Customer-facing sequential order number + date/time + live status badge
+      // 1. Header: Customer-facing sequential order number + date/time + standalone black QR at top right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
       ) {
         Column(
           modifier = Modifier
@@ -305,6 +306,24 @@ internal fun ActiveOrderCardView(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("active_order_date_${activeOrder.orderNumber}")
           )
+        }
+
+        if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(48.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .clickable(onClick = onShowOrderQr)
+              .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+          ) {
+            Icon(
+              imageVector = Icons.Default.QrCode2,
+              contentDescription = "Show order QR code",
+              tint = Color.Black,
+              modifier = Modifier.size(46.dp)
+            )
+          }
         }
       }
 
@@ -383,53 +402,51 @@ internal fun ActiveOrderCardView(
         )
       }
 
-      // 4. Primary Action Row: Compact Track Order button on the left + standalone QR icon on the right
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+      // 4. Minimalist Track Order Action matching card UI design
+      OutlinedButton(
+        onClick = onTrackOrder,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.75f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+          containerColor = BackgroundCream.copy(alpha = 0.7f),
+          contentColor = TextOnSurface
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("track_order_button_${activeOrder.orderNumber}")
       ) {
-        Button(
-          onClick = onTrackOrder,
-          shape = RoundedCornerShape(14.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-          modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("track_order_button_${activeOrder.orderNumber}")
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Icon(
-            imageVector = Icons.Default.ReceiptLong,
-            contentDescription = null,
-            tint = SurfacePure,
-            modifier = Modifier.size(16.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "Track Order",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = SurfacePure,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-
-        if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(48.dp)
-              .clickable(onClick = onShowOrderQr)
-              .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             Icon(
-              imageVector = Icons.Default.QrCode2,
-              contentDescription = "Show order QR code",
-              tint = BrandBlue,
-              modifier = Modifier.size(48.dp)
+              imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+              contentDescription = null,
+              tint = TextOnSurface,
+              modifier = Modifier.size(16.dp)
+            )
+            Text(
+              text = "Track Order",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextOnSurface,
+              maxLines = 1,
+              softWrap = false
             )
           }
+          Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = TextSubdued,
+            modifier = Modifier.size(18.dp)
+          )
         }
       }
     }
@@ -746,7 +763,7 @@ internal fun CompletedOrderCardView(
             .testTag("completed_view_details_button_${order.id}")
         ) {
           Icon(
-            imageVector = Icons.Default.ReceiptLong,
+            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
             contentDescription = null,
             tint = TextOnSurface,
             modifier = Modifier.size(15.dp)
@@ -976,7 +993,7 @@ internal fun CancelledOrderCardView(
           .testTag("cancelled_view_details_button_${order.orderNumber}")
       ) {
         Icon(
-          imageVector = Icons.Default.ReceiptLong,
+          imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
           contentDescription = null,
           tint = TextOnSurface,
           modifier = Modifier.size(16.dp)

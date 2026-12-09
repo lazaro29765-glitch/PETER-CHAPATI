@@ -1547,8 +1547,15 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Three tabs are present: Active, Completed, Cancelled
+    // Three tabs are present: Active, Completed, Cancelled, with a perfect circle active count badge
     composeTestRule.onNodeWithTag("tab_active_orders").assertIsDisplayed()
+    val countBadgeBounds = composeTestRule.onNodeWithTag("tab_active_orders_count_badge", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Active count badge must be a perfect circle (width=${countBadgeBounds.width}, height=${countBadgeBounds.height})",
+      kotlin.math.abs(countBadgeBounds.width - countBadgeBounds.height) < 2f
+    )
     composeTestRule.onNodeWithTag("tab_completed_orders").assertIsDisplayed()
     composeTestRule.onNodeWithTag("tab_cancelled_orders").assertIsDisplayed()
 
@@ -1562,19 +1569,26 @@ class QrAndErrorUiRobolectricTest {
     val cardBounds = composeTestRule.onNodeWithTag("active_order_card_#0002").performScrollTo().fetchSemanticsNode().boundsInRoot
     composeTestRule.onNodeWithTag("active_order_number_#0002", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    val thumbBounds = composeTestRule.onNodeWithTag("active_order_thumbnail_#0002", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     val trackBounds = composeTestRule.onNodeWithTag("track_order_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     val qrBounds = composeTestRule.onNodeWithTag("show_order_qr_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    assertTrue("Track Order button must stay squeezed on the left side", trackBounds.width < cardBounds.width * 0.65f)
-    assertTrue("Track Order must be on the left and QR icon on the right", trackBounds.right < qrBounds.left)
-    assertTrue("QR icon must fill the full 48dp target size", qrBounds.width >= 120f && qrBounds.height >= 120f)
+    assertTrue("QR icon must sit at the top right of the card", qrBounds.left > cardBounds.center.x && qrBounds.top < thumbBounds.top)
+    assertTrue("QR icon must fill the 48dp touch target", qrBounds.width >= 120f && qrBounds.height >= 120f)
+    assertTrue("Minimalist Track Order CTA sits cleanly at bottom of card", trackBounds.top > thumbBounds.bottom)
     assertTrue(composeTestRule.onAllNodesWithText("Delivery to:", substring = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Clicking Track Order opens the pull-up order tracking & details sheet
+    // Clicking Track Order opens the pull-up order tracking & details sheet with Close + QR icon (no "Show QR" text)
     composeTestRule.onNodeWithTag("track_order_button_#0002").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("active_order_detail_sheet").assertIsDisplayed()
     composeTestRule.onNodeWithTag("active_order_detail_order_number").assertTextEquals("#0002")
+    assertTrue(
+      "Pop-up must not repeat 'Show QR' text",
+      composeTestRule.onAllNodesWithText("Show QR", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    )
+    composeTestRule.onNodeWithTag("active_order_detail_close_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_detail_qr_button").assertIsDisplayed()
     composeTestRule.onNodeWithTag("close_active_order_sheet_button").performClick()
     composeTestRule.waitForIdle()
 
