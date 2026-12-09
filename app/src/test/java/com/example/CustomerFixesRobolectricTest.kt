@@ -486,12 +486,12 @@ class CustomerFixesRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Switch to Recent History tab
-    composeTestRule.onNodeWithTag("tab_recent_orders").performClick()
+    // Switch to Completed tab
+    composeTestRule.onNodeWithTag("tab_completed_orders").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("recent_orders_view").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("completed_orders_view").assertIsDisplayed()
 
-    // Tap the recent order card to open the pull-up detail sheet
+    // Tap the completed order card to open the pull-up detail sheet
     composeTestRule.onNodeWithTag("recent_order_card_past_ord_1").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 

@@ -574,12 +574,10 @@ fun FilledCartView(
     submissionError = null
 
     coroutineScope.launch {
-      val orderNumberStr = "ORD-PC-${(1000..9999).random()}"
-
       val newActiveOrder = ActiveOrder(
-        orderId = orderNumberStr,
-        orderNumber = orderNumberStr,
-        refNumber = orderNumberStr,
+        orderId = "",
+        orderNumber = "",
+        refNumber = "",
         orderedTime = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()),
         status = "PAYMENT_SUBMITTED",
         items = cartItems.toList(),
@@ -610,9 +608,16 @@ fun FilledCartView(
         return@launch
       }
 
+      val submission = orderResult.getOrThrow()
+      val finalizedOrder = newActiveOrder.copy(
+        orderId = submission.orderId,
+        orderNumber = submission.orderNumber,
+        refNumber = submission.orderNumber
+      )
+
       showPaymentModal = false
-      NotificationHelper.notifyCustomerOrderSubmitted(context, newActiveOrder.orderNumber)
-      onOrderCreated(newActiveOrder)
+      NotificationHelper.notifyCustomerOrderSubmitted(context, finalizedOrder.orderNumber)
+      onOrderCreated(finalizedOrder)
     }
   }
 

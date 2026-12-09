@@ -50,20 +50,27 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
   }
 
   @Test
-  fun createAndObserveOrder_authenticatedOwner_persistsAndStreamsFromFirestore() = runBlocking {
+  fun createAndObserveOrder_authenticatedOwner_persistsSequentialNumberAndStreamsFromFirestore() = runBlocking {
     val aliceUid = signInTestUser("alice.orders@example.com")
     val repo = FirestoreOrderRepository(firestore, auth)
-    val orderNum = "ORD-RULE-${System.currentTimeMillis() % 100000}"
 
     val createResult = withTimeout(DEFAULT_TIMEOUT_MS) {
-      repo.createOrder(buildSampleOrder(orderNum))
+      repo.createOrder(buildSampleOrder(""))
     }
     assertTrue("Expected order create to succeed: ${createResult.exceptionOrNull()}", createResult.isSuccess)
+    val submission = createResult.getOrThrow()
+    assertTrue("Expected non-blank internal orderId", submission.orderId.isNotBlank())
+    assertTrue(
+      "Expected sequential zero-padded orderNumber like #0001, got ${submission.orderNumber}",
+      Regex("^#[0-9]{4,}$").matches(submission.orderNumber)
+    )
 
     val observed = withTimeout(FLOW_TIMEOUT_MS) {
-      repo.observeUserOrders(aliceUid).first { list -> list.any { it.orderNumber == orderNum } }
+      repo.observeUserOrders(aliceUid).first { list -> list.any { it.orderId == submission.orderId } }
     }
-    val fetched = observed.first { it.orderNumber == orderNum }
+    val fetched = observed.first { it.orderId == submission.orderId }
+    assertEquals(submission.orderNumber, fetched.orderNumber)
+    assertEquals(submission.orderNumber, fetched.refNumber)
     assertEquals(1800, fetched.totalSpent)
     assertEquals("PAYMENT_SUBMITTED", fetched.status)
     assertEquals("Chapati", fetched.items.first().name)
@@ -110,15 +117,14 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
   fun crossUserOrderUpdate_otherAuthenticatedUser_failsWithPermissionDenied() = runBlocking {
     signInTestUser("alice.cross@example.com")
     val aliceRepo = FirestoreOrderRepository(firestore, auth)
-    val orderNum = "ORD-CROSS-${System.currentTimeMillis() % 100000}"
-    withTimeout(DEFAULT_TIMEOUT_MS) {
-      aliceRepo.createOrder(buildSampleOrder(orderNum)).getOrThrow()
+    val submission = withTimeout(DEFAULT_TIMEOUT_MS) {
+      aliceRepo.createOrder(buildSampleOrder("")).getOrThrow()
     }
 
     signInTestUser("bob.cross@example.com")
     val bobRepo = FirestoreOrderRepository(firestore, auth)
     val bobUpdateResult = withTimeout(DEFAULT_TIMEOUT_MS) {
-      bobRepo.updateOrderStatus(orderNum, newStatus = "COMPLETED")
+      bobRepo.updateOrderStatus(submission.orderId, newStatus = "COMPLETED")
     }
     assertTrue("Expected cross-user update to fail", bobUpdateResult.isFailure)
     val firestoreException = bobUpdateResult.exceptionOrNull()?.unwrapFirestoreException()
@@ -129,16 +135,15 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
   fun submitPaymentAndCompleteOrder_authenticatedOwner_succeedsUnderRules() = runBlocking {
     signInTestUser("alice.lifecycle@example.com")
     val repo = FirestoreOrderRepository(firestore, auth)
-    val orderNum = "ORD-LIFE-${System.currentTimeMillis() % 100000}"
 
-    withTimeout(DEFAULT_TIMEOUT_MS) {
-      repo.createOrder(buildSampleOrder(orderNum).copy(status = "PENDING_PAYMENT", paymentStatus = "PENDING"))
+    val submission = withTimeout(DEFAULT_TIMEOUT_MS) {
+      repo.createOrder(buildSampleOrder("").copy(status = "PENDING_PAYMENT", paymentStatus = "PENDING"))
         .getOrThrow()
     }
 
     val payResult = withTimeout(DEFAULT_TIMEOUT_MS) {
       repo.submitOrderPayment(
-        orderNumber = orderNum,
+        orderNumber = submission.orderId,
         provider = "Lipa Namba Mixx by Yas",
         senderPhone = "+255712345678",
         senderName = "Alice Mushi"
@@ -148,13 +153,51 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
 
     val completeResult = withTimeout(DEFAULT_TIMEOUT_MS) {
       repo.updateOrderStatus(
-        orderNumber = orderNum,
+        orderNumber = submission.orderId,
         newStatus = "COMPLETED",
         newPaymentStatus = "VERIFIED",
         readyTimestamp = System.currentTimeMillis()
       )
     }
     assertTrue("Expected updateOrderStatus(COMPLETED) to succeed: ${completeResult.exceptionOrNull()}", completeResult.isSuccess)
+  }
+
+  @Test
+  fun createOrders_acrossCustomersAndCancelled_isStrictlySequentialAndNeverReusesNumbers() = runBlocking {
+    assertEquals("#0001", FirestoreOrderRepository.formatSequentialOrderNumber(1))
+    assertEquals("#0012", FirestoreOrderRepository.formatSequentialOrderNumber(12))
+    assertEquals("#9999", FirestoreOrderRepository.formatSequentialOrderNumber(9999))
+    assertEquals("#10000", FirestoreOrderRepository.formatSequentialOrderNumber(10000))
+
+    // Reset orders counter state cleanly in emulator isn't needed if we assert monotonic +1 progression from first created order
+    signInTestUser("seq.alice.${System.nanoTime()}@example.com")
+    val aliceRepo = FirestoreOrderRepository(firestore, auth)
+    val first = withTimeout(DEFAULT_TIMEOUT_MS) {
+      aliceRepo.createOrder(buildSampleOrder("")).getOrThrow()
+    }
+    val n1 = first.orderNumber.removePrefix("#").toLong()
+
+    // Different customer must continue the global sequence, never restarting per user
+    signInTestUser("seq.bob.${System.nanoTime()}@example.com")
+    val bobRepo = FirestoreOrderRepository(firestore, auth)
+    val second = withTimeout(DEFAULT_TIMEOUT_MS) {
+      bobRepo.createOrder(buildSampleOrder("")).getOrThrow()
+    }
+    assertEquals(FirestoreOrderRepository.formatSequentialOrderNumber(n1 + 1), second.orderNumber)
+
+    // Cancel and delete Bob's order (#n1+1) — number must NEVER be reused
+    withTimeout(DEFAULT_TIMEOUT_MS) {
+      bobRepo.updateOrderStatus(second.orderId, newStatus = "CANCELLED").getOrThrow()
+      firestore.collection(FirestoreOrderRepository.COLLECTION_ORDERS).document(second.orderId).delete().awaitResult()
+    }
+
+    // Next order must advance to n1 + 2 without duplicates or reuse
+    signInTestUser("seq.alice.${System.nanoTime()}@example.com")
+    val third = withTimeout(DEFAULT_TIMEOUT_MS) {
+      aliceRepo.createOrder(buildSampleOrder("")).getOrThrow()
+    }
+    assertEquals(FirestoreOrderRepository.formatSequentialOrderNumber(n1 + 2), third.orderNumber)
+    assertTrue("Internal doc IDs must remain distinct", first.orderId != third.orderId && second.orderId != third.orderId)
   }
 
   @Test

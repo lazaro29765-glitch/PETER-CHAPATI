@@ -46,6 +46,9 @@ object OrderRepository {
   private val _pastOrdersFlow = MutableStateFlow<List<PastOrder>>(emptyList())
   val pastOrdersFlow: StateFlow<List<PastOrder>> = _pastOrdersFlow.asStateFlow()
 
+  private val _cancelledOrdersFlow = MutableStateFlow<List<ActiveOrder>>(emptyList())
+  val cancelledOrdersFlow: StateFlow<List<ActiveOrder>> = _cancelledOrdersFlow.asStateFlow()
+
   private val _ordersUiState = MutableStateFlow<UiState<List<ActiveOrder>>>(UiState.Empty)
   val ordersUiState: StateFlow<UiState<List<ActiveOrder>>> = _ordersUiState.asStateFlow()
 
@@ -152,28 +155,44 @@ object OrderRepository {
 
         val activeList = mutableListOf<ActiveOrder>()
         val pastList = mutableListOf<PastOrder>()
+        val cancelledList = mutableListOf<ActiveOrder>()
 
         snapshot?.documents?.forEach { doc ->
           val firestoreOrder = doc.toObject(FirestoreOrder::class.java) ?: return@forEach
-          if (firestoreOrder.status == "COMPLETED") {
-            pastList.add(firestoreOrder.toPastOrder())
-          } else {
-            activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
+          val upperStatus = firestoreOrder.status.trim().uppercase(java.util.Locale.US)
+          val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(java.util.Locale.US)
+          when {
+            upperStatus == "COMPLETED" -> pastList.add(firestoreOrder.toPastOrder())
+            upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED" ->
+              cancelledList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
+            else -> activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
           }
         }
+
+        val sortedActive = activeList.sortedWith(
+          compareByDescending<ActiveOrder> { it.createdAtMillis ?: 0L }
+            .thenByDescending { it.orderNumber }
+        )
+        val sortedCancelled = cancelledList.sortedWith(
+          compareByDescending<ActiveOrder> { it.createdAtMillis ?: 0L }
+            .thenByDescending { it.orderNumber }
+        )
+        val sortedPast = pastList.sortedByDescending { it.dateCompletedMillis }
 
         dispatchRoleScopedOrderNotifications(
           context = appContext,
           listenerUid = uid,
           listenerAsAdmin = asAdmin,
-          activeList = activeList,
-          pastList = pastList
+          activeList = sortedActive,
+          pastList = sortedPast,
+          cancelledList = sortedCancelled
         )
 
         _ordersAppError.value = null
-        _activeOrdersFlow.value = activeList
-        _pastOrdersFlow.value = pastList.sortedByDescending { it.dateCompletedMillis }
-        _ordersUiState.value = if (activeList.isEmpty()) UiState.Empty else UiState.Success(activeList)
+        _activeOrdersFlow.value = sortedActive
+        _pastOrdersFlow.value = sortedPast
+        _cancelledOrdersFlow.value = sortedCancelled
+        _ordersUiState.value = if (sortedActive.isEmpty()) UiState.Empty else UiState.Success(sortedActive)
       }
   }
 
@@ -182,7 +201,8 @@ object OrderRepository {
     listenerUid: String,
     listenerAsAdmin: Boolean,
     activeList: List<ActiveOrder>,
-    pastList: List<PastOrder>
+    pastList: List<PastOrder>,
+    cancelledList: List<ActiveOrder> = emptyList()
   ) {
     val currentUser = AuthRepository.getCurrentUser() ?: return
     if (currentUser.uid != listenerUid) return
@@ -191,9 +211,12 @@ object OrderRepository {
     val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
     val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, currentRole)
 
-    val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size)
+    val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size + cancelledList.size)
     for (order in activeList) {
       currentStatuses[order.orderNumber] = order.status
+    }
+    for (cancelled in cancelledList) {
+      currentStatuses[cancelled.orderNumber] = cancelled.status
     }
     for (past in pastList) {
       currentStatuses[past.orderNumber] = "COMPLETED"
@@ -237,6 +260,13 @@ object OrderRepository {
           }
         }
       }
+      for (cancelled in cancelledList) {
+        if (cancelled.userId.isNotBlank() && cancelled.userId != listenerUid) continue
+        val prevStatus = knownOrderStatuses[cancelled.orderNumber]
+        if (prevStatus != cancelled.status && cancelled.status == "REJECTED") {
+          NotificationHelper.notifyOrderRejected(context, cancelled.orderNumber)
+        }
+      }
       for (past in pastList) {
         val prevStatus = knownOrderStatuses[past.orderNumber]
         if (prevStatus != null && prevStatus != "COMPLETED") {
@@ -258,6 +288,7 @@ object OrderRepository {
     knownOrderStatuses.clear()
     _activeOrdersFlow.value = emptyList()
     _pastOrdersFlow.value = emptyList()
+    _cancelledOrdersFlow.value = emptyList()
     _ordersAppError.value = null
     _ordersUiState.value = UiState.Empty
   }
@@ -309,20 +340,34 @@ object OrderRepository {
       val snapshot = query.get().awaitResult()
       val activeList = mutableListOf<ActiveOrder>()
       val pastList = mutableListOf<PastOrder>()
+      val cancelledList = mutableListOf<ActiveOrder>()
 
       snapshot.documents.forEach { doc ->
         val firestoreOrder = doc.toObject(FirestoreOrder::class.java) ?: return@forEach
-        if (firestoreOrder.status == "COMPLETED") {
-          pastList.add(firestoreOrder.toPastOrder())
-        } else {
-          activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
+        val upperStatus = firestoreOrder.status.trim().uppercase(java.util.Locale.US)
+        val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(java.util.Locale.US)
+        when {
+          upperStatus == "COMPLETED" -> pastList.add(firestoreOrder.toPastOrder())
+          upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED" ->
+            cancelledList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
+          else -> activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
         }
       }
 
+      val sortedActive = activeList.sortedWith(
+        compareByDescending<ActiveOrder> { it.createdAtMillis ?: 0L }
+          .thenByDescending { it.orderNumber }
+      )
+      val sortedCancelled = cancelledList.sortedWith(
+        compareByDescending<ActiveOrder> { it.createdAtMillis ?: 0L }
+          .thenByDescending { it.orderNumber }
+      )
+
       _ordersAppError.value = null
-      _activeOrdersFlow.value = activeList
+      _activeOrdersFlow.value = sortedActive
       _pastOrdersFlow.value = pastList.sortedByDescending { it.dateCompletedMillis }
-      _ordersUiState.value = if (activeList.isEmpty()) UiState.Empty else UiState.Success(activeList)
+      _cancelledOrdersFlow.value = sortedCancelled
+      _ordersUiState.value = if (sortedActive.isEmpty()) UiState.Empty else UiState.Success(sortedActive)
       StorefrontConfigRepository.refreshFromServer(appContext)
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -346,6 +391,10 @@ object OrderRepository {
     return _pastOrdersFlow.value
   }
 
+  fun getCancelledOrders(context: Context): List<ActiveOrder> {
+    return _cancelledOrdersFlow.value
+  }
+
   suspend fun createAndSubmitOrder(
     context: Context,
     order: ActiveOrder
@@ -357,9 +406,18 @@ object OrderRepository {
     }
     val result = FirestoreOrderRepository(context).createOrder(timestampedOrder)
     if (result.isSuccess) {
+      val submission = result.getOrThrow()
+      val finalizedOrder = timestampedOrder.copy(
+        orderId = submission.orderId,
+        orderNumber = submission.orderNumber,
+        refNumber = submission.orderNumber
+      )
       val current = _activeOrdersFlow.value.toMutableList()
-      current.removeAll { it.orderNumber == timestampedOrder.orderNumber }
-      current.add(0, timestampedOrder)
+      current.removeAll {
+        (finalizedOrder.orderId.isNotBlank() && it.orderId == finalizedOrder.orderId) ||
+          it.orderNumber == finalizedOrder.orderNumber
+      }
+      current.add(0, finalizedOrder)
       _activeOrdersFlow.value = current
       _ordersUiState.value = UiState.Success(current)
     }
@@ -373,14 +431,32 @@ object OrderRepository {
       order.copy(createdAtMillis = System.currentTimeMillis())
     }
     val current = _activeOrdersFlow.value.toMutableList()
-    current.removeAll { it.orderNumber == timestampedOrder.orderNumber || (it.orderId.isNotBlank() && it.orderId == timestampedOrder.orderId) }
+    current.removeAll {
+      (timestampedOrder.orderId.isNotBlank() && it.orderId == timestampedOrder.orderId) ||
+        (timestampedOrder.orderNumber.isNotBlank() && it.orderNumber == timestampedOrder.orderNumber)
+    }
     current.add(0, timestampedOrder)
     _activeOrdersFlow.value = current
     _ordersUiState.value = UiState.Success(current)
 
     repoScope.launch {
       try {
-        FirestoreOrderRepository(context).createOrder(timestampedOrder)
+        val result = FirestoreOrderRepository(context).createOrder(timestampedOrder)
+        result.onSuccess { submission ->
+          val list = _activeOrdersFlow.value.toMutableList()
+          val idx = list.indexOfFirst {
+            it === timestampedOrder ||
+              (timestampedOrder.orderId.isNotBlank() && it.orderId == timestampedOrder.orderId)
+          }
+          if (idx >= 0) {
+            list[idx] = list[idx].copy(
+              orderId = submission.orderId,
+              orderNumber = submission.orderNumber,
+              refNumber = submission.orderNumber
+            )
+            _activeOrdersFlow.value = list
+          }
+        }
       } catch (e: Exception) {
         Log.e(TAG, "Firestore order write failed: ${e.message}", e)
       }
@@ -395,7 +471,12 @@ object OrderRepository {
     senderName: String
   ) {
     val current = _activeOrdersFlow.value.toMutableList()
-    val index = current.indexOfFirst { it.orderNumber == orderNumber }
+    val index = current.indexOfFirst { it.orderId == orderNumber || it.orderNumber == orderNumber }
+    val resolvedDocId = if (index >= 0) {
+      current[index].orderId.ifBlank { current[index].orderNumber }
+    } else {
+      orderNumber
+    }
     if (index >= 0) {
       current[index] = current[index].copy(
         paymentProvider = provider,
@@ -410,7 +491,7 @@ object OrderRepository {
     repoScope.launch {
       try {
         FirestoreOrderRepository(context).submitOrderPayment(
-          orderNumber = orderNumber,
+          orderNumber = resolvedDocId,
           provider = provider,
           senderPhone = senderPhone,
           senderName = senderName
@@ -447,12 +528,14 @@ object OrderRepository {
     rejectionReason: String? = null
   ): Result<Unit> {
     val current = _activeOrdersFlow.value.toMutableList()
-    val index = current.indexOfFirst { it.orderNumber == orderNumber }
+    val index = current.indexOfFirst { it.orderId == orderNumber || it.orderNumber == orderNumber }
     var resolvedReadyTs: Long? = null
     var matchedOrder: ActiveOrder? = null
+    var resolvedDocId = orderNumber
 
     if (index >= 0) {
       val existing = current[index]
+      resolvedDocId = existing.orderId.ifBlank { existing.orderNumber }
       val isNowReady = newStatus == "READY"
       resolvedReadyTs = if (isNowReady) System.currentTimeMillis() else existing.readyTimestamp
       val updated = existing.copy(
@@ -465,6 +548,13 @@ object OrderRepository {
       if (newStatus == "COMPLETED") {
         completeOrder(context, updated)
         return Result.success(Unit)
+      } else if (newStatus in listOf("CANCELLED", "REJECTED") || updated.paymentStatus == "REJECTED") {
+        current.removeAt(index)
+        _activeOrdersFlow.value = current
+        val cancelledList = _cancelledOrdersFlow.value.toMutableList()
+        cancelledList.removeAll { it.orderId == resolvedDocId || it.orderNumber == updated.orderNumber }
+        cancelledList.add(0, updated)
+        _cancelledOrdersFlow.value = cancelledList
       } else {
         current[index] = updated
         _activeOrdersFlow.value = current
@@ -473,7 +563,7 @@ object OrderRepository {
 
     return try {
       val result = FirestoreOrderRepository(context).updateOrderStatus(
-        orderNumber = orderNumber,
+        orderNumber = resolvedDocId,
         newStatus = newStatus,
         newPaymentStatus = newPaymentStatus,
         rejectionReason = rejectionReason,
@@ -522,10 +612,13 @@ object OrderRepository {
 
   fun searchOrders(context: Context, query: String): List<ActiveOrder> {
     val clean = query.trim().lowercase()
+    val cleanNoHash = clean.removePrefix("#")
     val all = _activeOrdersFlow.value
     if (clean.isBlank()) return all
     return all.filter { order ->
       order.orderNumber.lowercase().contains(clean) ||
+        (cleanNoHash.isNotBlank() && order.orderNumber.lowercase().removePrefix("#").contains(cleanNoHash)) ||
+        order.orderId.lowercase().contains(clean) ||
         order.refNumber.lowercase().contains(clean) ||
         (order.senderPhone != null && order.senderPhone.contains(clean)) ||
         (order.senderName != null && order.senderName.lowercase().contains(clean)) ||
@@ -552,8 +645,9 @@ object OrderRepository {
   }
 
   fun completeOrder(context: Context, order: ActiveOrder) {
+    val resolvedDocId = order.orderId.ifBlank { order.orderNumber }
     val current = _activeOrdersFlow.value.toMutableList()
-    current.removeAll { it.orderNumber == order.orderNumber }
+    current.removeAll { it.orderId == resolvedDocId || it.orderNumber == order.orderNumber }
     _activeOrdersFlow.value = current
 
     val paymentInfoStr = listOfNotNull(
@@ -561,7 +655,7 @@ object OrderRepository {
       order.senderName?.takeIf { it.isNotBlank() }
     ).joinToString(" • ")
     val pastOrder = PastOrder(
-      id = order.orderId.ifBlank { order.orderNumber },
+      id = resolvedDocId,
       orderNumber = order.orderNumber,
       status = if (order.isDineIn) "Seated / Completed" else "Delivered",
       isDelivered = true,
@@ -582,14 +676,14 @@ object OrderRepository {
         ?: ""
     )
     val pastList = _pastOrdersFlow.value.toMutableList()
-    pastList.removeAll { it.orderNumber == order.orderNumber }
+    pastList.removeAll { it.id == resolvedDocId || it.orderNumber == order.orderNumber }
     pastList.add(0, pastOrder)
     _pastOrdersFlow.value = pastList
 
     repoScope.launch {
       try {
         FirestoreOrderRepository(context).updateOrderStatus(
-          orderNumber = order.orderNumber,
+          orderNumber = resolvedDocId,
           newStatus = "COMPLETED"
         )
       } catch (e: Exception) {
@@ -643,11 +737,27 @@ object OrderRepository {
 
   fun setInMemoryOrdersForTest(orders: List<ActiveOrder>) {
     _ordersAppError.value = null
-    _activeOrdersFlow.value = orders
-    _ordersUiState.value = if (orders.isEmpty()) UiState.Empty else UiState.Success(orders)
+    val active = mutableListOf<ActiveOrder>()
+    val cancelled = mutableListOf<ActiveOrder>()
+    orders.forEach { order ->
+      val upperStatus = order.status.trim().uppercase(java.util.Locale.US)
+      val upperPayment = order.paymentStatus.trim().uppercase(java.util.Locale.US)
+      if (upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED") {
+        cancelled.add(order)
+      } else {
+        active.add(order)
+      }
+    }
+    _activeOrdersFlow.value = active
+    _cancelledOrdersFlow.value = cancelled
+    _ordersUiState.value = if (active.isEmpty()) UiState.Empty else UiState.Success(active)
   }
 
   fun setInMemoryPastOrdersForTest(orders: List<PastOrder>) {
     _pastOrdersFlow.value = orders.sortedByDescending { it.dateCompletedMillis }
+  }
+
+  fun setInMemoryCancelledOrdersForTest(orders: List<ActiveOrder>) {
+    _cancelledOrdersFlow.value = orders.sortedByDescending { it.createdAtMillis ?: 0L }
   }
 }

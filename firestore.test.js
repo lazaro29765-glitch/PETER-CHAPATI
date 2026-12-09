@@ -669,3 +669,103 @@ test("Order verification rules: restricted to verified Admin, idempotent updates
   await assertFails(adminDb.collection("order_verifications").doc("ORD-VER-1").delete());
 });
 
+test("Order counter rules: strict +1 monotonic increments for /counters/orders, no skipping, resetting, or deletion", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const aliceCounterRef = aliceDb.collection("counters").doc("orders");
+  const bobCounterRef = bobDb.collection("counters").doc("orders");
+
+  // Unauthenticated cannot read or write counters, and nobody can list or access other counters
+  await assertFails(unauthDb.collection("counters").doc("orders").get());
+  await assertFails(aliceDb.collection("counters").get());
+  await assertFails(
+    aliceDb.collection("counters").doc("invoices").set({
+      currentNumber: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Initial create must start strictly at 1
+  await assertFails(
+    aliceCounterRef.set({
+      currentNumber: 5,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    aliceCounterRef.set({
+      currentNumber: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Skipping, decrementing, resetting, or keeping the same number must fail
+  await assertFails(
+    bobCounterRef.set({
+      currentNumber: 3,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    bobCounterRef.set({
+      currentNumber: 1,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    bobCounterRef.set({
+      currentNumber: 0,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Strict +1 increment succeeds across different users
+  await assertSucceeds(
+    bobCounterRef.set({
+      currentNumber: 2,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Atomic transaction simulating sequential order numbering (#0001 -> #0002 -> #0003)
+  await assertSucceeds(
+    aliceDb.runTransaction(async (tx) => {
+      const snap = await tx.get(aliceCounterRef);
+      const next = (snap.data()?.currentNumber || 0) + 1;
+      const padded = "#" + String(next).padStart(4, "0");
+      tx.set(aliceCounterRef, {
+        currentNumber: next,
+        updatedAt: new Date(Date.now() - 200),
+      });
+      const orderRef = aliceDb.collection("orders").doc("doc_seq_3");
+      tx.set(orderRef, {
+        ...validOrderData(ALICE_UID, padded),
+        orderId: "doc_seq_3",
+        orderNumber: padded,
+        refNumber: padded,
+      });
+    })
+  );
+
+  const createdSnap = await aliceDb.collection("orders").doc("doc_seq_3").get();
+  if (createdSnap.data()?.orderNumber !== "#0003") {
+    throw new Error(`Expected #0003, got ${createdSnap.data()?.orderNumber}`);
+  }
+
+  // Deleting counter is forbidden even for admin
+  await assertFails(adminDb.collection("counters").doc("orders").delete());
+});
+
+

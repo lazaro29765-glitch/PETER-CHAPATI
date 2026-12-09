@@ -65,12 +65,17 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     val orderRepo = FirestoreOrderRepository(firestore, auth)
     val orderNum = "ORD-QR-${System.nanoTime() % 1000000}"
     val order = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
-    withTimeout(DEFAULT_TIMEOUT_MS) { orderRepo.createOrder(order).getOrThrow() }
+    val submission = withTimeout(DEFAULT_TIMEOUT_MS) { orderRepo.createOrder(order).getOrThrow() }
+    val submittedOrder = order.copy(
+      orderId = submission.orderId,
+      orderNumber = submission.orderNumber,
+      refNumber = submission.orderNumber
+    )
 
     // Customer cannot mint a token
     val customerQrRepo = QrVerificationRepository(firestore, auth)
     val forgeAttempt = withTimeout(DEFAULT_TIMEOUT_MS) {
-      customerQrRepo.ensureOrderQrTokenAsAdmin(order)
+      customerQrRepo.ensureOrderQrTokenAsAdmin(submittedOrder)
     }
     assertTrue("Customer must not be able to mint tokens", forgeAttempt.isFailure)
 
@@ -78,7 +83,7 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
     val adminQrRepo = QrVerificationRepository(firestore, auth)
     val minted = withTimeout(DEFAULT_TIMEOUT_MS) {
-      adminQrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow()
+      adminQrRepo.ensureOrderQrTokenAsAdmin(submittedOrder).getOrThrow()
     }
 
     assertTrue("Opaque token must be >= 32 URL-safe chars", QrVerificationRepository.isValidTokenFormat(minted.token))
@@ -108,21 +113,27 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
     val customerUid = signInTestUser("halima.scan@example.com")
     val orderNum = "ORD-SCAN-${System.nanoTime() % 1000000}"
     val order = buildCookingOrder(orderNum, customerUid, status = "PREPARING", paymentStatus = "VERIFIED")
-    withTimeout(DEFAULT_TIMEOUT_MS) {
+    val submission = withTimeout(DEFAULT_TIMEOUT_MS) {
       FirestoreOrderRepository(firestore, auth).createOrder(order).getOrThrow()
     }
+    val submittedOrder = order.copy(
+      orderId = submission.orderId,
+      orderNumber = submission.orderNumber,
+      refNumber = submission.orderNumber
+    )
 
     signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
     val qrRepo = QrVerificationRepository(firestore, auth)
     val token = withTimeout(DEFAULT_TIMEOUT_MS) {
-      qrRepo.ensureOrderQrTokenAsAdmin(order).getOrThrow().token
+      qrRepo.ensureOrderQrTokenAsAdmin(submittedOrder).getOrThrow().token
     }
 
     // First scan succeeds
     val firstOutcome = withTimeout(DEFAULT_TIMEOUT_MS) { qrRepo.verifyOrderQrTokenAsAdmin(token) }
     assertTrue("Expected Verified outcome, got $firstOutcome", firstOutcome is QrVerificationOutcome.Verified)
     val firstResult = (firstOutcome as QrVerificationOutcome.Verified).result
-    assertEquals(orderNum, firstResult.orderNumber)
+    assertEquals(submission.orderNumber, firstResult.orderNumber)
+    assertEquals(orderNum, firstResult.orderId)
     assertEquals("Neema Juma", firstResult.customerFullName)
     assertEquals(2400, firstResult.amountTzs)
     assertEquals(OrderPaymentDisplayStatus.PAID_VERIFIED, firstResult.paymentStatus)

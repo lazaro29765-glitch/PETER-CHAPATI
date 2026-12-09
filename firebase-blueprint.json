@@ -5,8 +5,8 @@
       "description": "Customer food order, mobile payment metadata, and dine-in reservation record.",
       "type": "object",
       "properties": {
-        "orderId": { "type": "string", "description": "Unique order document identifier" },
-        "orderNumber": { "type": "string", "description": "Human-readable order number e.g. ORD-PC-1234" },
+        "orderId": { "type": "string", "description": "Unique internal order document identifier" },
+        "orderNumber": { "type": "string", "description": "Sequential zero-padded customer-facing order number e.g. #0001 (or legacy ORD-PC-1234)" },
         "refNumber": { "type": "string", "description": "Reference tracking code" },
         "orderedTime": { "type": "string", "description": "Formatted display order time" },
         "status": {
@@ -172,6 +172,16 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderId", "orderNumber", "tokenId", "verifiedByAdminUid", "verificationResult", "paymentStatusAtVerification", "orderStatusAtVerification", "scanCount", "verifiedAt", "lastVerifiedAt", "createdAt", "updatedAt"]
+    },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Atomic monotonically incrementing counter used in Firestore transactions to assign sequential customer-facing order numbers (#0001, #0002, ...).",
+      "type": "object",
+      "properties": {
+        "currentNumber": { "type": "number", "description": "Last assigned sequential integer order number" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last increment" }
+      },
+      "required": ["currentNumber", "updatedAt"]
     }
   },
   "firestore": {
@@ -202,6 +212,10 @@
     "/order_verifications/{orderId}": {
       "schema": { "$ref": "#/entities/OrderVerification" },
       "description": "Idempotent staff QR verification logs keyed by orderId."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/OrderCounter" },
+      "description": "Atomic global counters (counters/orders) for monotonic zero-padded sequential order numbering."
     }
   }
 }

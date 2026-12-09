@@ -272,6 +272,29 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
+    function isValidOrderCounter(d) {
+      return d.keys().hasAll(['currentNumber', 'updatedAt']) &&
+        d.keys().hasOnly(['currentNumber', 'updatedAt']) &&
+        d.currentNumber is int &&
+        d.updatedAt is timestamp;
+    }
+
+    match /counters/{counterId} {
+      allow get: if isSignedIn() && counterId == 'orders';
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        counterId == 'orders' &&
+        isValidOrderCounter(incoming()) &&
+        incoming().currentNumber == 1 &&
+        incoming().updatedAt <= request.time;
+      allow update: if isSignedIn() &&
+        counterId == 'orders' &&
+        isValidOrderCounter(incoming()) &&
+        incoming().currentNumber == existing().currentNumber + 1 &&
+        incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
     match /menu_items/{itemId} {
       allow get, list: if true;
       allow write: if isAdmin();

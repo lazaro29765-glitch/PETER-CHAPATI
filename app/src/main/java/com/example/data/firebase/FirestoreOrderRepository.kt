@@ -29,6 +29,14 @@ class FirestoreOrderRepository(
 
   companion object {
     const val COLLECTION_ORDERS = "orders"
+    const val COLLECTION_COUNTERS = "counters"
+    const val DOC_ORDER_COUNTER = "orders"
+    private val VALID_DOC_ID_REGEX = Regex("^[a-zA-Z0-9_.-]+$")
+
+    fun formatSequentialOrderNumber(sequence: Long): String {
+      val safeSeq = sequence.coerceAtLeast(1L)
+      return "#" + safeSeq.toString().padStart(4, '0')
+    }
   }
 
   fun observeUserOrders(userId: String): Flow<List<ActiveOrder>> = callbackFlow {
@@ -82,50 +90,96 @@ class FirestoreOrderRepository(
     val uid = auth.currentUser?.uid
       ?: return Result.failure(IllegalStateException("Authentication required to save order in Cloud Firestore."))
 
-    val docId = order.orderNumber.ifBlank { order.orderId }.ifBlank {
-      "ORD-PC-${System.currentTimeMillis()}"
+    val candidateId = order.orderId.trim()
+    val orderRef = if (candidateId.isNotBlank() && VALID_DOC_ID_REGEX.matches(candidateId)) {
+      db.collection(COLLECTION_ORDERS).document(candidateId)
+    } else {
+      db.collection(COLLECTION_ORDERS).document()
     }
-
-    val payload = buildMap<String, Any> {
-      put("orderId", docId)
-      put("orderNumber", order.orderNumber.ifBlank { docId })
-      put("refNumber", order.refNumber.ifBlank { docId })
-      put("orderedTime", order.orderedTime)
-      put("status", order.status)
-      put("userId", uid)
-      put("items", order.items.map { FirestoreOrderItem.fromCartItem(it).toMap() })
-      put("itemsSubtotal", order.itemsSubtotal)
-      put("deliveryFee", order.deliveryFee)
-      put("serviceFee", order.serviceFee)
-      put("totalSpent", order.totalSpent)
-      put("fulfillmentType", order.fulfillmentType)
-      put("paymentStatus", order.paymentStatus)
-      put("estimatedPrepMinutes", order.estimatedPrepMinutes)
-      put("createdAt", FieldValue.serverTimestamp())
-      put("updatedAt", FieldValue.serverTimestamp())
-
-      order.deliveryAddress?.takeIf { it.isNotBlank() }?.let { put("deliveryAddress", it) }
-      order.deliveryDirections?.takeIf { it.isNotBlank() }?.let { put("deliveryDirections", it) }
-      order.reservationDate?.takeIf { it.isNotBlank() }?.let { put("reservationDate", it) }
-      order.reservationTime?.takeIf { it.isNotBlank() }?.let { put("reservationTime", it) }
-      order.partySize?.takeIf { it > 0 }?.let { put("partySize", it) }
-      order.specialInstructions?.takeIf { it.isNotBlank() }?.let { put("specialInstructions", it) }
-      order.paymentProvider?.takeIf { it.isNotBlank() }?.let { put("paymentProvider", it) }
-      order.senderName?.takeIf { it.isNotBlank() }?.let { put("senderName", it) }
-      order.senderPhone?.takeIf { it.isNotBlank() }?.let { put("senderPhone", it) }
-      order.rejectionReason?.takeIf { it.isNotBlank() }?.let { put("rejectionReason", it) }
-      order.readyTimestamp?.takeIf { it > 0L }?.let { put("readyTimestamp", it) }
-    }
+    val docId = orderRef.id
+    val counterRef = db.collection(COLLECTION_COUNTERS).document(DOC_ORDER_COUNTER)
 
     return try {
-      db.collection(COLLECTION_ORDERS).document(docId)
-        .set(payload)
-        .awaitResult()
-      Result.success(OrderSubmissionResult(orderId = docId, orderNumber = docId))
+      val sequentialRef = db.runTransaction { transaction ->
+        val counterSnap = transaction.get(counterRef)
+        val currentNumber = counterSnap.getLong("currentNumber") ?: 0L
+        val nextNumber = currentNumber + 1L
+        val formattedNumber = formatSequentialOrderNumber(nextNumber)
+
+        val payload = buildMap<String, Any> {
+          put("orderId", docId)
+          put("orderNumber", formattedNumber)
+          put("refNumber", formattedNumber)
+          put("orderedTime", order.orderedTime)
+          put("status", order.status)
+          put("userId", uid)
+          put("items", order.items.map { FirestoreOrderItem.fromCartItem(it).toMap() })
+          put("itemsSubtotal", order.itemsSubtotal)
+          put("deliveryFee", order.deliveryFee)
+          put("serviceFee", order.serviceFee)
+          put("totalSpent", order.totalSpent)
+          put("fulfillmentType", order.fulfillmentType)
+          put("paymentStatus", order.paymentStatus)
+          put("estimatedPrepMinutes", order.estimatedPrepMinutes)
+          put("createdAt", FieldValue.serverTimestamp())
+          put("updatedAt", FieldValue.serverTimestamp())
+
+          order.deliveryAddress?.takeIf { it.isNotBlank() }?.let { put("deliveryAddress", it) }
+          order.deliveryDirections?.takeIf { it.isNotBlank() }?.let { put("deliveryDirections", it) }
+          order.reservationDate?.takeIf { it.isNotBlank() }?.let { put("reservationDate", it) }
+          order.reservationTime?.takeIf { it.isNotBlank() }?.let { put("reservationTime", it) }
+          order.partySize?.takeIf { it > 0 }?.let { put("partySize", it) }
+          order.specialInstructions?.takeIf { it.isNotBlank() }?.let { put("specialInstructions", it) }
+          order.paymentProvider?.takeIf { it.isNotBlank() }?.let { put("paymentProvider", it) }
+          order.senderName?.takeIf { it.isNotBlank() }?.let { put("senderName", it) }
+          order.senderPhone?.takeIf { it.isNotBlank() }?.let { put("senderPhone", it) }
+          order.rejectionReason?.takeIf { it.isNotBlank() }?.let { put("rejectionReason", it) }
+          order.readyTimestamp?.takeIf { it > 0L }?.let { put("readyTimestamp", it) }
+        }
+
+        transaction.set(
+          counterRef,
+          mapOf(
+            "currentNumber" to nextNumber,
+            "updatedAt" to FieldValue.serverTimestamp()
+          )
+        )
+        transaction.set(orderRef, payload)
+        formattedNumber
+      }.awaitResult()
+
+      Result.success(OrderSubmissionResult(orderId = docId, orderNumber = sequentialRef))
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.CREATE, "$COLLECTION_ORDERS/$docId")
       Result.failure(e)
     }
+  }
+
+  private suspend fun resolveOrderDocId(orderIdentifier: String): String {
+    val trimmed = orderIdentifier.trim()
+    if (!trimmed.startsWith("#") && VALID_DOC_ID_REGEX.matches(trimmed)) {
+      return trimmed
+    }
+    val uid = auth.currentUser?.uid
+    val snap = try {
+      db.collection(COLLECTION_ORDERS)
+        .whereEqualTo("orderNumber", trimmed)
+        .limit(1)
+        .get()
+        .awaitResult()
+    } catch (_: Exception) {
+      if (!uid.isNullOrBlank()) {
+        db.collection(COLLECTION_ORDERS)
+          .whereEqualTo("userId", uid)
+          .whereEqualTo("orderNumber", trimmed)
+          .limit(1)
+          .get()
+          .awaitResult()
+      } else {
+        throw IllegalStateException("Authentication required to locate order $trimmed.")
+      }
+    }
+    return snap.documents.firstOrNull()?.id ?: trimmed
   }
 
   suspend fun submitOrderPayment(
@@ -148,7 +202,8 @@ class FirestoreOrderRepository(
     )
 
     return try {
-      db.collection(COLLECTION_ORDERS).document(orderNumber)
+      val docId = resolveOrderDocId(orderNumber)
+      db.collection(COLLECTION_ORDERS).document(docId)
         .set(updates, SetOptions.merge())
         .awaitResult()
       Result.success(Unit)
@@ -181,7 +236,8 @@ class FirestoreOrderRepository(
     }
 
     return try {
-      db.collection(COLLECTION_ORDERS).document(orderNumber)
+      val docId = resolveOrderDocId(orderNumber)
+      db.collection(COLLECTION_ORDERS).document(docId)
         .update(updates)
         .awaitResult()
       Result.success(Unit)

@@ -197,7 +197,7 @@ fun AdminDashboardScreen(
     coroutineScope.launch {
       val result = OrderRepository.updateOrderStatusWithResult(
         context = context,
-        orderNumber = order.orderNumber,
+        orderNumber = order.orderId.ifBlank { order.orderNumber },
         newStatus = newStatus,
         newPaymentStatus = newPaymentStatus,
         rejectionReason = rejectionReason
@@ -1135,7 +1135,7 @@ private fun AdminPendingCustomerCard(
                 fontSize = 11.sp,
                 color = TextSubdued
               )
-              if (!order.refNumber.isNullOrBlank()) {
+              if (!order.refNumber.isNullOrBlank() && order.refNumber != order.orderNumber) {
                 Text(
                   text = "Ref: ${order.refNumber}",
                   fontSize = 11.sp,
@@ -1418,7 +1418,10 @@ private fun AdminScanCustomerTab(
     val q = searchQuery.trim().lowercase()
     if (q.isBlank()) allOrders
     else allOrders.filter {
+      val cleanQ = q.removePrefix("#")
       it.orderNumber.lowercase().contains(q) ||
+      (cleanQ.isNotBlank() && it.orderNumber.lowercase().removePrefix("#").contains(cleanQ)) ||
+      it.orderId.lowercase().contains(q) ||
       it.refNumber.lowercase().contains(q) ||
       (it.senderPhone != null && it.senderPhone.contains(q)) ||
       (it.senderName != null && it.senderName.lowercase().contains(q))

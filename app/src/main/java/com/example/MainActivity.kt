@@ -839,7 +839,8 @@ fun MainAppNavHost(
                   },
                   onReorder = { orderId ->
                     val pastOrder = OrderRepository.getPastOrders(context).find { it.id == orderId || it.orderNumber == orderId }
-                    val itemsToRestore = pastOrder?.items.orEmpty()
+                    val fallbackCancelled = OrderRepository.getCancelledOrders(context).find { it.orderId == orderId || it.orderNumber == orderId }
+                    val itemsToRestore = pastOrder?.items ?: fallbackCancelled?.items.orEmpty()
                     if (itemsToRestore.isNotEmpty()) {
                       itemsToRestore.forEach { pastItem ->
                         val existingIndex = cartItems.indexOfFirst { it.id == pastItem.id }
