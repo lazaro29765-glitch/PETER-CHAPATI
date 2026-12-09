@@ -358,7 +358,7 @@ fun SavedPaymentMethodsFullPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
-                    PaymentNetworkIcon(network = network, size = 30.dp)
+                    PaymentNetworkIcon(network = network, size = 34.dp)
                     Text(
                       text = network.displayName,
                       fontSize = 12.5.sp,
@@ -390,7 +390,7 @@ fun SavedPaymentMethodsFullPage(
           label = { Text("Mobile Number (e.g. 07XXXXXXXX)") },
           placeholder = { Text("07XXXXXXXX") },
           leadingIcon = {
-            PaymentNetworkIcon(network = selectedNetwork, size = 24.dp)
+            PaymentNetworkIcon(network = selectedNetwork, size = 28.dp)
           },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),

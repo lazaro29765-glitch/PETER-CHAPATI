@@ -23,6 +23,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -222,6 +223,15 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("network_option_halopesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("network_option_mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("network_option_airtel_money").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Halopesa logo", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Airtel Money logo", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Mpesa logo", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(
+      com.example.ui.components.paymentBrandVisuals(MobilePaymentNetwork.HALOPESA).logoRes == R.drawable.ic_payment_halopesa
+    )
+    assertTrue(
+      com.example.ui.components.paymentBrandVisuals(MobilePaymentNetwork.AIRTEL_MONEY).logoRes == R.drawable.ic_payment_airtel_money
+    )
 
     // Add 1st number: Mpesa
     composeTestRule.onNodeWithTag("network_option_mpesa").performScrollTo().performClick()
@@ -404,13 +414,14 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
 
-    // 6. Payment popup shows ONLY logos for the 2 payment options (no provider text labels), initially hiding company number
+    // 6. Payment popup shows ONLY prominent logos for the 2 payment options (no provider text labels), initially hiding company number
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_method_mpesa").assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("MPESA").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS", ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("MPESA", ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("M-Pesa", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
 
     val appContext = ApplicationProvider.getApplicationContext<Context>()

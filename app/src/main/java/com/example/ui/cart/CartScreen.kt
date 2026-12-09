@@ -546,7 +546,7 @@ fun FilledCartView(
 
     val chosenProvider = selectedProvider
     if (chosenProvider == null) {
-      submissionError = "Please select a payment method (MIXX BY YAS or MPESA)"
+      submissionError = "Please select a payment option above"
       return
     }
 
@@ -1133,13 +1133,14 @@ fun FilledCartView(
               color = TextOnSurface
             )
 
-            // 2 Selectable Payment Method Logos Only: MIXX BY YAS and MPESA
+            // 2 Selectable Payment Method Logos Only (no payment option text names)
             Row(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
               MobilePaymentProvider.entries.forEach { provider ->
                 val isSelected = selectedProvider == provider
+                val visuals = com.example.ui.components.paymentBrandVisuals(provider.network)
                 val tag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
                   "payment_method_mixx_by_yas"
                 } else {
@@ -1153,14 +1154,15 @@ fun FilledCartView(
                 Surface(
                   onClick = {
                     selectedProvider = provider
-                    if (submissionError?.contains("payment method", ignoreCase = true) == true) {
+                    if (submissionError?.contains("payment", ignoreCase = true) == true) {
                       submissionError = null
                     }
                   },
                   shape = RoundedCornerShape(14.dp),
-                  color = if (isSelected) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
+                  color = visuals.backgroundColor,
+                  shadowElevation = if (isSelected) 3.dp else 1.dp,
                   border = androidx.compose.foundation.BorderStroke(
-                    width = if (isSelected) 2.dp else 1.dp,
+                    width = if (isSelected) 2.5.dp else 1.dp,
                     color = if (isSelected) BrandBlue else BorderMuted
                   ),
                   modifier = Modifier
@@ -1169,14 +1171,31 @@ fun FilledCartView(
                 ) {
                   Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(8.dp)
+                    modifier = Modifier.fillMaxWidth()
                   ) {
                     com.example.ui.components.CartPaymentOptionLogo(
                       network = provider.network,
                       modifier = Modifier.testTag(logoTag)
                     )
+                    if (isSelected) {
+                      Surface(
+                        shape = CircleShape,
+                        color = BrandBlue,
+                        modifier = Modifier
+                          .align(Alignment.TopEnd)
+                          .padding(6.dp)
+                          .size(18.dp)
+                      ) {
+                        Box(contentAlignment = Alignment.Center) {
+                          Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = SurfacePure,
+                            modifier = Modifier.size(12.dp)
+                          )
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1311,7 +1330,7 @@ fun FilledCartView(
                     ) {
                       com.example.ui.components.PaymentNetworkIcon(
                         network = method.network,
-                        size = 32.dp
+                        size = 34.dp
                       )
 
                       Column(modifier = Modifier.weight(1f)) {
