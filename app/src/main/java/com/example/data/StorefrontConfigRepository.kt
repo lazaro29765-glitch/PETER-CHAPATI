@@ -42,7 +42,7 @@ object StorefrontConfigRepository {
   private const val DOC_CUSTOMER_ANNOUNCEMENT = "customer_announcement"
   const val MAX_LOTTIE_JSON_BYTES = 260_000
   private const val MAX_TOTAL_BANNERS_DOC_BYTES = 900_000
-  const val BRAND_FULL_BLUE_HEX = "#1A66FF"
+  const val BRAND_FULL_BLUE_HEX = "#141414"
 
   val DEFAULT_PROMO_BANNERS: List<PromoBannerConfig> = listOf(
     PromoBannerConfig(

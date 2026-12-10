@@ -147,7 +147,7 @@ fun GlassSearchOverlay(
     Brush.verticalGradient(
       colors = listOf(
         Color(0xFFF8FAFC).copy(alpha = 0.56f),
-        Color(0xFFE0F2FE).copy(alpha = 0.44f),
+        Color(0xFFF3F4F6).copy(alpha = 0.48f),
         Color(0xFFF8FAFC).copy(alpha = 0.60f)
       )
     )

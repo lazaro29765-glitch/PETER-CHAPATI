@@ -137,7 +137,7 @@ fun AdminBannerSettingsSection(
       }
 
       Text(
-        text = "Control stay duration in seconds, upload Lottie JSON animations, pick placement, toggle Full Blue / Full-Width screen mode, and reorder slides.",
+        text = "Control stay duration in seconds, upload Lottie JSON animations, pick placement, toggle Full Black / Full-Width screen mode, and reorder slides.",
         fontSize = 12.sp,
         color = TextSubdued,
         lineHeight = 16.sp

@@ -696,7 +696,7 @@ fun EmptyActiveOrdersView(
         .staggeredEntrance(index = 0)
         .size(76.dp)
         .clip(CircleShape)
-        .background(Color(0xFFEFF6FF))
+        .background(Color(0xFFF3F4F6))
     ) {
       Icon(
         imageVector = Icons.Default.DeliveryDining,

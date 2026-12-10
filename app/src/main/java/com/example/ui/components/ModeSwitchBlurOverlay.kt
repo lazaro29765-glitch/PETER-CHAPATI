@@ -139,7 +139,7 @@ fun ModeSwitchBlurOverlay(
     Brush.verticalGradient(
       colors = listOf(
         Color(0xFFFAF8F1).copy(alpha = 0.54f),
-        Color(0xFFE0F2FE).copy(alpha = 0.42f),
+        Color(0xFFF3F4F6).copy(alpha = 0.48f),
         Color(0xFFFAF8F1).copy(alpha = 0.58f)
       )
     )

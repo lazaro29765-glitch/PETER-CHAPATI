@@ -263,7 +263,7 @@ fun OnboardingScreen(
                   .background(
                     brush = Brush.radialGradient(
                       colors = listOf(
-                        Color(0xFF0C4A6E).copy(alpha = 0.22f),
+                        Color(0xFF141414).copy(alpha = 0.16f),
                         Color.Transparent
                       )
                     ),

@@ -130,7 +130,7 @@ fun AppErrorCard(
       ErrorCategory.NETWORK -> Triple(Icons.Default.CloudOff, Color(0xFFD97706), Color(0xFFFEF3C7))
       ErrorCategory.PERMISSION, ErrorCategory.AUTHENTICATION ->
         Triple(Icons.Default.Lock, ErrorRed, Color(0xFFFEE2E2))
-      ErrorCategory.CAMERA -> Triple(Icons.Default.CameraAlt, BrandBlue, Color(0xFFEFF6FF))
+      ErrorCategory.CAMERA -> Triple(Icons.Default.CameraAlt, BrandBlue, Color(0xFFF3F4F6))
       ErrorCategory.QR_VERIFICATION -> Triple(Icons.Default.QrCode2, ErrorRed, Color(0xFFFEE2E2))
       ErrorCategory.NOT_FOUND -> Triple(Icons.Default.SearchOff, Color(0xFFD97706), Color(0xFFFEF3C7))
       else -> Triple(Icons.Default.ErrorOutline, ErrorRed, Color(0xFFFEE2E2))

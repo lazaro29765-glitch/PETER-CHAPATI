@@ -52,7 +52,7 @@ data class PromoBannerConfig(
   val mediaSizeDp: Int = 150,
   val isFullBlue: Boolean = true,
   val isFullScreenWidth: Boolean = false,
-  val backgroundColorHex: String = "#1A66FF",
+  val backgroundColorHex: String = "#141414",
   val badgeText: String = "",
   val ctaText: String = "Order now",
   val showCtaButton: Boolean = true,

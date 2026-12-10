@@ -72,15 +72,15 @@ import com.example.ui.theme.ErrorRed
  * matching the ONBOARD AND SIGNUP SCREENS design specification.
  */
 object AuthLightBlueTokens {
-  val SkyTop = Color(0xFFF0F9FF)
-  val SkyMiddle = Color(0xFFE0F2FE)
-  val SkyBottom = Color(0xFFBAE6FD)
+  val SkyTop = Color(0xFFFAFAFA)
+  val SkyMiddle = Color(0xFFF5F5F7)
+  val SkyBottom = Color(0xFFEAECEF)
   val SkyGradient = Brush.verticalGradient(
     colors = listOf(SkyTop, SkyMiddle, SkyBottom)
   )
 
-  val PrimaryBlue = Color(0xFF0284C7)
-  val PrimaryBlueDark = Color(0xFF0369A1)
+  val PrimaryBlue = Color(0xFF141414)
+  val PrimaryBlueDark = Color(0xFF000000)
   val PrimaryCtaGradient = Brush.horizontalGradient(
     colors = listOf(PrimaryBlue, PrimaryBlueDark)
   )
@@ -89,10 +89,10 @@ object AuthLightBlueTokens {
   val LabelSlate = Color(0xFF1E293B)
   val BodySlate = Color(0xFF475569)
   val MutedSlate = Color(0xFF64748B)
-  val TopActionNavy = Color(0xFF0C4A6E)
+  val TopActionNavy = Color(0xFF141414)
 
-  val InputFill = Color(0xFFF1F5FB)
-  val DotInactive = Color(0xFF7DD3FC)
+  val InputFill = Color(0xFFF4F4F6)
+  val DotInactive = Color(0xFFD1D5DB)
   val CardSurface = Color.White
   val DividerSlate = Color(0xFF94A3B8).copy(alpha = 0.35f)
   val ErrorBg = Color(0xFFFEF2F2)

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.StorefrontConfigRepository
 import com.example.data.firebase.PromoBannerConfig
 
-val BannerBrandFullBlue = Color(0xFF1A66FF)
+val BannerBrandFullBlue = Color(0xFF141414)
 
 data class BannerColorPreset(
   val label: String,
@@ -45,7 +45,7 @@ data class BannerColorPreset(
 )
 
 val BANNER_COLOR_PRESETS = listOf(
-  BannerColorPreset("Full Blue", "#1A66FF"),
+  BannerColorPreset("Full Black", "#141414"),
   BannerColorPreset("Emerald", "#0F5338"),
   BannerColorPreset("Deep Navy", "#0F172A"),
   BannerColorPreset("Sunset", "#D95B16"),
@@ -113,7 +113,7 @@ data class BannerRenderSpec(
   val mediaSizeDp: Int = 150,
   val isFullBlue: Boolean = true,
   val isFullScreenWidth: Boolean = false,
-  val backgroundColorHex: String = "#1A66FF",
+  val backgroundColorHex: String = "#141414",
   val badgeText: String = "",
   val ctaText: String = "Order now",
   val showCtaButton: Boolean = true,

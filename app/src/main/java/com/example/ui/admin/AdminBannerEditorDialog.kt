@@ -297,7 +297,7 @@ fun AdminBannerEditorDialog(
               color = BrandBlue.copy(alpha = 0.1f)
             ) {
               Text(
-                text = "${durationSeconds}s · ${if (isFullBlue) "Full Blue" else backgroundColorHex} · ${if (isFullScreenWidth) "Full Width" else "Card"}",
+                text = "${durationSeconds}s · ${if (isFullBlue) "Full Black" else backgroundColorHex} · ${if (isFullScreenWidth) "Full Width" else "Card"}",
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = BrandBlue,
@@ -767,13 +767,13 @@ fun AdminBannerEditorDialog(
           ) {
             Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
               Text(
-                text = "Full Blue Banner Screen",
+                text = "Full Black Banner Screen",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextOnSurface
               )
               Text(
-                text = "ON = Solid brand Full Blue (#1A66FF). Turn OFF to choose custom colors.",
+                text = "ON = Solid black banner (#141414). Turn OFF to choose custom colors.",
                 fontSize = 11.sp,
                 color = TextSubdued
               )

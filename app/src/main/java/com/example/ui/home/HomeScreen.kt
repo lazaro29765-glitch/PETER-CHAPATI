@@ -611,7 +611,7 @@ data class PromoBannerItem(
   val mediaSizeDp: Int = 150,
   val isFullBlue: Boolean = true,
   val isFullScreenWidth: Boolean = false,
-  val backgroundColorHex: String = "#1A66FF",
+  val backgroundColorHex: String = "#141414",
   val badgeText: String = "",
   val ctaText: String = "Order now",
   val showCtaButton: Boolean = true,
@@ -761,7 +761,7 @@ fun PromoBannerCarousel(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
-      val dotActiveColor = if (currentBanner.isFullBlue) Color(0xFF1A66FF) else containerBgColor
+      val dotActiveColor = if (currentBanner.isFullBlue) BrandBlue else containerBgColor
       banners.indices.forEach { index ->
         val isSelected = activeBannerIndex == index
         Box(

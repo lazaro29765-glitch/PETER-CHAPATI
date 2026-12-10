@@ -170,7 +170,7 @@ fun DeveloperTeamRolesSection(
     // Guidance Card
     Surface(
       shape = RoundedCornerShape(18.dp),
-      color = Color(0xFFEFF6FF),
+      color = Color(0xFFF3F4F6),
       border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
       modifier = Modifier
         .fillMaxWidth()
