@@ -4,13 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarToday
@@ -35,6 +32,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,17 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.MobilePaymentNetwork
@@ -70,7 +62,7 @@ import com.example.data.UserSessionManager
 import com.example.data.firebase.PaymentInstructionDetails
 import com.example.model.CartItem
 import com.example.ui.components.AppInlineErrorBanner
-import com.example.ui.components.CheckoutPaymentLogoTile
+import com.example.ui.components.CartPaymentOptionLogo
 import com.example.ui.components.MenuFoodImage
 import com.example.ui.components.PancakeFlipLoader
 import com.example.ui.components.PaymentNetworkIcon
@@ -80,7 +72,6 @@ import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
-import com.example.ui.theme.CartLimeAccent
 import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.CartSurfaceCanvas
@@ -90,7 +81,6 @@ import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 @Composable
 fun CheckoutView(
@@ -500,7 +490,7 @@ fun CheckoutView(
         }
       }
 
-      // SECTION 3: Payment method (2 logos only + copyable company numbers + sender details)
+      // SECTION 3: Payment method (2 horizontal logos only; clicking reveals company number + copy below)
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -527,115 +517,123 @@ fun CheckoutView(
             modifier = Modifier
               .fillMaxWidth()
               .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
           ) {
-            MobilePaymentProvider.entries.forEachIndexed { idx, provider ->
-              val isSelected = selectedProvider == provider
-              val rowTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
-                "payment_method_mixx_by_yas"
-              } else {
-                "payment_method_mpesa"
-              }
-              val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
-                "payment_logo_mixx_by_yas"
-              } else {
-                "payment_logo_mpesa"
-              }
-              val companyPayNumber = providerInstructions[provider.code]
-                ?.accountNumber
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: provider.defaultCompanyNumber
-
-              var copied by remember(companyPayNumber) { mutableStateOf(false) }
-
-              LaunchedEffect(copied) {
-                if (copied) {
-                  delay(2000L)
-                  copied = false
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              MobilePaymentProvider.entries.forEach { provider ->
+                val isSelected = selectedProvider == provider
+                val rowTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
+                  "payment_method_mixx_by_yas"
+                } else {
+                  "payment_method_mpesa"
                 }
-              }
+                val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
+                  "payment_logo_mixx_by_yas"
+                } else {
+                  "payment_logo_mpesa"
+                }
 
-              fun copyCompanyPayNumber() {
-                onSelectProvider(provider)
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", companyPayNumber))
-                copied = true
-              }
-
-              Surface(
-                onClick = { onSelectProvider(provider) },
-                shape = RoundedCornerShape(14.dp),
-                color = if (isSelected) CartSoftControlBg.copy(alpha = 0.8f) else SurfacePure,
-                border = BorderStroke(
-                  width = if (isSelected) 1.5.dp else 1.dp,
-                  color = if (isSelected) CartInkPrimary else Color.Black.copy(alpha = 0.06f)
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag(rowTag)
-              ) {
-                Row(
+                Surface(
+                  onClick = { onSelectProvider(provider) },
+                  shape = RoundedCornerShape(14.dp),
+                  color = SurfacePure,
+                  shadowElevation = if (isSelected) 3.dp else 0.dp,
+                  border = BorderStroke(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = if (isSelected) CartInkPrimary else Color.Black.copy(alpha = 0.08f)
+                  ),
                   modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.SpaceBetween
+                    .weight(1f)
+                    .testTag(rowTag)
                 ) {
-                  CheckoutPaymentLogoTile(
+                  CartPaymentOptionLogo(
                     network = provider.network,
                     modifier = Modifier.testTag(logoTag)
                   )
+                }
+              }
+            }
 
+            AnimatedVisibility(visible = selectedProvider != null) {
+              selectedProvider?.let { chosen ->
+                val companyPayNumber = providerInstructions[chosen.code]
+                  ?.accountNumber
+                  ?.trim()
+                  ?.takeIf { it.isNotBlank() }
+                  ?: chosen.defaultCompanyNumber
+
+                var copied by remember(chosen.code, companyPayNumber) { mutableStateOf(false) }
+
+                LaunchedEffect(copied, chosen.code) {
+                  if (copied) {
+                    delay(2000L)
+                    copied = false
+                  }
+                }
+
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = CartSoftControlBg,
+                  border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("selected_payment_number_box_${chosen.code}")
+                ) {
                   Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                   ) {
                     Text(
                       text = companyPayNumber,
-                      fontSize = 15.5.sp,
+                      fontSize = 17.sp,
                       fontWeight = FontWeight.ExtraBold,
                       color = CartInkPrimary,
-                      letterSpacing = 0.4.sp,
-                      modifier = Modifier.testTag("company_pay_number_${provider.code}")
+                      letterSpacing = 0.5.sp,
+                      modifier = Modifier.testTag("company_pay_number_${chosen.code}")
                     )
 
                     Surface(
-                      onClick = { copyCompanyPayNumber() },
+                      onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", companyPayNumber))
+                        copied = true
+                      },
                       shape = RoundedCornerShape(9999.dp),
-                      color = if (copied) Color(0xFFECFDF5) else CartSoftControlBg,
+                      color = if (copied) Color(0xFFECFDF5) else SurfacePure,
                       border = BorderStroke(
                         width = 1.dp,
                         color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BorderMuted
                       ),
-                      modifier = Modifier.testTag("copy_pay_number_button_${provider.code}")
+                      modifier = Modifier.testTag("copy_pay_number_button_${chosen.code}")
                     ) {
                       Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                       ) {
                         Icon(
                           imageVector = Icons.Default.ContentCopy,
                           contentDescription = if (copied) "Copied payment number" else "Copy payment number",
                           tint = if (copied) Color(0xFF047857) else CartInkPrimary,
-                          modifier = Modifier.size(13.dp)
+                          modifier = Modifier.size(14.dp)
                         )
                         Text(
                           text = if (copied) "Copied" else "Copy",
-                          fontSize = 12.sp,
+                          fontSize = 12.5.sp,
                           fontWeight = FontWeight.Bold,
                           color = if (copied) Color(0xFF047857) else CartInkPrimary,
-                          modifier = Modifier.testTag("copy_pay_number_label_${provider.code}")
+                          modifier = Modifier.testTag("copy_pay_number_label_${chosen.code}")
                         )
                       }
                     }
                   }
                 }
-              }
-
-              if (idx == 0) {
-                HorizontalDivider(color = CartDividerSubtle)
               }
             }
 
@@ -825,100 +823,34 @@ fun CheckoutView(
         }
       }
 
-      SwipeToPayPillButton(
-        totalAmountFormatted = "Tzs ${FormatUtils.formatNumber(total.toInt())}",
-        isSubmitting = isSubmitting,
-        onSubmit = onSubmitOrder,
+      Button(
+        onClick = onSubmitOrder,
+        enabled = !isSubmitting,
+        shape = RoundedCornerShape(9999.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = CartInkPrimary,
+          contentColor = SurfacePure
+        ),
         modifier = Modifier
           .fillMaxWidth()
+          .height(58.dp)
           .testTag("submit_order_button")
-      )
-    }
-  }
-}
-
-@Composable
-private fun SwipeToPayPillButton(
-  totalAmountFormatted: String,
-  isSubmitting: Boolean,
-  onSubmit: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-  val density = LocalDensity.current
-
-  Surface(
-    onClick = { if (!isSubmitting) onSubmit() },
-    enabled = !isSubmitting,
-    shape = RoundedCornerShape(9999.dp),
-    color = CartInkPrimary,
-    shadowElevation = 4.dp,
-    modifier = modifier.height(60.dp)
-  ) {
-    if (isSubmitting) {
-      Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-        PancakeFlipLoader(
-          loaderSize = 30.dp,
-          handleAccentColor = Color(0xFFDBEAFE),
-          eyeletColor = SurfacePure,
-          contentDescriptionText = "Submitting order",
-          modifier = Modifier.testTag("submit_order_loading_loader")
-        )
-      }
-    } else {
-      BoxWithConstraints(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(horizontal = 6.dp)
-          .pointerInput(onSubmit) {
-            val maxDragPx = (size.width - with(density) { 60.dp.toPx() }).coerceAtLeast(1f)
-            detectHorizontalDragGestures(
-              onDragEnd = {
-                if (dragOffsetPx >= maxDragPx * 0.45f) {
-                  onSubmit()
-                }
-                dragOffsetPx = 0f
-              },
-              onDragCancel = { dragOffsetPx = 0f },
-              onHorizontalDrag = { _, dragAmount ->
-                dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxDragPx)
-              }
-            )
-          }
       ) {
-        Text(
-          text = buildAnnotatedString {
-            append("Swipe to pay $totalAmountFormatted  ")
-            withStyle(SpanStyle(color = SurfacePure.copy(alpha = 0.55f), fontWeight = FontWeight.Medium)) {
-              append(">>>")
-            }
-          },
-          fontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = SurfacePure,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .align(Alignment.Center)
-            .padding(start = 44.dp, end = 8.dp)
-        )
-
-        Surface(
-          shape = CircleShape,
-          color = CartLimeAccent,
-          modifier = Modifier
-            .align(Alignment.CenterStart)
-            .offset { IntOffset(dragOffsetPx.roundToInt(), 0) }
-            .size(48.dp)
-        ) {
-          Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-              contentDescription = "Pay now",
-              tint = CartInkPrimary,
-              modifier = Modifier.size(20.dp)
-            )
-          }
+        if (isSubmitting) {
+          PancakeFlipLoader(
+            loaderSize = 30.dp,
+            handleAccentColor = Color(0xFFDBEAFE),
+            eyeletColor = SurfacePure,
+            contentDescriptionText = "Submitting order",
+            modifier = Modifier.testTag("submit_order_loading_loader")
+          )
+        } else {
+          Text(
+            text = "Pay now",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = SurfacePure
+          )
         }
       }
     }

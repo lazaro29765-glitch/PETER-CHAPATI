@@ -6,11 +6,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,9 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,8 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -820,7 +828,8 @@ fun FilledCartView(
                       CartItemRow(
                         item = item,
                         onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
-                        onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
+                        onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) },
+                        onDelete = { onUpdateQuantity(item.id, 0) }
                       )
                     }
                   }
@@ -933,53 +942,24 @@ fun FilledCartView(
             }
           }
 
-          Surface(
+          Button(
             onClick = { handleProceedToPayment() },
             shape = RoundedCornerShape(9999.dp),
-            color = CartInkPrimary,
-            shadowElevation = 4.dp,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = CartInkPrimary,
+              contentColor = SurfacePure
+            ),
             modifier = Modifier
               .fillMaxWidth()
-              .height(60.dp)
+              .height(58.dp)
               .testTag("go_to_checkout_button")
           ) {
-            Row(
-              modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, end = 6.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                  text = "Checkout",
-                  fontSize = 15.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = SurfacePure
-                )
-                Text(
-                  text = "  -  Tzs ${formatCurrency(total.toInt())}",
-                  fontSize = 15.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = SurfacePure.copy(alpha = 0.92f)
-                )
-              }
-
-              Surface(
-                shape = CircleShape,
-                color = CartLimeAccent,
-                modifier = Modifier.size(48.dp)
-              ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = CartInkPrimary,
-                    modifier = Modifier.size(20.dp)
-                  )
-                }
-              }
-            }
+            Text(
+              text = "Checkout",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = SurfacePure
+            )
           }
         }
       }
@@ -1040,24 +1020,104 @@ fun CartItemRow(
   item: CartItem,
   onIncrease: () -> Unit,
   onDecrease: () -> Unit,
+  onDelete: () -> Unit = onDecrease,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    shape = RoundedCornerShape(22.dp),
-    color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
+  val density = LocalDensity.current
+  val revealPx = remember(density) { with(density) { 76.dp.toPx() } }
+  var cardWidthPx by remember { mutableIntStateOf(0) }
+  var rawOffsetX by remember(item.id) { mutableFloatStateOf(0f) }
+  var isDragging by remember { mutableStateOf(false) }
+  val animatedOffsetX by animateFloatAsState(
+    targetValue = rawOffsetX,
+    animationSpec = spring(stiffness = 500f),
+    label = "cart_item_swipe_offset"
+  )
+  val effectiveOffsetPx = if (isDragging) rawOffsetX else animatedOffsetX
+
+  Box(
     modifier = modifier
       .fillMaxWidth()
-      .testTag("cart_item_card_${item.id}")
+      .clip(RoundedCornerShape(22.dp))
+      .onSizeChanged { cardWidthPx = it.width }
   ) {
-    Row(
+    // Blank canvas reveal space with delete icon revealed when swiping left
+    if (effectiveOffsetPx < -2f) {
+      Box(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+          .matchParentSize()
+          .padding(end = 12.dp)
+      ) {
+        Surface(
+          onClick = onDelete,
+          shape = CircleShape,
+          color = ErrorRed.copy(alpha = 0.12f),
+          modifier = Modifier
+            .size(48.dp)
+            .testTag("delete_cart_item_${item.id}")
+        ) {
+          Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+              imageVector = Icons.Outlined.Delete,
+              contentDescription = "Delete ${item.name}",
+              tint = ErrorRed,
+              modifier = Modifier.size(22.dp)
+            )
+          }
+        }
+      }
+    }
+
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = SurfacePure,
+      shadowElevation = 2.dp,
+      border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
       modifier = Modifier
         .fillMaxWidth()
-        .padding(12.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically
+        .offset { androidx.compose.ui.unit.IntOffset(effectiveOffsetPx.toInt(), 0) }
+        .pointerInput(item.id, cardWidthPx) {
+          detectHorizontalDragGestures(
+            onDragStart = { isDragging = true },
+            onDragCancel = {
+              isDragging = false
+              rawOffsetX = 0f
+            },
+            onDragEnd = {
+              isDragging = false
+              val fullDismissThreshold = if (cardWidthPx > 0) cardWidthPx * 0.45f else revealPx * 2.2f
+              when {
+                rawOffsetX <= -fullDismissThreshold -> {
+                  rawOffsetX = 0f
+                  onDelete()
+                }
+                rawOffsetX <= -revealPx * 0.45f -> {
+                  rawOffsetX = -revealPx
+                }
+                else -> {
+                  rawOffsetX = 0f
+                }
+              }
+            },
+            onHorizontalDrag = { _, dragAmount ->
+              val maxLeft = -(if (cardWidthPx > 0) cardWidthPx.toFloat() else revealPx * 3f)
+              rawOffsetX = (rawOffsetX + dragAmount).coerceIn(maxLeft, 0f)
+            }
+          )
+        }
+        .clickable(enabled = rawOffsetX < 0f) {
+          rawOffsetX = 0f
+        }
+        .testTag("cart_item_card_${item.id}")
     ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
       Surface(
         shape = RoundedCornerShape(14.dp),
         color = CartSoftControlBg,
@@ -1167,6 +1227,7 @@ fun CartItemRow(
       }
     }
   }
+}
 }
 
 private fun formatCurrency(amount: Int): String = FormatUtils.formatNumber(amount)

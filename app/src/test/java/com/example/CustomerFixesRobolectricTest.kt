@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.MenuRepository
 import com.example.data.MobilePaymentNetwork
@@ -395,6 +397,9 @@ class CustomerFixesRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_directions_input").fetchSemanticsNodes().size)
 
+    // Cart button says "Checkout" without price
+    composeTestRule.onNodeWithTag("go_to_checkout_button").assertTextEquals("Checkout")
+
     // 3. Open Checkout screen and switch to Schedule (Reserve Early) -> Number of People must be absent
     composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
     composeTestRule.waitForIdle()
@@ -406,7 +411,8 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithText("Schedule").assertIsDisplayed()
     composeTestRule.onNodeWithText("Payment method").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("checkout_total_amount").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Swipe to pay Tzs", substring = true, useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("submit_order_button").assertTextEquals("Pay now")
+    assertEquals(0, composeTestRule.onAllNodesWithText("Swipe to pay", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Master Card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Paypal").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Apple Pay").fetchSemanticsNodes().size)
@@ -428,35 +434,52 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("reservation_time_error").fetchSemanticsNodes().size)
 
-    // 6. Checkout payment card shows ONLY logos + company pay numbers + Copy buttons (no provider text labels, no Add Payment Method, no checkmarks)
+    // 6. Checkout payment card shows ONLY 2 horizontal logos (no text labels, no Add Payment Method, no checkmarks)
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
+    val mixxBounds = composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").getUnclippedBoundsInRoot()
+    val mpesaBounds = composeTestRule.onNodeWithTag("payment_method_mpesa").getUnclippedBoundsInRoot()
+    assertTrue("Payment logos must be placed horizontally", mpesaBounds.left > mixxBounds.left)
+    assertTrue("Payment logos must share the same horizontal row", kotlin.math.abs(mpesaBounds.top.value - mixxBounds.top.value) < 8f)
     assertEquals(0, composeTestRule.onAllNodesWithTag("add_payment_method_button").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Add Payment Method").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("MPESA", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("M-Pesa", ignoreCase = true).fetchSemanticsNodes().size)
 
-    // Company pay numbers are shown directly on the right side of each payment logo and sender fields are accessible
-    composeTestRule.onNodeWithTag("company_pay_number_mixx_by_yas", useUnmergedTree = true).performScrollTo().assertTextEquals("1234567")
-    composeTestRule.onNodeWithTag("company_pay_number_mpesa", useUnmergedTree = true).performScrollTo().assertTextEquals("123456")
+    // Company pay numbers and Copy buttons are hidden until a payment icon is clicked
+    assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_mixx_by_yas", useUnmergedTree = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_mpesa", useUnmergedTree = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("copy_pay_number_button_mixx_by_yas").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("copy_pay_number_button_mpesa").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("sender_phone_input").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("sender_name_input").performScrollTo().assertIsDisplayed()
 
     val appContext = ApplicationProvider.getApplicationContext<Context>()
     val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
 
-    // Copy MPESA company number (123456) directly from the row
-    composeTestRule.onNodeWithTag("copy_pay_number_label_mpesa", useUnmergedTree = true).performScrollTo().assertTextEquals("Copy")
+    // Click MPESA icon -> reveals 123456 + Copy button below the horizontal logo row
+    composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("selected_payment_number_box_mpesa").performScrollTo().assertIsDisplayed()
+    val mpesaLogoBottomAfterClick = composeTestRule.onNodeWithTag("payment_method_mpesa").getUnclippedBoundsInRoot().bottom
+    val mpesaNumberBoxTop = composeTestRule.onNodeWithTag("selected_payment_number_box_mpesa").getUnclippedBoundsInRoot().top
+    assertTrue("Payment number box must appear below the horizontal logos", mpesaNumberBoxTop >= mpesaLogoBottomAfterClick - 2.dp)
+    composeTestRule.onNodeWithTag("company_pay_number_mpesa", useUnmergedTree = true).assertTextEquals("123456")
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mpesa", useUnmergedTree = true).assertTextEquals("Copy")
     composeTestRule.onNodeWithTag("copy_pay_number_button_mpesa").performClick()
     composeTestRule.waitForIdle()
     assertEquals("123456", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     composeTestRule.onNodeWithTag("copy_pay_number_label_mpesa", useUnmergedTree = true).assertTextEquals("Copied")
 
-    // Copy MIXX BY YAS company number (1234567) directly from the row
-    composeTestRule.onNodeWithTag("copy_pay_number_label_mixx_by_yas", useUnmergedTree = true).performScrollTo().assertTextEquals("Copy")
+    // Click MIXX BY YAS icon -> switches revealed number below to 1234567 + Copy
+    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("selected_payment_number_box_mixx_by_yas").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("company_pay_number_mixx_by_yas", useUnmergedTree = true).assertTextEquals("1234567")
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mixx_by_yas", useUnmergedTree = true).assertTextEquals("Copy")
     composeTestRule.onNodeWithTag("copy_pay_number_button_mixx_by_yas").performClick()
     composeTestRule.waitForIdle()
     assertEquals("1234567", clipboard.primaryClip?.getItemAt(0)?.text?.toString())

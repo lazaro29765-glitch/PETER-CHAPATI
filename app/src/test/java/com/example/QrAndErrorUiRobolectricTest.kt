@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuthRepository
 import com.example.data.MenuRepository
@@ -751,7 +752,11 @@ class QrAndErrorUiRobolectricTest {
         com.example.ui.cart.CartScreen(
           cartItems = items,
           onUpdateQuantity = { id, newQty ->
-            items = items.map { if (it.id == id) it.copy(quantity = newQty) else it }
+            items = if (newQty <= 0) {
+              items.filterNot { it.id == id }
+            } else {
+              items.map { if (it.id == id) it.copy(quantity = newQty) else it }
+            }
           },
           onClearCart = { items = emptyList() },
           onBrowseMenus = {},
@@ -773,7 +778,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Subtotal", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Delivery", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Total", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Checkout", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("go_to_checkout_button").assertTextEquals("Checkout")
     assertTrue(composeTestRule.onAllNodesWithText("Tzs", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
     assertTrue(composeTestRule.onAllNodesWithText("tokens", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("floating_bottom_bar").fetchSemanticsNodes().isEmpty())
@@ -786,6 +791,16 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("2 Items")
     assertTrue(composeTestRule.onAllNodesWithText("2,000", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+
+    // Swiping the cart item left reveals the delete icon in the blank space and deletes the item
+    composeTestRule.onNodeWithTag("cart_item_card_chapati").performTouchInput {
+      swipeLeft(startX = right - 20f, endX = right - 180f)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("delete_cart_item_chapati").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(composeTestRule.onAllNodesWithTag("cart_item_card_chapati").fetchSemanticsNodes().isEmpty())
+    composeTestRule.onNodeWithText("Your cart is empty").assertIsDisplayed()
   }
 
   @Test
