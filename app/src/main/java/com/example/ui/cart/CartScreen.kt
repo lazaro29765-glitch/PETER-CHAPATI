@@ -8,6 +8,7 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -67,15 +67,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
-import com.example.R
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
-import com.example.data.UserSessionManager
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
 import com.example.data.firebase.ErrorCategory
@@ -92,6 +91,11 @@ import com.example.util.NetworkConnectivityObserver
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartCanvasLight
+import com.example.ui.theme.CartCurrencyAccent
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.CategoryChipBg
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.PrimaryContainerGreen
@@ -177,10 +181,12 @@ fun CartScreen(
   val totalItemCount by remember(cartItems) { derivedStateOf { cartItems.sumOf { it.quantity } } }
   var recentlyPlacedOrder by remember { mutableStateOf<ActiveOrder?>(null) }
 
+  val canvasBg = if (!isEmpty && recentlyPlacedOrder == null) CartCanvasLight else BackgroundCream
+
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(BackgroundCream)
+      .background(canvasBg)
       .testTag("cart_screen_root")
   ) {
     when {
@@ -216,8 +222,8 @@ fun CartScreen(
       }
     }
 
-    if (recentlyPlacedOrder == null) {
-      // Floating Bottom Bar Docked with dynamic numerical badge
+    if (recentlyPlacedOrder == null && isEmpty) {
+      // Floating Bottom Bar Docked with dynamic numerical badge on empty cart
       AppFloatingBottomBar(
         selectedTab = NavigationTab.CART,
         onSelectTab = onNavigateTab,
@@ -533,10 +539,6 @@ fun FilledCartView(
   fun handleProceedToPayment() {
     submissionError = null
     submissionErrorIsNetwork = false
-    if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
-      submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
-      return
-    }
 
     val savedPhone = com.example.data.UserSessionManager.getSavedPaymentPhone(context)
     val savedName = com.example.data.UserSessionManager.getSavedPaymentName(context)
@@ -554,7 +556,6 @@ fun FilledCartView(
   fun handleConfirmOrderWithPayment() {
     submissionErrorIsNetwork = false
     if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
-      showPaymentModal = false
       submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
       return
     }
@@ -643,482 +644,267 @@ fun FilledCartView(
     }
   }
 
-  Box(modifier = modifier.fillMaxSize()) {
-    AppPullToRefreshBox(
-      isRefreshing = isRefreshing,
-      onRefresh = {
-        if (isRefreshing) return@AppPullToRefreshBox
-        isRefreshing = true
-        settingsRefreshTrigger++
-        coroutineScope.launch {
-          try {
-            delay(380L)
-          } finally {
-            isRefreshing = false
-          }
-        }
-      },
-      indicatorModifier = Modifier.statusBarsPadding(),
-      testTag = "cart_pull_to_refresh",
-      modifier = Modifier.fillMaxSize()
-    ) {
-    val cartScrollState = rememberScrollState()
-    ScrollRevealContainer(scrollState = cartScrollState) { viewportModifier ->
+  val totalItemCount = cartItems.sumOf { it.quantity }
+  val itemCountSubtitle = "$totalItemCount ${if (totalItemCount == 1) "item" else "items"} from your menu"
+
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .background(CartCanvasLight)
+  ) {
     Column(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
-        .then(viewportModifier)
-        .verticalScroll(cartScrollState)
-        .padding(bottom = 180.dp)
+        .navigationBarsPadding()
     ) {
-      // Top Navigation Bar
-      Row(
+      Box(
         modifier = Modifier
+          .weight(1f)
           .fillMaxWidth()
-          .staggeredEntrance(index = 0)
-          .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Surface(
-            shape = CircleShape,
-            color = SurfacePure,
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier.size(40.dp)
-          ) {
-            IconButton(
-              onClick = onBack,
-              modifier = Modifier.fillMaxSize().testTag("cart_filled_back_button")
+        AppPullToRefreshBox(
+          isRefreshing = isRefreshing,
+          onRefresh = {
+            if (isRefreshing) return@AppPullToRefreshBox
+            isRefreshing = true
+            settingsRefreshTrigger++
+            coroutineScope.launch {
+              try {
+                delay(380L)
+              } finally {
+                isRefreshing = false
+              }
+            }
+          },
+          testTag = "cart_pull_to_refresh",
+          modifier = Modifier.fillMaxSize()
+        ) {
+          val cartScrollState = rememberScrollState()
+          ScrollRevealContainer(scrollState = cartScrollState) { viewportModifier ->
+            Column(
+              modifier = Modifier
+                .fillMaxSize()
+                .then(viewportModifier)
+                .verticalScroll(cartScrollState)
+                .padding(bottom = 16.dp)
             ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Go back",
-                tint = TextOnSurface,
-                modifier = Modifier.size(18.dp)
+              // Top Centered Header with Soft Circular Back Button
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .staggeredEntrance(index = 0)
+                  .padding(horizontal = 20.dp, vertical = 10.dp)
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack)
+                    .testTag("cart_filled_back_button")
+                ) {
+                  Surface(
+                    shape = CircleShape,
+                    color = CartSoftControlBg,
+                    modifier = Modifier.size(42.dp)
+                  ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                      Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Go back",
+                        tint = CartInkPrimary,
+                        modifier = Modifier.size(19.dp)
+                      )
+                    }
+                  }
+                }
+
+                Text(
+                  text = "My Cart",
+                  fontSize = 18.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = CartInkPrimary,
+                  letterSpacing = (-0.3).sp,
+                  modifier = Modifier.align(Alignment.Center)
+                )
+              }
+
+              // Item Count Subtitle
+              Text(
+                text = itemCountSubtitle,
+                fontSize = 13.sp,
+                color = CartMutedLabel,
+                modifier = Modifier
+                  .staggeredEntrance(index = 0)
+                  .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)
+                  .testTag("cart_items_subtitle")
               )
+
+              // Elevated Pure-White Cart Item Cards
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+              ) {
+                cartItems.forEachIndexed { index, item ->
+                  androidx.compose.runtime.key(item.id) {
+                    Box(
+                      modifier = Modifier.staggeredEntrance(
+                        index = (1 + index).coerceAtMost(3),
+                        triggerKey = item.id
+                      )
+                    ) {
+                      CartItemRow(
+                        item = item,
+                        onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
+                        onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
+                      )
+                    }
+                  }
+                }
+              }
+
+              if (!showPaymentModal && (!isInternetAvailable || submissionError != null)) {
+                val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
+                com.example.ui.components.AppInlineErrorBanner(
+                  message = submissionError ?: "Connect to the internet to complete payment and place your order.",
+                  title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
+                  isNetworkError = showNetwork,
+                  onDismiss = if (submissionError != null) {
+                    {
+                      submissionError = null
+                      submissionErrorIsNetwork = false
+                    }
+                  } else {
+                    null
+                  },
+                  testTag = if (showNetwork) "cart_offline_banner" else "cart_inline_error_banner",
+                  modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                )
+              }
             }
           }
-
-          Spacer(modifier = Modifier.width(16.dp))
-
-          Text(
-            text = "Cart (${cartItems.sumOf { it.quantity }})",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface,
-            letterSpacing = (-0.5).sp
-          )
-        }
-
-        TextButton(
-          onClick = onClearCart,
-          modifier = Modifier.testTag("clear_cart_button")
-        ) {
-          Text(text = "Clear", fontSize = 13.sp, color = TextSubdued)
         }
       }
 
-      // 1. Cart Items List (Preserving all options!)
+      // Bottom Pinned Summary & Checkout CTA
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 20.dp)
-      ) {
-        cartItems.forEachIndexed { index, item ->
-          androidx.compose.runtime.key(item.id) {
-            Box(
-              modifier = Modifier.staggeredEntrance(
-                index = (1 + index).coerceAtMost(3),
-                triggerKey = item.id
-              )
-            ) {
-              CartItemRow(
-                item = item,
-                onIncrease = { onUpdateQuantity(item.id, item.quantity + 1) },
-                onDecrease = { onUpdateQuantity(item.id, item.quantity - 1) }
-              )
-            }
-            if (index < cartItems.size - 1) {
-              HorizontalDivider(color = Color.Black.copy(alpha = 0.05f), thickness = 1.dp)
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 2. Whole-Order Fulfillment Toggle: DELIVERY vs DINE-IN RESERVATION
-      Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = SurfacePure,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        modifier = Modifier
-          .fillMaxWidth()
+          .padding(horizontal = 24.dp, vertical = 16.dp)
           .staggeredEntrance(index = 2)
-          .padding(horizontal = 20.dp)
-          .testTag("fulfillment_card")
+          .testTag("checkout_bar")
       ) {
-        Column(
-          modifier = Modifier.padding(16.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = "Select Fulfillment Method",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            text = "Subtotal",
+            fontSize = 14.sp,
+            color = CartMutedLabel
           )
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            // Option 1: Delivery
-            val isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY
-            Surface(
-              onClick = {
-                fulfillmentType = OrderFulfillmentType.DELIVERY
-                submissionError = null
-              },
-              shape = RoundedCornerShape(12.dp),
-              color = if (isDelivery) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
-              border = androidx.compose.foundation.BorderStroke(
-                width = if (isDelivery) 1.5.dp else 1.dp,
-                color = if (isDelivery) BrandBlue else BorderMuted.copy(alpha = 0.6f)
-              ),
-              modifier = Modifier.weight(1f).testTag("fulfillment_delivery_option")
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.DeliveryDining,
-                    contentDescription = null,
-                    tint = if (isDelivery) BrandBlue else TextSubdued,
-                    modifier = Modifier.size(18.dp)
-                  )
-                  Text(
-                    text = "Delivery",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDelivery) BrandBlue else TextOnSurface
-                  )
-                }
-                Text(
-                  text = "To your doorstep",
-                  fontSize = 11.sp,
-                  color = TextSubdued
-                )
-              }
-            }
-
-            // Option 2: Dine-In Reservation
-            val isDineIn = fulfillmentType == OrderFulfillmentType.DINE_IN
-            Surface(
-              onClick = {
-                fulfillmentType = OrderFulfillmentType.DINE_IN
-                submissionError = if (isValidEveningReservationTime(reservationTime)) {
-                  null
-                } else {
-                  "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
-                }
-              },
-              shape = RoundedCornerShape(12.dp),
-              color = if (isDineIn) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
-              border = androidx.compose.foundation.BorderStroke(
-                width = if (isDineIn) 1.5.dp else 1.dp,
-                color = if (isDineIn) BrandBlue else BorderMuted.copy(alpha = 0.6f)
-              ),
-              modifier = Modifier.weight(1f).testTag("fulfillment_dine_in_option")
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.Restaurant,
-                    contentDescription = null,
-                    tint = if (isDineIn) BrandBlue else TextSubdued,
-                    modifier = Modifier.size(18.dp)
-                  )
-                  Text(
-                    text = "Reserve early",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDineIn) BrandBlue else TextOnSurface
-                  )
-                }
-                Text(
-                  text = "Custom time & dine-in",
-                  fontSize = 11.sp,
-                  color = TextSubdued
-                )
-              }
-            }
-          }
-
-          // FULFILLMENT INPUTS (Reserve Early only — no delivery location/contact or party size)
-          if (fulfillmentType == OrderFulfillmentType.DINE_IN) {
-            val isReserveTimeValid = isValidEveningReservationTime(reservationTime)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Text(
-                text = "Dine-In Reservation Details",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextOnSurface
-              )
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                // Date Picker Pill
-                Surface(
-                  onClick = { datePickerDialog.show() },
-                  shape = RoundedCornerShape(10.dp),
-                  color = BackgroundCream,
-                  border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
-                  modifier = Modifier.weight(1f).testTag("reservation_date_picker")
-                ) {
-                  Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                  ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(16.dp))
-                    Column {
-                      Text("Date", fontSize = 10.sp, color = TextSubdued)
-                      Text(reservationDate, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                  }
-                }
-
-                // Time Picker Pill (Evening 6:00 PM+)
-                Surface(
-                  onClick = { timePickerDialog.show() },
-                  shape = RoundedCornerShape(10.dp),
-                  color = if (isReserveTimeValid) BackgroundCream else ErrorRed.copy(alpha = 0.08f),
-                  border = androidx.compose.foundation.BorderStroke(
-                    width = if (isReserveTimeValid) 1.dp else 1.5.dp,
-                    color = if (isReserveTimeValid) BorderMuted else ErrorRed
-                  ),
-                  modifier = Modifier.weight(1f).testTag("reservation_time_picker")
-                ) {
-                  Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                  ) {
-                    Icon(
-                      Icons.Default.Schedule,
-                      contentDescription = null,
-                      tint = if (isReserveTimeValid) BrandBlue else ErrorRed,
-                      modifier = Modifier.size(16.dp)
-                    )
-                    Column {
-                      Text(
-                        text = "Time (From 6:00 PM)",
-                        fontSize = 10.sp,
-                        color = if (isReserveTimeValid) TextSubdued else ErrorRed
-                      )
-                      Text(
-                        text = formatReservationDisplayTime(reservationTime),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isReserveTimeValid) TextOnSurface else ErrorRed
-                      )
-                    }
-                  }
-                }
-              }
-
-              if (!isReserveTimeValid) {
-                Text(
-                  text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Medium,
-                  color = ErrorRed,
-                  modifier = Modifier.testTag("reservation_time_error")
-                )
-              } else {
-                Text(
-                  text = "Evening reservations start from 6:00 PM onwards.",
-                  fontSize = 11.5.sp,
-                  color = TextSubdued
-                )
-              }
-
-              OutlinedTextField(
-                value = specialInstructions,
-                onValueChange = { specialInstructions = it },
-                label = { Text("Special seating requests (Optional)", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = BrandBlue,
-                  unfocusedBorderColor = BorderMuted
-                )
-              )
-
-              Text(
-                text = "✓ Your table will be reserved and pre-ordered meals prepared fresh for your arrival.",
-                fontSize = 11.5.sp,
-                color = Color(0xFF047857)
-              )
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 3. Transparent Cost Breakdown
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .staggeredEntrance(index = 3)
-          .padding(horizontal = 20.dp)
-          .border(
-            width = 1.dp,
-            color = Color.Black.copy(alpha = 0.06f),
-            shape = RoundedCornerShape(12.dp)
-          )
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text("Fulfillment", fontSize = 13.5.sp, color = TextSubdued)
           Text(
-            if (fulfillmentType == OrderFulfillmentType.DELIVERY) "Doorstep Delivery" else "Reserve Early",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface
+            text = "Tzs ${formatCurrency(subtotal)}",
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary
           )
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text("Items Subtotal", fontSize = 13.5.sp, color = TextSubdued)
-          Text("TZS ${formatCurrency(subtotal)}", fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        if (fulfillmentType == OrderFulfillmentType.DELIVERY) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Delivery Fee", fontSize = 13.5.sp, color = TextSubdued)
-            if (effectiveDeliveryFee == 0L) {
-              Text(
-                "TZS 0 (Free)",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF047857)
-              )
-            } else {
-              Text(
-                "TZS ${formatCurrency(effectiveDeliveryFee.toInt())}",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextOnSurface
-              )
-            }
-          }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Delivery",
+            fontSize = 14.sp,
+            color = CartMutedLabel
+          )
+          Text(
+            text = "Tzs ${formatCurrency(effectiveDeliveryFee.toInt())}",
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary
+          )
         }
 
         if (serviceFee > 0) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Service Fee", fontSize = 13.5.sp, color = TextSubdued)
-            Text("TZS ${formatCurrency(serviceFee.toInt())}", fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Service Fee",
+              fontSize = 14.sp,
+              color = CartMutedLabel
+            )
+            Text(
+              text = "Tzs ${formatCurrency(serviceFee.toInt())}",
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartInkPrimary
+            )
           }
         }
 
-        HorizontalDivider(color = Color.Black.copy(alpha = 0.05f))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text("Final Total", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-          Text("TZS ${formatCurrency(total.toInt())}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
-        }
-      }
-
-      if (!showPaymentModal && (!isInternetAvailable || submissionError != null)) {
-        val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
-        com.example.ui.components.AppInlineErrorBanner(
-          message = submissionError ?: "Connect to the internet to complete payment and place your order.",
-          title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
-          isNetworkError = showNetwork,
-          onDismiss = if (submissionError != null) {
-            {
-              submissionError = null
-              submissionErrorIsNetwork = false
-            }
-          } else {
-            null
-          },
-          testTag = if (showNetwork) "cart_offline_banner" else "cart_inline_error_banner",
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
-      }
-
-      Spacer(modifier = Modifier.height(20.dp))
-    }
-    }
-    }
-
-    // Fixed Bottom Checkout Bar
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = SurfacePure,
-      shadowElevation = 12.dp,
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .navigationBarsPadding()
-        .padding(bottom = 86.dp, start = 20.dp, end = 20.dp)
-        .fillMaxWidth()
-        .staggeredEntrance(index = 3)
-        .testTag("checkout_bar")
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
           Text(
-            text = "TZS ${formatCurrency(total.toInt())}",
-            fontSize = 18.sp,
+            text = "Total",
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            color = CartInkPrimary
           )
-          Text(
-            text = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "Doorstep delivery" else "Dine-in reservation",
-            fontSize = 11.sp,
-            color = TextSubdued
-          )
+          Row(verticalAlignment = Alignment.Top) {
+            Text(
+              text = "Tzs",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartCurrencyAccent,
+              modifier = Modifier.padding(top = 3.dp, end = 4.dp)
+            )
+            Text(
+              text = formatCurrency(total.toInt()),
+              fontSize = 22.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = CartInkPrimary
+            )
+          }
         }
+
+        Spacer(modifier = Modifier.height(18.dp))
 
         Button(
           onClick = { handleProceedToPayment() },
           shape = RoundedCornerShape(9999.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-          modifier = Modifier.testTag("go_to_checkout_button")
+          colors = ButtonDefaults.buttonColors(
+            containerColor = CartInkPrimary,
+            contentColor = SurfacePure
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .testTag("go_to_checkout_button")
         ) {
           Text(
-            text = "Proceed to Payment",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            text = "Checkout",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
             color = SurfacePure
           )
         }
@@ -1152,11 +938,187 @@ fun FilledCartView(
             verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
             Text(
-              text = "Amount Due: TZS ${formatCurrency(total.toInt())}",
+              text = "Amount Due: Tzs ${formatCurrency(total.toInt())}",
               fontSize = 16.sp,
               fontWeight = FontWeight.ExtraBold,
               color = BrandBlue
             )
+
+            // Compact Fulfillment Toggle inside Checkout Modal
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("fulfillment_card"),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              val isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY
+              Surface(
+                onClick = {
+                  fulfillmentType = OrderFulfillmentType.DELIVERY
+                  if (submissionError?.contains("6:00 PM", ignoreCase = true) == true) {
+                    submissionError = null
+                  }
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = if (isDelivery) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
+                border = BorderStroke(
+                  width = if (isDelivery) 1.5.dp else 1.dp,
+                  color = if (isDelivery) BrandBlue else BorderMuted.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("fulfillment_delivery_option")
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.DeliveryDining,
+                    contentDescription = null,
+                    tint = if (isDelivery) BrandBlue else TextSubdued,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Text(
+                    text = "Delivery",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDelivery) BrandBlue else TextOnSurface
+                  )
+                }
+              }
+
+              val isDineIn = fulfillmentType == OrderFulfillmentType.DINE_IN
+              Surface(
+                onClick = {
+                  fulfillmentType = OrderFulfillmentType.DINE_IN
+                  submissionError = if (isValidEveningReservationTime(reservationTime)) {
+                    null
+                  } else {
+                    "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+                  }
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = if (isDineIn) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
+                border = BorderStroke(
+                  width = if (isDineIn) 1.5.dp else 1.dp,
+                  color = if (isDineIn) BrandBlue else BorderMuted.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("fulfillment_dine_in_option")
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Restaurant,
+                    contentDescription = null,
+                    tint = if (isDineIn) BrandBlue else TextSubdued,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Text(
+                    text = "Reserve early",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDineIn) BrandBlue else TextOnSurface
+                  )
+                }
+              }
+            }
+
+            if (fulfillmentType == OrderFulfillmentType.DINE_IN) {
+              val isReserveTimeValid = isValidEveningReservationTime(reservationTime)
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Surface(
+                    onClick = { datePickerDialog.show() },
+                    shape = RoundedCornerShape(10.dp),
+                    color = BackgroundCream,
+                    border = BorderStroke(1.dp, BorderMuted),
+                    modifier = Modifier.weight(1f).testTag("reservation_date_picker")
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                      Icon(Icons.Default.CalendarToday, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(15.dp))
+                      Column {
+                        Text("Date", fontSize = 10.sp, color = TextSubdued)
+                        Text(reservationDate, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                      }
+                    }
+                  }
+
+                  Surface(
+                    onClick = { timePickerDialog.show() },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isReserveTimeValid) BackgroundCream else ErrorRed.copy(alpha = 0.08f),
+                    border = BorderStroke(
+                      width = if (isReserveTimeValid) 1.dp else 1.5.dp,
+                      color = if (isReserveTimeValid) BorderMuted else ErrorRed
+                    ),
+                    modifier = Modifier.weight(1f).testTag("reservation_time_picker")
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                      Icon(
+                        Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = if (isReserveTimeValid) BrandBlue else ErrorRed,
+                        modifier = Modifier.size(15.dp)
+                      )
+                      Column {
+                        Text(
+                          text = "Time (From 6:00 PM)",
+                          fontSize = 10.sp,
+                          color = if (isReserveTimeValid) TextSubdued else ErrorRed
+                        )
+                        Text(
+                          text = formatReservationDisplayTime(reservationTime),
+                          fontSize = 12.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (isReserveTimeValid) TextOnSurface else ErrorRed
+                        )
+                      }
+                    }
+                  }
+                }
+
+                if (!isReserveTimeValid) {
+                  Text(
+                    text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = ErrorRed,
+                    modifier = Modifier.testTag("reservation_time_error")
+                  )
+                }
+
+                OutlinedTextField(
+                  value = specialInstructions,
+                  onValueChange = { specialInstructions = it },
+                  label = { Text("Special seating requests (Optional)", fontSize = 12.sp) },
+                  singleLine = true,
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = BrandBlue,
+                    unfocusedBorderColor = BorderMuted
+                  )
+                )
+              }
+            }
 
             Text(
               text = "Choose Payment Method:",
@@ -1574,96 +1536,136 @@ fun CartItemRow(
   onDecrease: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Row(
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = SurfacePure,
+    shadowElevation = 6.dp,
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
     modifier = modifier
       .fillMaxWidth()
-      .padding(vertical = 12.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
+      .testTag("cart_item_card_${item.id}")
   ) {
     Row(
-      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
       horizontalArrangement = Arrangement.spacedBy(14.dp),
-      modifier = Modifier.weight(1f)
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      com.example.ui.components.MenuFoodImage(
-        imageRes = item.imageRes,
-        imageUrl = item.imageUrl,
-        contentDescription = item.name,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .size(56.dp)
-          .clip(RoundedCornerShape(16.dp))
-          .background(CategoryChipBg)
-      )
-
-      Column {
-        Text(
-          text = item.name,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextOnSurface
-        )
-        if (!item.selectedOption.isNullOrBlank()) {
-          Text(
-            text = "Option: ${item.selectedOption}",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = BrandBlue,
-            modifier = Modifier.padding(top = 1.dp)
-          )
-        } else {
-          Text(
-            text = item.description,
-            fontSize = 11.5.sp,
-            color = TextSubdued,
-            maxLines = 1,
-            modifier = Modifier.padding(top = 1.dp)
-          )
-        }
-        Text(
-          text = "TZS ${formatCurrency(item.totalPrice)}",
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextOnSurface,
-          modifier = Modifier.padding(top = 2.dp)
+      Surface(
+        shape = CircleShape,
+        color = CartSoftControlBg,
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+        modifier = Modifier.size(68.dp)
+      ) {
+        com.example.ui.components.MenuFoodImage(
+          imageRes = item.imageRes,
+          imageUrl = item.imageUrl,
+          contentDescription = item.name,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+            .background(CategoryChipBg)
         )
       }
-    }
 
-    // Stepper
-    Surface(
-      shape = RoundedCornerShape(9999.dp),
-      color = Color(0xFFF9FAFB),
-      border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
-      modifier = Modifier.testTag("stepper_${item.id}")
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-      ) {
-        IconButton(
-          onClick = onDecrease,
-          modifier = Modifier.size(28.dp).testTag("decrease_${item.id}")
-        ) {
-          Text("−", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        }
-
+      Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = "${item.quantity}",
-          fontSize = 14.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextOnSurface,
-          modifier = Modifier.width(18.dp),
-          textAlign = androidx.compose.ui.text.style.TextAlign.Center
+          text = item.name,
+          fontSize = 16.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
+        val subtitleText = item.selectedOption?.takeIf { it.isNotBlank() } ?: item.description
+        if (subtitleText.isNotBlank()) {
+          Text(
+            text = subtitleText,
+            fontSize = 12.5.sp,
+            color = CartMutedLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
+          )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Top) {
+          Text(
+            text = "Tzs",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartCurrencyAccent,
+            modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+          )
+          Text(
+            text = formatCurrency(item.totalPrice),
+            fontSize = 17.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = CartInkPrimary
+          )
+        }
+      }
 
-        IconButton(
-          onClick = onIncrease,
-          modifier = Modifier.size(28.dp).testTag("increase_${item.id}")
+      // Vertical Pill Stepper
+      Surface(
+        shape = RoundedCornerShape(9999.dp),
+        color = CartSoftControlBg,
+        modifier = Modifier
+          .width(40.dp)
+          .testTag("stepper_${item.id}")
+      ) {
+        Column(
+          modifier = Modifier.padding(vertical = 4.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
         ) {
-          Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(width = 40.dp, height = 30.dp)
+              .clip(CircleShape)
+              .clickable(
+                onClickLabel = "Increase ${item.name} quantity",
+                onClick = onIncrease
+              )
+              .testTag("increase_${item.id}")
+          ) {
+            Text(
+              text = "+",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              color = CartInkPrimary
+            )
+          }
+
+          Text(
+            text = "${item.quantity}",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 2.dp)
+          )
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(width = 40.dp, height = 30.dp)
+              .clip(CircleShape)
+              .clickable(
+                onClickLabel = "Decrease ${item.name} quantity",
+                onClick = onDecrease
+              )
+              .testTag("decrease_${item.id}")
+          ) {
+            Text(
+              text = "−",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              color = CartInkPrimary
+            )
+          }
         }
       }
     }

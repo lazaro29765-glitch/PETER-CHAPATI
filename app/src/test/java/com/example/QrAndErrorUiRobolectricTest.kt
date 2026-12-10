@@ -732,33 +732,58 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
   fun cartScreen_rendersItemsCleanly_withoutRemovedDeliveryLocationCard() {
     val selectedAddress = "Masaki, Chole Road"
-    val cartItem = CartItem(
+    val initialItem = CartItem(
       id = "chapati",
       menuItemCode = "chapati",
       name = "Chapati",
-      description = "Flaky chapati",
-      unitPrice = 600,
-      quantity = 2,
+      description = "Flaky golden flatbread",
+      unitPrice = 1000,
+      quantity = 1,
       imageRes = R.drawable.food_chapati
     )
+    var items by mutableStateOf(listOf(initialItem))
 
     composeTestRule.setContent {
       PeterChapatiTheme {
-        com.example.ui.cart.FilledCartView(
-          cartItems = listOf(cartItem),
-          onUpdateQuantity = { _, _ -> },
-          onClearCart = {},
-          onOrderCreated = {},
+        com.example.ui.cart.CartScreen(
+          cartItems = items,
+          onUpdateQuantity = { id, newQty ->
+            items = items.map { if (it.id == id) it.copy(quantity = newQty) else it }
+          },
+          onClearCart = { items = emptyList() },
+          onBrowseMenus = {},
+          onNavigateTab = {},
           onBack = {},
-          defaultAddress = selectedAddress
+          currentAddress = selectedAddress
         )
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Chapati").performScrollTo().assertIsDisplayed()
+
+    // Reference Cart header, subtitle, item card, summary rows, Checkout CTA, and no bottom bar or fulfillment box
+    composeTestRule.onNodeWithText("My Cart").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("1 item from your menu")
+    composeTestRule.onNodeWithTag("cart_item_card_chapati").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chapati", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Flaky golden flatbread", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Subtotal", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Delivery", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Total", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Checkout", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Tzs", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+    assertTrue(composeTestRule.onAllNodesWithTag("floating_bottom_bar").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("clear_cart_button").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Select Fulfillment Method").fetchSemanticsNodes().isEmpty())
+
+    // Vertical pill stepper increments item count & updates Tzs prices
+    composeTestRule.onNodeWithTag("increase_chapati").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("2 items from your menu")
+    assertTrue(composeTestRule.onAllNodesWithText("2,000", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test

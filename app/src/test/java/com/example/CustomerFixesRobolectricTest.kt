@@ -395,24 +395,24 @@ class CustomerFixesRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_directions_input").fetchSemanticsNodes().size)
 
-    // 3. Switch to Reserve Early -> Number of People must be absent
+    // 3. Open Checkout modal and switch to Reserve Early -> Number of People must be absent
+    composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
     composeTestRule.onNodeWithTag("fulfillment_dine_in_option").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithText("Number of People:").fetchSemanticsNodes().size)
 
-    // 4. Time below 6:00 PM (17:59) shows error and refuses to open Mobile Money Payment modal
+    // 4. Time below 6:00 PM (17:59) shows error and refuses order submission inside modal
     composeTestRule.onNodeWithTag("reservation_time_error").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
+    composeTestRule.onNodeWithTag("submit_order_button").performClick()
     composeTestRule.waitForIdle()
-    assertEquals(0, composeTestRule.onAllNodesWithText("Mobile Money Payment").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithText("Unable to Continue").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("payment_modal_error_banner").performScrollTo().assertIsDisplayed()
 
-    // 5. Time at 6:00 PM (18:00) allows proceeding to Payment modal
+    // 5. Time at 6:00 PM (18:00) clears the time restriction error inside Payment modal
     selectedInitialTime = "18:00"
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("reservation_time_error").fetchSemanticsNodes().size)
 
     // 6. Payment popup shows ONLY prominent logos for the 2 payment options (no provider text labels), initially hiding company number
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
