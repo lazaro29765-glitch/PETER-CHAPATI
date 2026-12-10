@@ -763,9 +763,10 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // Reference Cart header, subtitle, item card, summary rows, Checkout CTA, and no bottom bar or fulfillment box
+    // Reference Cart header, subtitle, item card, summary rows, Checkout CTA, and no bottom bar or fulfillment box or mock tokens
     composeTestRule.onNodeWithText("My Cart").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("1 item from your menu")
+    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("1 Item")
+    composeTestRule.onNodeWithTag("cart_menu_button").assertIsDisplayed()
     composeTestRule.onNodeWithTag("cart_item_card_chapati").assertIsDisplayed()
     composeTestRule.onNodeWithText("Chapati", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Flaky golden flatbread", useUnmergedTree = true).assertIsDisplayed()
@@ -773,17 +774,18 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Delivery", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Total", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Checkout", useUnmergedTree = true).assertIsDisplayed()
-    assertTrue(composeTestRule.onAllNodesWithText("Tzs", useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+    assertTrue(composeTestRule.onAllNodesWithText("Tzs", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size >= 2)
+    assertTrue(composeTestRule.onAllNodesWithText("tokens", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("floating_bottom_bar").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("clear_cart_button").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Select Fulfillment Method").fetchSemanticsNodes().isEmpty())
 
-    // Vertical pill stepper increments item count & updates Tzs prices
+    // Horizontal stepper increments item count & updates Tzs prices
     composeTestRule.onNodeWithTag("increase_chapati").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("2 items from your menu")
-    assertTrue(composeTestRule.onAllNodesWithText("2,000", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+    composeTestRule.onNodeWithTag("cart_items_subtitle").assertTextEquals("2 Items")
+    assertTrue(composeTestRule.onAllNodesWithText("2,000", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test
@@ -1573,6 +1575,10 @@ class QrAndErrorUiRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
+    // Centered "My Orders" header and contextual count subtitle
+    composeTestRule.onNodeWithText("My Orders").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("orders_count_subtitle").assertTextEquals("2 orders placed")
+
     // Three tabs are present: Active, Completed, Cancelled, with a perfect circle active count badge
     composeTestRule.onNodeWithTag("tab_active_orders").assertIsDisplayed()
     val countBadgeBounds = composeTestRule.onNodeWithTag("tab_active_orders_count_badge", useUnmergedTree = true)
@@ -1585,7 +1591,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("tab_completed_orders").assertIsDisplayed()
     composeTestRule.onNodeWithTag("tab_cancelled_orders").assertIsDisplayed()
 
-    // Active tab shows prominent order cards immediately (#0001, #0002) without top-right status frame
+    // Active tab shows prominent order cards immediately (Order #0001, Order #0002) without top-right status frame
     composeTestRule.onNodeWithTag("active_order_number_#0001", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0001", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("active_order_thumbnail_#0001", useUnmergedTree = true).assertIsDisplayed()
@@ -1618,24 +1624,24 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("close_active_order_sheet_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Switch to Completed tab: shows #0004, Delivered badge, and Order Again CTA
-    composeTestRule.onNodeWithTag("tab_completed_orders").performClick()
+    // Switch to Completed tab: shows Order #0004, Delivered badge, and Order Again CTA
+    composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("completed_orders_view").assertIsDisplayed()
-    composeTestRule.onNodeWithText("#0004", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("completed_orders_view").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order #0004", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Delivered", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Order Again", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").performClick()
+    composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").performScrollTo().performClick()
     assertEquals("doc_completed_0004", reorderedId)
 
-    // Switch to Cancelled tab: shows #0003 with cancellation status & reason
-    composeTestRule.onNodeWithTag("tab_cancelled_orders").performClick()
+    // Switch to Cancelled tab: shows Order #0003 with cancellation status & reason
+    composeTestRule.onNodeWithTag("tab_cancelled_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("cancelled_orders_view").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("cancelled_order_card_#0003").assertIsDisplayed()
-    composeTestRule.onNodeWithText("#0003", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_orders_view").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_order_card_#0003").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order #0003", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Customer requested cancellation", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("cancelled_view_details_button_#0003").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_view_details_button_#0003").performScrollTo().assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_#0003").fetchSemanticsNodes().isEmpty())
   }
 

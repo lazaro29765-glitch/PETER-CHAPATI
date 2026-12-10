@@ -67,6 +67,11 @@ import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartCurrencyAccent
+import com.example.ui.theme.CartDividerSubtle
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
@@ -78,7 +83,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val CardBorderStroke = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+private val CardBorderStroke = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f))
 private val StatusGreenContainer = Color(0xFFECFDF5)
 private val StatusGreenContent = Color(0xFF047857)
 private val StatusGreenBorder = Color(0xFFA7F3D0)
@@ -194,9 +199,9 @@ internal fun OrderFoodThumbnail(
 
   Box(modifier = modifier.size(size)) {
     Surface(
-      shape = RoundedCornerShape(14.dp),
-      color = SecondaryContainer,
-      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.4f)),
+      shape = CircleShape,
+      color = CartSoftControlBg,
+      border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
       modifier = Modifier.fillMaxSize()
     ) {
       MenuFoodImage(
@@ -204,25 +209,27 @@ internal fun OrderFoodThumbnail(
         imageUrl = resolvedUrl,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+          .fillMaxSize()
+          .clip(CircleShape)
       )
     }
 
     if (items.size > 1 || totalPieces > 1) {
       Surface(
         shape = RoundedCornerShape(9999.dp),
-        color = TextOnSurface.copy(alpha = 0.86f),
+        color = CartInkPrimary.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, SurfacePure),
         modifier = Modifier
           .align(Alignment.BottomEnd)
-          .padding(3.dp)
+          .padding(1.dp)
       ) {
         Text(
           text = if (items.size > 1) "${items.size} items" else "x$totalPieces",
-          fontSize = 9.5.sp,
+          fontSize = 9.sp,
           fontWeight = FontWeight.Bold,
           color = SurfacePure,
-          modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+          modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
         )
       }
     }
@@ -239,13 +246,16 @@ internal fun ActiveOrderCardView(
   val dateTimeLabel = remember(activeOrder.createdAtMillis, activeOrder.orderedTime) {
     formatOrderDateTime(activeOrder.createdAtMillis, activeOrder.orderedTime)
   }
-  val totalQty = remember(activeOrder.items) { activeOrder.items.sumOf { it.quantity } }
+  val leadItem = remember(activeOrder.items) { activeOrder.items.firstOrNull() }
+  val leadItemAmount = remember(leadItem, activeOrder.totalSpent) {
+    leadItem?.totalPrice ?: activeOrder.totalSpent
+  }
 
   Surface(
     onClick = onTrackOrder,
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(22.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
+    shadowElevation = 5.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
@@ -258,85 +268,87 @@ internal fun ActiveOrderCardView(
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      // 1. Header: Customer-facing sequential order number + date/time + standalone black QR at top right
+      // 1. Header: "Order #XXXX" on left + timestamp & standalone black QR icon at top right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(
+        Row(
           modifier = Modifier
             .weight(1f)
-            .padding(end = 10.dp),
-          verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(end = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Text(
-              text = activeOrder.orderNumber,
-              fontSize = 18.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("active_order_number_${activeOrder.orderNumber}")
-            )
-            if (activeOrder.isDineIn) {
-              Surface(
-                shape = RoundedCornerShape(9999.dp),
-                color = BrandBlue.copy(alpha = 0.10f)
-              ) {
-                Text(
-                  text = "Dine-In",
-                  fontSize = 10.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = BrandBlue,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-              }
+          Text(
+            text = "Order ${activeOrder.orderNumber}",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = CartInkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("active_order_number_${activeOrder.orderNumber}")
+          )
+          if (activeOrder.isDineIn) {
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = BrandBlue.copy(alpha = 0.10f)
+            ) {
+              Text(
+                text = "Dine-In",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = BrandBlue,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+              )
             }
           }
+        }
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
           Text(
             text = dateTimeLabel,
             fontSize = 12.sp,
-            color = TextSubdued,
+            color = CartMutedLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("active_order_date_${activeOrder.orderNumber}")
           )
-        }
 
-        if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(48.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .clickable(onClick = onShowOrderQr)
-              .testTag("show_order_qr_button_${activeOrder.orderNumber}")
-          ) {
-            Icon(
-              imageVector = Icons.Default.QrCode2,
-              contentDescription = "Show order QR code",
-              tint = Color.Black,
-              modifier = Modifier.size(46.dp)
-            )
+          if (OrderQrEligibility.isEligibleForCustomerQr(activeOrder) && onShowOrderQr != null) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onShowOrderQr)
+                .testTag("show_order_qr_button_${activeOrder.orderNumber}")
+            ) {
+              Icon(
+                imageVector = Icons.Default.QrCode2,
+                contentDescription = "Show order QR code",
+                tint = Color.Black,
+                modifier = Modifier.size(46.dp)
+              )
+            }
           }
         }
       }
 
-      // 2. Prominent Food Thumbnail + Items & Quantities + Total Amount
+      // 2. Circular Food Thumbnail + Lead Item Name + Quantity/Subtitle + Orange Tzs Price
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         OrderFoodThumbnail(
           items = activeOrder.items,
-          contentDescription = activeOrder.items.firstOrNull()?.name ?: "Order ${activeOrder.orderNumber} food",
-          size = 62.dp,
+          contentDescription = leadItem?.name ?: "Order ${activeOrder.orderNumber} food",
+          size = 64.dp,
           modifier = Modifier.testTag("active_order_thumbnail_${activeOrder.orderNumber}")
         )
 
@@ -344,54 +356,97 @@ internal fun ActiveOrderCardView(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-          val previewItems = activeOrder.items.take(2)
-          if (previewItems.isEmpty()) {
-            Text(
-              text = "Order ${activeOrder.orderNumber}",
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          } else {
-            previewItems.forEach { item ->
-              val optionSuffix = item.selectedOption?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-              Text(
-                text = "${item.quantity}x ${item.name}$optionSuffix",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextOnSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-            if (activeOrder.items.size > 2) {
-              Text(
-                text = "+${activeOrder.items.size - 2} more item${if (activeOrder.items.size - 2 > 1) "s" else ""}",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = BrandBlue
-              )
+          Text(
+            text = leadItem?.name ?: "Order ${activeOrder.orderNumber}",
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+
+          val detailLine = remember(activeOrder.items, leadItem) {
+            if (leadItem == null) {
+              "Order items"
+            } else if (activeOrder.items.size == 1) {
+              val note = leadItem.selectedOption?.takeIf { it.isNotBlank() } ?: leadItem.description
+              if (note.isNotBlank()) "·${leadItem.quantity} · $note" else "·${leadItem.quantity} items"
+            } else {
+              val others = activeOrder.items.drop(1).take(2).joinToString(", ") { "${it.quantity}x ${it.name}" }
+              val extraCount = activeOrder.items.size - 3
+              val suffix = if (extraCount > 0) " +$extraCount more" else ""
+              "·${leadItem.quantity} + $others$suffix"
             }
           }
           Text(
-            text = "$totalQty item${if (totalQty == 1) "" else "s"} • TZS ${FormatUtils.formatNumber(activeOrder.totalSpent)}",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = BrandBlue,
+            text = detailLine,
+            fontSize = 12.5.sp,
+            color = CartMutedLabel,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("active_order_total_${activeOrder.orderNumber}")
+            overflow = TextOverflow.Ellipsis
+          )
+
+          Spacer(modifier = Modifier.height(2.dp))
+
+          Row(verticalAlignment = Alignment.Top) {
+            Text(
+              text = "Tzs",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartCurrencyAccent,
+              modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+            )
+            Text(
+              text = FormatUtils.formatNumber(leadItemAmount),
+              fontSize = 16.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = CartInkPrimary
+            )
+          }
+        }
+      }
+
+      HorizontalDivider(color = CartDividerSubtle)
+
+      // 3. Total Row (matching My Orders card layout)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Total",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary
+        )
+        Row(
+          verticalAlignment = Alignment.Top,
+          modifier = Modifier.testTag("active_order_total_${activeOrder.orderNumber}")
+        ) {
+          Text(
+            text = "Tzs",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartCurrencyAccent,
+            modifier = Modifier.padding(top = 3.dp, end = 4.dp)
+          )
+          Text(
+            text = FormatUtils.formatNumber(activeOrder.totalSpent),
+            fontSize = 18.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = CartInkPrimary,
+            maxLines = 1,
+            softWrap = false
           )
         }
       }
 
-      // 3. Smooth Visual 3-Step Order Progress Tracker (Placed -> Cooking -> Ready)
+      // 4. Smooth Visual 3-Step Order Progress Tracker (Placed -> Cooking -> Ready)
       Surface(
         shape = RoundedCornerShape(14.dp),
-        color = BackgroundCream.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
+        color = CartSoftControlBg.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
         modifier = Modifier.fillMaxWidth()
       ) {
         TimelineTracker(
@@ -402,14 +457,14 @@ internal fun ActiveOrderCardView(
         )
       }
 
-      // 4. Minimalist Track Order Action matching card UI design
+      // 5. Minimalist Track Order Action matching card UI design
       OutlinedButton(
         onClick = onTrackOrder,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.75f)),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
         colors = ButtonDefaults.outlinedButtonColors(
-          containerColor = BackgroundCream.copy(alpha = 0.7f),
-          contentColor = TextOnSurface
+          containerColor = CartSoftControlBg.copy(alpha = 0.55f),
+          contentColor = CartInkPrimary
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         modifier = Modifier
@@ -429,14 +484,14 @@ internal fun ActiveOrderCardView(
             Icon(
               imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
               contentDescription = null,
-              tint = TextOnSurface,
+              tint = CartInkPrimary,
               modifier = Modifier.size(16.dp)
             )
             Text(
               text = "Track Order",
               fontSize = 13.5.sp,
               fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface,
+              color = CartInkPrimary,
               maxLines = 1,
               softWrap = false
             )
@@ -444,7 +499,7 @@ internal fun ActiveOrderCardView(
           Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = TextSubdued,
+            tint = CartMutedLabel,
             modifier = Modifier.size(18.dp)
           )
         }
@@ -649,9 +704,9 @@ internal fun CompletedOrderCardView(
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(22.dp),
     color = SurfacePure,
-    shadowElevation = 1.5.dp,
+    shadowElevation = 4.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
@@ -663,89 +718,103 @@ internal fun CompletedOrderCardView(
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Order ${order.orderNumber}",
+          fontSize = 16.5.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = CartInkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp)
+        )
+        Surface(
+          shape = RoundedCornerShape(9999.dp),
+          color = StatusGreenContainer,
+          border = BorderStroke(1.dp, StatusGreenBorder)
+        ) {
+          Text(
+            text = order.status,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = StatusGreenContent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
         OrderFoodThumbnail(
           items = order.items,
           contentDescription = order.items.firstOrNull()?.name ?: "Completed order ${order.orderNumber}",
-          size = 56.dp
+          size = 58.dp
         )
 
         Column(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = order.orderNumber,
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-            )
-            Surface(
-              shape = RoundedCornerShape(9999.dp),
-              color = StatusGreenContainer,
-              border = BorderStroke(1.dp, StatusGreenBorder)
-            ) {
-              Text(
-                text = order.status,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = StatusGreenContent,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-              )
-            }
-          }
-
           Text(
             text = summaryLine,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextOnSurface.copy(alpha = 0.85f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartInkPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
           )
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = dateLabel,
-              fontSize = 11.5.sp,
-              color = TextSubdued,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-            )
-            Text(
-              text = "TZS ${FormatUtils.formatNumber(order.resolvedTotalAmountTzs)}",
-              fontSize = 14.5.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = BrandBlue,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          Text(
+            text = dateLabel,
+            fontSize = 12.sp,
+            color = CartMutedLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
         }
       }
 
-      HorizontalDivider(color = BorderMuted.copy(alpha = 0.4f))
+      HorizontalDivider(color = CartDividerSubtle)
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Total",
+          fontSize = 14.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary
+        )
+        Row(verticalAlignment = Alignment.Top) {
+          Text(
+            text = "Tzs",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartCurrencyAccent,
+            modifier = Modifier.padding(top = 2.dp, end = 4.dp)
+          )
+          Text(
+            text = FormatUtils.formatNumber(order.resolvedTotalAmountTzs),
+            fontSize = 17.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = CartInkPrimary,
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+      }
+
+      HorizontalDivider(color = CartDividerSubtle)
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -857,9 +926,9 @@ internal fun CancelledOrderCardView(
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(22.dp),
     color = SurfacePure,
-    shadowElevation = 1.dp,
+    shadowElevation = 4.dp,
     border = BorderStroke(1.dp, StatusRedBorder.copy(alpha = 0.9f)),
     modifier = modifier
       .fillMaxWidth()
@@ -872,87 +941,101 @@ internal fun CancelledOrderCardView(
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Order ${order.orderNumber}",
+          fontSize = 16.5.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = CartInkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp)
+        )
+        Surface(
+          shape = RoundedCornerShape(9999.dp),
+          color = statusStyle.containerColor,
+          border = BorderStroke(1.dp, statusStyle.borderColor)
+        ) {
+          Text(
+            text = statusStyle.label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = statusStyle.contentColor,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+              .padding(horizontal = 10.dp, vertical = 3.dp)
+              .testTag("cancelled_order_status_${order.orderNumber}")
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
         OrderFoodThumbnail(
           items = order.items,
           contentDescription = order.items.firstOrNull()?.name ?: "Cancelled order ${order.orderNumber}",
-          size = 56.dp
+          size = 58.dp
         )
 
         Column(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = order.orderNumber,
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-            )
-            Surface(
-              shape = RoundedCornerShape(9999.dp),
-              color = statusStyle.containerColor,
-              border = BorderStroke(1.dp, statusStyle.borderColor)
-            ) {
-              Text(
-                text = statusStyle.label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = statusStyle.contentColor,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                  .padding(horizontal = 10.dp, vertical = 3.dp)
-                  .testTag("cancelled_order_status_${order.orderNumber}")
-              )
-            }
-          }
-
           Text(
             text = summaryLine,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextOnSurface.copy(alpha = 0.85f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartInkPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
           )
+          Text(
+            text = dateLabel,
+            fontSize = 12.sp,
+            color = CartMutedLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = dateLabel,
-              fontSize = 11.5.sp,
-              color = TextSubdued,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp)
-            )
-            Text(
-              text = "TZS ${FormatUtils.formatNumber(order.totalSpent)}",
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+      HorizontalDivider(color = CartDividerSubtle)
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Total",
+          fontSize = 14.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary
+        )
+        Row(verticalAlignment = Alignment.Top) {
+          Text(
+            text = "Tzs",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartCurrencyAccent,
+            modifier = Modifier.padding(top = 2.dp, end = 4.dp)
+          )
+          Text(
+            text = FormatUtils.formatNumber(order.totalSpent),
+            fontSize = 17.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = CartInkPrimary,
+            maxLines = 1,
+            softWrap = false
+          )
         }
       }
 

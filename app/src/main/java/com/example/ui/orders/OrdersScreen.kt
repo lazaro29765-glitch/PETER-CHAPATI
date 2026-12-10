@@ -76,6 +76,10 @@ import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartCanvasLight
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
@@ -242,7 +246,7 @@ fun OrdersScreen(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(BackgroundCream)
+          .background(CartCanvasLight)
           .testTag("orders_screen_root")
       ) {
         AppPullToRefreshBox(
@@ -268,6 +272,9 @@ fun OrdersScreen(
           modifier = Modifier.fillMaxSize()
         ) {
           val ordersScrollState = rememberScrollState()
+          LaunchedEffect(selectedMode) {
+            ordersScrollState.scrollTo(0)
+          }
           ScrollRevealContainer(scrollState = ordersScrollState) { viewportModifier ->
             Column(
               modifier = Modifier
@@ -278,20 +285,19 @@ fun OrdersScreen(
                 .verticalScroll(ordersScrollState)
                 .padding(bottom = 16.dp)
             ) {
-              // 1. Top Header Bar
-              Row(
+              // 1. Centered "My Orders" Header with Soft Circular Back Button
+              Box(
                 modifier = Modifier
                   .fillMaxWidth()
                   .staggeredEntrance(index = 0)
-                  .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                  .padding(horizontal = 20.dp, vertical = 10.dp)
               ) {
                 Surface(
                   shape = CircleShape,
-                  color = SurfacePure,
-                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-                  modifier = Modifier.size(48.dp)
+                  color = CartSoftControlBg,
+                  modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(44.dp)
                 ) {
                   IconButton(
                     onClick = onBack,
@@ -300,22 +306,38 @@ fun OrdersScreen(
                     Icon(
                       imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                       contentDescription = "Go back",
-                      tint = TextOnSurface,
-                      modifier = Modifier.size(20.dp)
+                      tint = CartInkPrimary,
+                      modifier = Modifier.size(19.dp)
                     )
                   }
                 }
 
                 Text(
-                  text = "Orders",
-                  fontSize = 22.sp,
+                  text = "My Orders",
+                  fontSize = 18.sp,
                   fontWeight = FontWeight.Bold,
-                  color = TextOnSurface,
-                  letterSpacing = (-0.5).sp
+                  color = CartInkPrimary,
+                  letterSpacing = (-0.3).sp,
+                  modifier = Modifier.align(Alignment.Center)
                 )
               }
 
-              Spacer(modifier = Modifier.height(6.dp))
+              val orderCountSubtitle = when (selectedMode) {
+                OrdersTabMode.ACTIVE -> "${currentActiveOrders.size} ${if (currentActiveOrders.size == 1) "order" else "orders"} placed"
+                OrdersTabMode.COMPLETED -> "${completedOrders.size} ${if (completedOrders.size == 1) "order" else "orders"} completed"
+                OrdersTabMode.CANCELLED -> "${cancelledOrders.size} ${if (cancelledOrders.size == 1) "order" else "orders"} cancelled"
+              }
+              Text(
+                text = orderCountSubtitle,
+                fontSize = 13.sp,
+                color = CartMutedLabel,
+                modifier = Modifier
+                  .staggeredEntrance(index = 0)
+                  .padding(horizontal = 20.dp, vertical = 4.dp)
+                  .testTag("orders_count_subtitle")
+              )
+
+              Spacer(modifier = Modifier.height(8.dp))
 
               // 2. Three-Tab Segmented Control (Active | Completed | Cancelled)
               OrdersThreeTabBar(
@@ -329,7 +351,7 @@ fun OrdersScreen(
                   .padding(horizontal = 20.dp)
               )
 
-              Spacer(modifier = Modifier.height(18.dp))
+              Spacer(modifier = Modifier.height(16.dp))
 
               // 3. Dynamic Tab Content
               Crossfade(
@@ -538,7 +560,7 @@ private fun OrdersThreeTabBar(
       .fillMaxWidth()
       .height(48.dp)
       .clip(RoundedCornerShape(9999.dp))
-      .background(SecondaryContainer)
+      .background(CartSoftControlBg)
       .padding(4.dp)
       .testTag("orders_mode_segmented_bar")
   ) {

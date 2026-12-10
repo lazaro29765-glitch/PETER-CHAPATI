@@ -24,15 +24,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -79,9 +86,12 @@ import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CartCanvasLight
 import com.example.ui.theme.CartCurrencyAccent
+import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartLimeAccent
 import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.CartSoftControlBg
+import com.example.ui.theme.CartSurfaceCanvas
 import com.example.ui.theme.CategoryChipBg
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.PrimaryContainerGreen
@@ -167,7 +177,7 @@ fun CartScreen(
   val totalItemCount by remember(cartItems) { derivedStateOf { cartItems.sumOf { it.quantity } } }
   var recentlyPlacedOrder by remember { mutableStateOf<ActiveOrder?>(null) }
 
-  val canvasBg = if (!isEmpty && recentlyPlacedOrder == null) CartCanvasLight else BackgroundCream
+  val canvasBg = if (!isEmpty && recentlyPlacedOrder == null) CartSurfaceCanvas else BackgroundCream
 
   Box(
     modifier = modifier
@@ -631,111 +641,174 @@ fun FilledCartView(
   }
 
   val totalItemCount = cartItems.sumOf { it.quantity }
-  val itemCountSubtitle = "$totalItemCount ${if (totalItemCount == 1) "item" else "items"} from your menu"
+  val itemCountSubtitle = "$totalItemCount ${if (totalItemCount == 1) "Item" else "Items"}"
+  var showCartMenu by remember { mutableStateOf(false) }
 
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(CartCanvasLight)
+      .background(CartSurfaceCanvas)
   ) {
     if (!showPaymentModal) {
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .statusBarsPadding()
-        .navigationBarsPadding()
-    ) {
-      Box(
+      Column(
         modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
+          .fillMaxSize()
+          .statusBarsPadding()
+          .navigationBarsPadding()
       ) {
-        AppPullToRefreshBox(
-          isRefreshing = isRefreshing,
-          onRefresh = {
-            if (isRefreshing) return@AppPullToRefreshBox
-            isRefreshing = true
-            settingsRefreshTrigger++
-            coroutineScope.launch {
-              try {
-                delay(380L)
-              } finally {
-                isRefreshing = false
-              }
-            }
-          },
-          testTag = "cart_pull_to_refresh",
-          modifier = Modifier.fillMaxSize()
+        // Top Header: Circular Back, Centered "My Cart" + Item Count, Circular Menu Button
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .staggeredEntrance(index = 0)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-          val cartScrollState = rememberScrollState()
-          ScrollRevealContainer(scrollState = cartScrollState) { viewportModifier ->
-            Column(
-              modifier = Modifier
-                .fillMaxSize()
-                .then(viewportModifier)
-                .verticalScroll(cartScrollState)
-                .padding(bottom = 16.dp)
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .align(Alignment.CenterStart)
+              .size(48.dp)
+              .clip(CircleShape)
+              .clickable(onClick = onBack)
+              .testTag("cart_filled_back_button")
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = SurfacePure,
+              shadowElevation = 2.dp,
+              border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+              modifier = Modifier.size(42.dp)
             ) {
-              // Top Centered Header with Soft Circular Back Button
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .staggeredEntrance(index = 0)
-                  .padding(horizontal = 20.dp, vertical = 10.dp)
-              ) {
-                Box(
-                  contentAlignment = Alignment.Center,
-                  modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack)
-                    .testTag("cart_filled_back_button")
-                ) {
-                  Surface(
-                    shape = CircleShape,
-                    color = CartSoftControlBg,
-                    modifier = Modifier.size(42.dp)
-                  ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                      Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Go back",
-                        tint = CartInkPrimary,
-                        modifier = Modifier.size(19.dp)
-                      )
-                    }
-                  }
-                }
-
-                Text(
-                  text = "My Cart",
-                  fontSize = 18.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = CartInkPrimary,
-                  letterSpacing = (-0.3).sp,
-                  modifier = Modifier.align(Alignment.Center)
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                  contentDescription = "Go back",
+                  tint = CartInkPrimary,
+                  modifier = Modifier.size(22.dp)
                 )
               }
+            }
+          }
 
-              // Item Count Subtitle
-              Text(
-                text = itemCountSubtitle,
-                fontSize = 13.sp,
-                color = CartMutedLabel,
-                modifier = Modifier
-                  .staggeredEntrance(index = 0)
-                  .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)
-                  .testTag("cart_items_subtitle")
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.align(Alignment.Center)
+          ) {
+            Text(
+              text = "My Cart",
+              fontSize = 18.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartInkPrimary,
+              letterSpacing = (-0.3).sp
+            )
+            Text(
+              text = itemCountSubtitle,
+              fontSize = 12.5.sp,
+              color = CartMutedLabel,
+              modifier = Modifier.testTag("cart_items_subtitle")
+            )
+          }
+
+          Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable { showCartMenu = true }
+                .testTag("cart_menu_button")
+            ) {
+              Surface(
+                shape = CircleShape,
+                color = SurfacePure,
+                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+                modifier = Modifier.size(42.dp)
+              ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                  Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = "Cart options",
+                    tint = CartInkPrimary,
+                    modifier = Modifier.size(19.dp)
+                  )
+                }
+              }
+            }
+
+            DropdownMenu(
+              expanded = showCartMenu,
+              onDismissRequest = { showCartMenu = false }
+            ) {
+              DropdownMenuItem(
+                text = { Text("Clear cart") },
+                onClick = {
+                  showCartMenu = false
+                  onClearCart()
+                }
               )
+              DropdownMenuItem(
+                text = { Text("Continue browsing") },
+                onClick = {
+                  showCartMenu = false
+                  onBack()
+                }
+              )
+            }
+          }
+        }
 
-              // Elevated Pure-White Cart Item Cards
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+        ) {
+          AppPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+              if (isRefreshing) return@AppPullToRefreshBox
+              isRefreshing = true
+              settingsRefreshTrigger++
+              coroutineScope.launch {
+                try {
+                  delay(380L)
+                } finally {
+                  isRefreshing = false
+                }
+              }
+            },
+            testTag = "cart_pull_to_refresh",
+            modifier = Modifier.fillMaxSize()
+          ) {
+            val cartScrollState = rememberScrollState()
+            ScrollRevealContainer(scrollState = cartScrollState) { viewportModifier ->
               Column(
                 modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                  .fillMaxSize()
+                  .then(viewportModifier)
+                  .verticalScroll(cartScrollState)
+                  .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
               ) {
+                if (!showPaymentModal && (!isInternetAvailable || submissionError != null)) {
+                  val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
+                  com.example.ui.components.AppInlineErrorBanner(
+                    message = submissionError ?: "Connect to the internet to complete payment and place your order.",
+                    title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
+                    isNetworkError = showNetwork,
+                    onDismiss = if (submissionError != null) {
+                      {
+                        submissionError = null
+                        submissionErrorIsNetwork = false
+                      }
+                    } else {
+                      null
+                    },
+                    testTag = if (showNetwork) "cart_offline_banner" else "cart_inline_error_banner"
+                  )
+                }
+
+                // Elevated Pure-White Cart Item Cards
                 cartItems.forEachIndexed { index, item ->
                   androidx.compose.runtime.key(item.id) {
                     Box(
@@ -753,152 +826,166 @@ fun FilledCartView(
                   }
                 }
               }
+            }
+          }
+        }
 
-              if (!showPaymentModal && (!isInternetAvailable || submissionError != null)) {
-                val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
-                com.example.ui.components.AppInlineErrorBanner(
-                  message = submissionError ?: "Connect to the internet to complete payment and place your order.",
-                  title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
-                  isNetworkError = showNetwork,
-                  onDismiss = if (submissionError != null) {
-                    {
-                      submissionError = null
-                      submissionErrorIsNetwork = false
-                    }
-                  } else {
-                    null
-                  },
-                  testTag = if (showNetwork) "cart_offline_banner" else "cart_inline_error_banner",
-                  modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+        // Bottom Pinned Summary Card & Dark-Lime Checkout Pill
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .staggeredEntrance(index = 2)
+            .testTag("checkout_bar"),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = SurfacePure,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("cart_summary_card")
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Subtotal",
+                  fontSize = 14.sp,
+                  color = CartMutedLabel
                 )
+                Text(
+                  text = "Tzs ${formatCurrency(subtotal)}",
+                  fontSize = 14.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = CartInkPrimary
+                )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Delivery",
+                  fontSize = 14.sp,
+                  color = CartMutedLabel
+                )
+                Text(
+                  text = "Tzs ${formatCurrency(effectiveDeliveryFee.toInt())}",
+                  fontSize = 14.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = CartInkPrimary
+                )
+              }
+
+              if (serviceFee > 0) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Service Fee",
+                    fontSize = 14.sp,
+                    color = CartMutedLabel
+                  )
+                  Text(
+                    text = "Tzs ${formatCurrency(serviceFee.toInt())}",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CartInkPrimary
+                  )
+                }
+              }
+
+              HorizontalDivider(color = CartDividerSubtle)
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Total",
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = CartInkPrimary
+                )
+                Text(
+                  text = "Tzs ${formatCurrency(total.toInt())}",
+                  fontSize = 18.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = CartInkPrimary
+                )
+              }
+            }
+          }
+
+          Surface(
+            onClick = { handleProceedToPayment() },
+            shape = RoundedCornerShape(9999.dp),
+            color = CartInkPrimary,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(60.dp)
+              .testTag("go_to_checkout_button")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, end = 6.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                  text = "Checkout",
+                  fontSize = 15.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = SurfacePure
+                )
+                Text(
+                  text = "  -  Tzs ${formatCurrency(total.toInt())}",
+                  fontSize = 15.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = SurfacePure.copy(alpha = 0.92f)
+                )
+              }
+
+              Surface(
+                shape = CircleShape,
+                color = CartLimeAccent,
+                modifier = Modifier.size(48.dp)
+              ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = CartInkPrimary,
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
               }
             }
           }
         }
       }
-
-      // Bottom Pinned Summary & Checkout CTA
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 24.dp, vertical = 16.dp)
-          .staggeredEntrance(index = 2)
-          .testTag("checkout_bar")
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Subtotal",
-            fontSize = 14.sp,
-            color = CartMutedLabel
-          )
-          Text(
-            text = "Tzs ${formatCurrency(subtotal)}",
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartInkPrimary
-          )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Delivery",
-            fontSize = 14.sp,
-            color = CartMutedLabel
-          )
-          Text(
-            text = "Tzs ${formatCurrency(effectiveDeliveryFee.toInt())}",
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartInkPrimary
-          )
-        }
-
-        if (serviceFee > 0) {
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "Service Fee",
-              fontSize = 14.sp,
-              color = CartMutedLabel
-            )
-            Text(
-              text = "Tzs ${formatCurrency(serviceFee.toInt())}",
-              fontSize = 14.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = CartInkPrimary
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Total",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartInkPrimary
-          )
-          Row(verticalAlignment = Alignment.Top) {
-            Text(
-              text = "Tzs",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              color = CartCurrencyAccent,
-              modifier = Modifier.padding(top = 3.dp, end = 4.dp)
-            )
-            Text(
-              text = formatCurrency(total.toInt()),
-              fontSize = 22.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = CartInkPrimary
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Button(
-          onClick = { handleProceedToPayment() },
-          shape = RoundedCornerShape(9999.dp),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = CartInkPrimary,
-            contentColor = SurfacePure
-          ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .testTag("go_to_checkout_button")
-        ) {
-          Text(
-            text = "Checkout",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SurfacePure
-          )
-        }
-      }
-    }
     } else {
       CheckoutView(
+        cartItems = cartItems,
         subtotal = subtotal,
         deliveryFee = effectiveDeliveryFee,
         serviceFee = serviceFee,
@@ -958,8 +1045,8 @@ fun CartItemRow(
   Surface(
     shape = RoundedCornerShape(22.dp),
     color = SurfacePure,
-    shadowElevation = 6.dp,
-    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+    shadowElevation = 2.dp,
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
     modifier = modifier
       .fillMaxWidth()
       .testTag("cart_item_card_${item.id}")
@@ -967,15 +1054,14 @@ fun CartItemRow(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(14.dp),
-      horizontalArrangement = Arrangement.spacedBy(14.dp),
+        .padding(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(14.dp),
         color = CartSoftControlBg,
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
-        modifier = Modifier.size(68.dp)
+        modifier = Modifier.size(66.dp)
       ) {
         com.example.ui.components.MenuFoodImage(
           imageRes = item.imageRes,
@@ -984,15 +1070,15 @@ fun CartItemRow(
           contentScale = ContentScale.Crop,
           modifier = Modifier
             .fillMaxSize()
-            .clip(CircleShape)
-            .background(CategoryChipBg)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CartSoftControlBg)
         )
       }
 
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = item.name,
-          fontSize = 16.sp,
+          fontSize = 15.5.sp,
           fontWeight = FontWeight.Bold,
           color = CartInkPrimary,
           maxLines = 1,
@@ -1002,88 +1088,80 @@ fun CartItemRow(
         if (subtitleText.isNotBlank()) {
           Text(
             text = subtitleText,
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             color = CartMutedLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp)
           )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Top) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = "Tzs ${formatCurrency(item.totalPrice)}",
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = CartInkPrimary
+        )
+      }
+
+      // Horizontal Stepper: minus, count, solid dark circular plus
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.testTag("stepper_${item.id}")
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(
+              onClickLabel = "Decrease ${item.name} quantity",
+              onClick = onDecrease
+            )
+            .testTag("decrease_${item.id}")
+        ) {
           Text(
-            text = "Tzs",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartCurrencyAccent,
-            modifier = Modifier.padding(top = 2.dp, end = 3.dp)
-          )
-          Text(
-            text = formatCurrency(item.totalPrice),
-            fontSize = 17.5.sp,
-            fontWeight = FontWeight.ExtraBold,
+            text = "−",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
             color = CartInkPrimary
           )
         }
-      }
 
-      // Vertical Pill Stepper
-      Surface(
-        shape = RoundedCornerShape(9999.dp),
-        color = CartSoftControlBg,
-        modifier = Modifier
-          .width(40.dp)
-          .testTag("stepper_${item.id}")
-      ) {
-        Column(
-          modifier = Modifier.padding(vertical = 4.dp),
-          horizontalAlignment = Alignment.CenterHorizontally
+        Text(
+          text = "${item.quantity}",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.widthIn(min = 18.dp)
+        )
+
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(
+              onClickLabel = "Increase ${item.name} quantity",
+              onClick = onIncrease
+            )
+            .testTag("increase_${item.id}")
         ) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(width = 40.dp, height = 30.dp)
-              .clip(CircleShape)
-              .clickable(
-                onClickLabel = "Increase ${item.name} quantity",
-                onClick = onIncrease
-              )
-              .testTag("increase_${item.id}")
-          ) {
-            Text(
-              text = "+",
-              fontSize = 15.sp,
-              fontWeight = FontWeight.Medium,
-              color = CartInkPrimary
-            )
-          }
-
-          Text(
-            text = "${item.quantity}",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+          Surface(
+            shape = CircleShape,
             color = CartInkPrimary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 2.dp)
-          )
-
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(width = 40.dp, height = 30.dp)
-              .clip(CircleShape)
-              .clickable(
-                onClickLabel = "Decrease ${item.name} quantity",
-                onClick = onDecrease
-              )
-              .testTag("decrease_${item.id}")
+            modifier = Modifier.size(32.dp)
           ) {
-            Text(
-              text = "−",
-              fontSize = 15.sp,
-              fontWeight = FontWeight.Medium,
-              color = CartInkPrimary
-            )
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+              Text(
+                text = "+",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SurfacePure
+              )
+            }
           }
         }
       }
