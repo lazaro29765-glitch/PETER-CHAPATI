@@ -73,6 +73,7 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.NetworkConnectivityObserver
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -105,6 +106,7 @@ fun AdminCustomersTab(
   var authError by remember { mutableStateOf<String?>(null) }
   var isSigningIn by remember { mutableStateOf(false) }
   var retryTrigger by remember { mutableIntStateOf(0) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
   var customersState by remember {
     mutableStateOf<UiState<List<RegisteredCustomerSummary>>>(UiState.Loading)
   }
@@ -283,10 +285,20 @@ fun AdminCustomersTab(
             lineHeight = 18.sp
           )
 
-          if (authError != null) {
+          if (authError != null || !isInternetAvailable) {
+            val isNetworkAuthErr = !isInternetAvailable || (authError?.let {
+              it.contains("internet", ignoreCase = true) ||
+                it.contains("network", ignoreCase = true) ||
+                it.contains("connection", ignoreCase = true) ||
+                it.contains("offline", ignoreCase = true)
+            } == true)
             AppInlineErrorBanner(
-              message = AppErrorMapper.sanitizeMessage(authError),
-              onDismiss = { authError = null }
+              title = if (isNetworkAuthErr) "No Internet Connection" else null,
+              message = authError?.let { AppErrorMapper.sanitizeMessage(it) }
+                ?: "Connect to the internet to sign in and view registered customers.",
+              isNetworkError = isNetworkAuthErr,
+              onDismiss = if (authError != null) { { authError = null } } else null,
+              testTag = "admin_customers_auth_error_banner"
             )
           }
 
@@ -346,6 +358,31 @@ fun AdminCustomersTab(
         }
       }
       }
+      }
+      return@Column
+    }
+
+    if (!isInternetAvailable && customersState !is UiState.Success) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center
+      ) {
+        AppErrorCard(
+          error = AppError(
+            title = "No Internet Connection",
+            message = "Connect to the internet to load registered customers and order counts.",
+            category = ErrorCategory.NETWORK,
+            actionLabel = "Try Again",
+            canRetry = true
+          ),
+          onPrimaryAction = { retryTrigger++ },
+          showSupportOption = true,
+          cardTestTag = "admin_customers_error_card",
+          primaryActionTestTag = "admin_customers_retry_button"
+        )
       }
       return@Column
     }

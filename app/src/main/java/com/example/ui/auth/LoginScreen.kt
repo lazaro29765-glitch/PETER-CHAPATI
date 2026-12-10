@@ -52,9 +52,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
+import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.launch
 
 /**
@@ -84,11 +86,20 @@ fun LoginScreen(
   var emailError by remember { mutableStateOf<String?>(null) }
   var passwordError by remember { mutableStateOf<String?>(null) }
   var generalError by remember(initialNotice) { mutableStateOf<String?>(initialNotice) }
+  var isNetworkError by remember { mutableStateOf(false) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
 
   var isLoading by remember { mutableStateOf(false) }
   var isGoogleLoading by remember { mutableStateOf(false) }
   var googleAuthDialogMessage by remember { mutableStateOf<String?>(null) }
   val scrollState = rememberScrollState()
+
+  LaunchedEffect(isInternetAvailable) {
+    if (isInternetAvailable && isNetworkError) {
+      generalError = null
+      isNetworkError = false
+    }
+  }
 
   LaunchedEffect(generalError) {
     if (generalError != null) {
@@ -117,8 +128,15 @@ fun LoginScreen(
 
     if (!isValid || isLoading || isGoogleLoading) return
 
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      isNetworkError = true
+      generalError = "No internet connection. Please connect to sign in."
+      return
+    }
+
     isLoading = true
     generalError = null
+    isNetworkError = false
     coroutineScope.launch {
       when (val result = AuthRepository.signInWithEmailAndPassword(context, trimmedEmail, password)) {
         is FirebaseAuthResult.Success -> {
@@ -127,6 +145,7 @@ fun LoginScreen(
         }
         is FirebaseAuthResult.Error -> {
           isLoading = false
+          isNetworkError = isLikelyNetworkAuthError(result.message) || !NetworkConnectivityObserver.isNetworkAvailable(context)
           generalError = result.message
         }
       }
@@ -135,8 +154,14 @@ fun LoginScreen(
 
   fun handleGoogleSignIn() {
     if (isGoogleLoading || isLoading) return
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      isNetworkError = true
+      generalError = "No internet connection. Please connect to sign in with Google."
+      return
+    }
     isGoogleLoading = true
     generalError = null
+    isNetworkError = false
 
     coroutineScope.launch {
       when (val result = googleSignInAction?.invoke() ?: GoogleAuthHelper.signInWithGoogle(context)) {
@@ -159,6 +184,8 @@ fun LoginScreen(
             }
             is FirebaseAuthResult.Error -> {
               isGoogleLoading = false
+              isNetworkError = isLikelyNetworkAuthError(firebaseResult.message) ||
+                !NetworkConnectivityObserver.isNetworkAvailable(context)
               generalError = firebaseResult.message
             }
           }
@@ -169,6 +196,8 @@ fun LoginScreen(
         }
         is GoogleAuthHelper.GoogleAuthResult.Error -> {
           isGoogleLoading = false
+          isNetworkError = isLikelyNetworkAuthError(result.message) ||
+            !NetworkConnectivityObserver.isNetworkAvailable(context)
           generalError = result.message
         }
         is GoogleAuthHelper.GoogleAuthResult.Cancelled -> {
@@ -270,20 +299,38 @@ fun LoginScreen(
             .padding(horizontal = 20.dp, vertical = 22.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          if (generalError != null) {
-            Surface(
-              shape = RoundedCornerShape(14.dp),
-              color = AuthLightBlueTokens.ErrorBg,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Text(
-                text = generalError!!,
-                fontFamily = AuthLightBlueTokens.FontFamily,
-                color = ErrorRed,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+          if (!isInternetAvailable || generalError != null) {
+            val showNetwork = !isInternetAvailable || isNetworkError
+            if (showNetwork) {
+              AppInlineErrorBanner(
+                title = "No Internet Connection",
+                message = generalError ?: "Connect to the internet to sign in to your account.",
+                isNetworkError = true,
+                onDismiss = if (generalError != null) {
+                  {
+                    generalError = null
+                    isNetworkError = false
+                  }
+                } else {
+                  null
+                },
+                testTag = "login_offline_banner"
               )
+            } else {
+              Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = AuthLightBlueTokens.ErrorBg,
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Text(
+                  text = generalError!!,
+                  fontFamily = AuthLightBlueTokens.FontFamily,
+                  color = ErrorRed,
+                  fontSize = 12.5.sp,
+                  lineHeight = 18.sp,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+              }
             }
           }
 
@@ -451,3 +498,14 @@ fun LoginScreen(
     }
   }
 }
+
+private fun isLikelyNetworkAuthError(message: String): Boolean {
+  val lower = message.lowercase()
+  return lower.contains("internet") ||
+    lower.contains("network") ||
+    lower.contains("connection") ||
+    lower.contains("offline") ||
+    lower.contains("timed out") ||
+    lower.contains("timeout")
+}
+

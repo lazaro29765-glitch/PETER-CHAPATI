@@ -96,6 +96,7 @@ import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.ui.components.AppErrorCard
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.PancakeFlipLoader
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.isReducedMotionEnabled
@@ -107,6 +108,7 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import com.example.util.NetworkConnectivityObserver
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -138,6 +140,7 @@ fun AdminQrScannerScreen(
 
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
 
   var uiState by remember {
     mutableStateOf(
@@ -169,6 +172,18 @@ fun AdminQrScannerScreen(
 
   fun handleScannedRawToken(rawToken: String) {
     if (uiState !is AdminScannerUiState.Scanning) return
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      uiState = AdminScannerUiState.VerificationError(
+        AppError(
+          title = "No Internet Connection",
+          message = "Connect to the internet to verify and confirm this order QR code.",
+          category = ErrorCategory.NETWORK,
+          actionLabel = "Scan Again",
+          canRetry = true
+        )
+      )
+      return
+    }
     uiState = AdminScannerUiState.Verifying
     coroutineScope.launch {
       val outcome = try {
@@ -331,6 +346,14 @@ fun AdminQrScannerScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
           ) {
+            if (!isInternetAvailable) {
+              AppInlineErrorBanner(
+                title = "No Internet Connection",
+                message = "Connect to the internet to verify and confirm customer QR codes.",
+                isNetworkError = true,
+                testTag = "scanner_offline_banner"
+              )
+            }
             Surface(
               shape = RoundedCornerShape(24.dp),
               color = Color.Black,

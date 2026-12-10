@@ -91,6 +91,7 @@ import com.example.data.UserSessionManager
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
@@ -113,6 +114,7 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -154,7 +156,14 @@ fun AdminDashboardScreen(
   val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
   var actionError by remember { mutableStateOf<AppError?>(null) }
+
+  LaunchedEffect(isInternetAvailable) {
+    if (isInternetAvailable && actionError?.category == ErrorCategory.NETWORK) {
+      actionError = null
+    }
+  }
   val modePickerBlurRadius by animateDpAsState(
     targetValue = if (showModePicker) 20.dp else 0.dp,
     animationSpec = tween(durationMillis = 200),
@@ -194,6 +203,16 @@ fun AdminDashboardScreen(
     onSuccessFeedback: () -> Unit
   ) {
     actionError = null
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      actionError = AppError(
+        title = "No Internet Connection",
+        message = "Connect to the internet to confirm or update customer orders.",
+        category = ErrorCategory.NETWORK,
+        actionLabel = "Dismiss",
+        canRetry = false
+      )
+      return
+    }
     coroutineScope.launch {
       val result = OrderRepository.updateOrderStatusWithResult(
         context = context,
@@ -293,6 +312,7 @@ fun AdminDashboardScreen(
           AppInlineErrorBanner(
             title = actionError!!.title,
             message = actionError!!.message,
+            isNetworkError = actionError!!.category == ErrorCategory.NETWORK,
             onDismiss = { actionError = null },
             testTag = "admin_action_error_banner",
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -325,6 +345,7 @@ fun AdminDashboardScreen(
                     allOrders = liveOrders,
                     ordersUiState = ordersUiState,
                     ordersAppError = ordersAppError,
+                    isInternetAvailable = isInternetAvailable,
                     onRetrySync = { OrderRepository.retrySync(context) },
                     onAcceptOrder = { order ->
                       performOrderUpdate(
@@ -646,6 +667,7 @@ private fun AdminOrdersPipelineTab(
   allOrders: List<ActiveOrder>,
   ordersUiState: UiState<List<ActiveOrder>>,
   ordersAppError: AppError?,
+  isInternetAvailable: Boolean,
   onRetrySync: () -> Unit,
   onAcceptOrder: (ActiveOrder) -> Unit,
   onRejectOrder: (ActiveOrder) -> Unit,
@@ -778,14 +800,25 @@ private fun AdminOrdersPipelineTab(
 
     // Stage Content
     Box(modifier = Modifier.weight(1f)) {
-      if (ordersUiState is UiState.Error && allOrders.isEmpty()) {
+      if ((ordersUiState is UiState.Error || !isInternetAvailable) && allOrders.isEmpty()) {
+        val offlineOrRepoError = if (!isInternetAvailable) {
+          AppError(
+            title = "No Internet Connection",
+            message = "Connect to the internet to receive and confirm customer orders.",
+            category = ErrorCategory.NETWORK,
+            actionLabel = "Try Again",
+            canRetry = true
+          )
+        } else {
+          ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ADMIN_ORDERS)
+        }
         Box(
           modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
         ) {
           AppErrorCard(
-            error = ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ADMIN_ORDERS),
+            error = offlineOrRepoError,
             onPrimaryAction = onRetrySync,
             showSupportOption = false,
             cardTestTag = "admin_orders_error_card",
@@ -794,10 +827,20 @@ private fun AdminOrdersPipelineTab(
         }
       } else {
         Column(modifier = Modifier.fillMaxSize()) {
-          if (ordersUiState is UiState.Error) {
+          if (ordersUiState is UiState.Error || !isInternetAvailable) {
+            val isNetworkIssue = !isInternetAvailable || ordersAppError?.category == ErrorCategory.NETWORK
             AppInlineErrorBanner(
-              title = ordersAppError?.title ?: "Sync Interrupted",
-              message = ordersAppError?.message ?: "Couldn't refresh live orders. Showing recent records.",
+              title = if (!isInternetAvailable) {
+                "No Internet Connection"
+              } else {
+                ordersAppError?.title ?: "Sync Interrupted"
+              },
+              message = if (!isInternetAvailable) {
+                "Connect to the internet to confirm or receive new orders."
+              } else {
+                ordersAppError?.message ?: "Couldn't refresh live orders. Showing recent records."
+              },
+              isNetworkError = isNetworkIssue,
               onRetry = onRetrySync,
               testTag = "admin_orders_inline_error_banner",
               modifier = Modifier.padding(bottom = 10.dp)

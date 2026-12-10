@@ -53,6 +53,7 @@ import com.example.data.MenuRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.PromoBannerConfig
 import com.example.ui.components.AppInlineErrorBanner
@@ -145,7 +146,8 @@ fun AdminBannerSettingsSection(
       listError?.let { err ->
         AppInlineErrorBanner(
           title = err.title,
-          message = err.message
+          message = err.message,
+          isNetworkError = err.category == ErrorCategory.NETWORK
         )
       }
 

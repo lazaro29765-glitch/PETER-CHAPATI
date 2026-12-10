@@ -76,7 +76,10 @@ import com.example.R
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
+import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
+import com.example.data.firebase.ErrorCategory
+import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.PaymentInstructionDetails
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
@@ -85,6 +88,7 @@ import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
+import com.example.util.NetworkConnectivityObserver
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
@@ -480,6 +484,15 @@ fun FilledCartView(
   var senderNameInput by remember { mutableStateOf("") }
   var isSubmitting by remember { mutableStateOf(false) }
   var submissionError by remember { mutableStateOf<String?>(null) }
+  var submissionErrorIsNetwork by remember { mutableStateOf(false) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
+
+  LaunchedEffect(isInternetAvailable) {
+    if (isInternetAvailable && submissionErrorIsNetwork) {
+      submissionError = null
+      submissionErrorIsNetwork = false
+    }
+  }
 
   // Date and Time Pickers
   val datePickerDialog = remember {
@@ -519,6 +532,7 @@ fun FilledCartView(
 
   fun handleProceedToPayment() {
     submissionError = null
+    submissionErrorIsNetwork = false
     if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
       submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
       return
@@ -538,6 +552,7 @@ fun FilledCartView(
   }
 
   fun handleConfirmOrderWithPayment() {
+    submissionErrorIsNetwork = false
     if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
       showPaymentModal = false
       submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
@@ -564,6 +579,12 @@ fun FilledCartView(
     val trimmedSender = senderNameInput.trim()
     if (trimmedSender.length < 3) {
       submissionError = "Please enter your full name as registered on your mobile money account"
+      return
+    }
+
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      submissionErrorIsNetwork = true
+      submissionError = "You appear to be offline. Connect to the internet to complete payment and place your order."
       return
     }
 
@@ -602,9 +623,10 @@ fun FilledCartView(
       isSubmitting = false
 
       if (orderResult.isFailure) {
-        submissionError = com.example.data.firebase.AppErrorMapper
-          .fromThrowable(orderResult.exceptionOrNull(), com.example.data.firebase.ErrorContext.CHECKOUT)
-          .message
+        val mapped = AppErrorMapper.fromThrowable(orderResult.exceptionOrNull(), ErrorContext.CHECKOUT)
+        submissionError = mapped.message
+        submissionErrorIsNetwork = mapped.category == ErrorCategory.NETWORK ||
+          !NetworkConnectivityObserver.isNetworkAvailable(context)
         return@launch
       }
 
@@ -1027,11 +1049,21 @@ fun FilledCartView(
         }
       }
 
-      if (submissionError != null) {
+      if (!showPaymentModal && (!isInternetAvailable || submissionError != null)) {
+        val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
         com.example.ui.components.AppInlineErrorBanner(
-          message = submissionError!!,
-          title = "Unable to Continue",
-          onDismiss = { submissionError = null },
+          message = submissionError ?: "Connect to the internet to complete payment and place your order.",
+          title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
+          isNetworkError = showNetwork,
+          onDismiss = if (submissionError != null) {
+            {
+              submissionError = null
+              submissionErrorIsNetwork = false
+            }
+          } else {
+            null
+          },
+          testTag = if (showNetwork) "cart_offline_banner" else "cart_inline_error_banner",
           modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
       }
@@ -1482,10 +1514,21 @@ fun FilledCartView(
               color = TextSubdued
             )
 
-            if (submissionError != null) {
+            if (!isInternetAvailable || submissionError != null) {
+              val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
               com.example.ui.components.AppInlineErrorBanner(
-                message = submissionError!!,
-                onDismiss = { submissionError = null },
+                title = if (showNetwork) "No Internet Connection" else null,
+                message = submissionError ?: "Connect to the internet to complete payment and place your order.",
+                isNetworkError = showNetwork,
+                onDismiss = if (submissionError != null) {
+                  {
+                    submissionError = null
+                    submissionErrorIsNetwork = false
+                  }
+                } else {
+                  null
+                },
+                testTag = if (showNetwork) "payment_modal_offline_banner" else "payment_modal_error_banner",
                 modifier = Modifier.padding(top = 4.dp)
               )
             }

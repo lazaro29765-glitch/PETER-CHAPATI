@@ -68,9 +68,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
+import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.launch
 
 /**
@@ -104,12 +106,21 @@ fun SignUpScreen(
   var confirmError by remember { mutableStateOf<String?>(null) }
   var termsError by remember { mutableStateOf<String?>(null) }
   var generalError by remember { mutableStateOf<String?>(null) }
+  var isNetworkError by remember { mutableStateOf(false) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
 
   var isLoading by remember { mutableStateOf(false) }
   var isGoogleLoading by remember { mutableStateOf(false) }
   var googleAuthDialogMessage by remember { mutableStateOf<String?>(null) }
   var activeLegalDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
   val scrollState = rememberScrollState()
+
+  LaunchedEffect(isInternetAvailable) {
+    if (isInternetAvailable && isNetworkError) {
+      generalError = null
+      isNetworkError = false
+    }
+  }
 
   LaunchedEffect(generalError) {
     if (generalError != null) {
@@ -161,8 +172,15 @@ fun SignUpScreen(
 
     if (!isValid || isLoading || isGoogleLoading) return
 
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      isNetworkError = true
+      generalError = "No internet connection. Connect to the internet to create your account."
+      return
+    }
+
     isLoading = true
     generalError = null
+    isNetworkError = false
     coroutineScope.launch {
       val result = signUpAction?.invoke(trimmedName, trimmedEmail, password)
         ?: AuthRepository.registerWithEmailAndPassword(context, trimmedName, trimmedEmail, password)
@@ -173,6 +191,12 @@ fun SignUpScreen(
         }
         is FirebaseAuthResult.Error -> {
           isLoading = false
+          val lower = result.message.lowercase()
+          isNetworkError = lower.contains("internet") ||
+            lower.contains("network") ||
+            lower.contains("connection") ||
+            lower.contains("offline") ||
+            !NetworkConnectivityObserver.isNetworkAvailable(context)
           generalError = result.message
         }
       }
@@ -185,9 +209,15 @@ fun SignUpScreen(
       termsError = "Please agree to the Terms of Service and Privacy Policy"
       return
     }
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      isNetworkError = true
+      generalError = "No internet connection. Connect to the internet to sign up with Google."
+      return
+    }
     termsError = null
     isGoogleLoading = true
     generalError = null
+    isNetworkError = false
 
     coroutineScope.launch {
       when (val result = googleSignInAction?.invoke() ?: GoogleAuthHelper.signInWithGoogle(context)) {
@@ -210,6 +240,12 @@ fun SignUpScreen(
             }
             is FirebaseAuthResult.Error -> {
               isGoogleLoading = false
+              val lower = firebaseResult.message.lowercase()
+              isNetworkError = lower.contains("internet") ||
+                lower.contains("network") ||
+                lower.contains("connection") ||
+                lower.contains("offline") ||
+                !NetworkConnectivityObserver.isNetworkAvailable(context)
               generalError = firebaseResult.message
             }
           }
@@ -220,6 +256,12 @@ fun SignUpScreen(
         }
         is GoogleAuthHelper.GoogleAuthResult.Error -> {
           isGoogleLoading = false
+          val lower = result.message.lowercase()
+          isNetworkError = lower.contains("internet") ||
+            lower.contains("network") ||
+            lower.contains("connection") ||
+            lower.contains("offline") ||
+            !NetworkConnectivityObserver.isNetworkAvailable(context)
           generalError = result.message
         }
         is GoogleAuthHelper.GoogleAuthResult.Cancelled -> {
@@ -367,20 +409,38 @@ fun SignUpScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-          if (generalError != null) {
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = AuthLightBlueTokens.ErrorBg,
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Text(
-                text = generalError!!,
-                fontFamily = AuthLightBlueTokens.FontFamily,
-                color = ErrorRed,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+          if (!isInternetAvailable || generalError != null) {
+            val showNetwork = !isInternetAvailable || isNetworkError
+            if (showNetwork) {
+              AppInlineErrorBanner(
+                title = "No Internet Connection",
+                message = generalError ?: "Connect to the internet to create an account.",
+                isNetworkError = true,
+                onDismiss = if (generalError != null) {
+                  {
+                    generalError = null
+                    isNetworkError = false
+                  }
+                } else {
+                  null
+                },
+                testTag = "signup_offline_banner"
               )
+            } else {
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = AuthLightBlueTokens.ErrorBg,
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Text(
+                  text = generalError!!,
+                  fontFamily = AuthLightBlueTokens.FontFamily,
+                  color = ErrorRed,
+                  fontSize = 12.sp,
+                  lineHeight = 16.sp,
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+              }
             }
           }
 

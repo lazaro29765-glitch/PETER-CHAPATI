@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.OrderQrEligibility
 import com.example.data.firebase.OrderQrTokenDoc
@@ -73,6 +74,7 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import com.example.util.NetworkConnectivityObserver
 import com.example.util.QrCodeGenerator
 import kotlinx.coroutines.flow.Flow
 
@@ -93,6 +95,7 @@ fun OrderQrScreen(
   var isLoading by remember { mutableStateOf(true) }
   var tokenDoc by remember { mutableStateOf<OrderQrTokenDoc?>(null) }
   var loadError by remember { mutableStateOf<AppError?>(null) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
 
   LaunchedEffect(resolvedOrderId, retryTrigger) {
     isLoading = true
@@ -328,6 +331,25 @@ fun OrderQrScreen(
               cardTestTag = "order_qr_error_card",
               primaryActionTestTag = "order_qr_retry_button",
               modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "qr_error")
+            )
+          }
+
+          !isInternetAvailable && qrBitmap == null -> {
+            AppErrorCard(
+              error = AppError(
+                title = "No Internet Connection",
+                message = "Connect to the internet to load your order verification QR code.",
+                category = ErrorCategory.NETWORK,
+                actionLabel = "Try Again",
+                canRetry = true
+              ),
+              onPrimaryAction = { retryTrigger++ },
+              secondaryActionLabel = "Go Back",
+              onSecondaryAction = onBack,
+              showSupportOption = true,
+              cardTestTag = "order_qr_error_card",
+              primaryActionTestTag = "order_qr_retry_button",
+              modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "qr_offline")
             )
           }
 

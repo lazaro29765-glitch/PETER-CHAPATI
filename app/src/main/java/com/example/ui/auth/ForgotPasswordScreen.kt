@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.ErrorRed
+import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,6 +61,7 @@ fun ForgotPasswordScreen(
   onBackToLogin: () -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val focusManager = LocalFocusManager.current
 
@@ -65,6 +70,15 @@ fun ForgotPasswordScreen(
   var isLoading by remember { mutableStateOf(false) }
   var statusMessage by remember { mutableStateOf<String?>(null) }
   var isSuccess by remember { mutableStateOf(false) }
+  var isNetworkError by remember { mutableStateOf(false) }
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
+
+  LaunchedEffect(isInternetAvailable) {
+    if (isInternetAvailable && isNetworkError) {
+      statusMessage = null
+      isNetworkError = false
+    }
+  }
 
   fun handleSubmit() {
     focusManager.clearFocus()
@@ -74,18 +88,29 @@ fun ForgotPasswordScreen(
       return
     }
     emailError = null
+    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      isSuccess = false
+      isNetworkError = true
+      statusMessage = "No internet connection. Connect to the internet to send a recovery link."
+      return
+    }
     isLoading = true
     statusMessage = null
+    isNetworkError = false
 
     coroutineScope.launch {
       val result = AuthRepository.requestPasswordReset(trimmed)
       isLoading = false
       if (result.isSuccess) {
         isSuccess = true
+        isNetworkError = false
         statusMessage = "A secure password reset link has been sent to $trimmed. Please check your inbox."
       } else {
         isSuccess = false
-        statusMessage = AppErrorMapper.fromThrowable(result.exceptionOrNull(), ErrorContext.AUTH).message
+        val mapped = AppErrorMapper.fromThrowable(result.exceptionOrNull(), ErrorContext.AUTH)
+        isNetworkError = mapped.category == ErrorCategory.NETWORK ||
+          !NetworkConnectivityObserver.isNetworkAvailable(context)
+        statusMessage = mapped.message
       }
     }
   }
@@ -166,7 +191,14 @@ fun ForgotPasswordScreen(
             inputTestTag = "forgot_email_input"
           )
 
-          if (statusMessage != null) {
+          if (!isInternetAvailable && statusMessage == null) {
+            AppInlineErrorBanner(
+              title = "No Internet Connection",
+              message = "Connect to the internet to send a password reset email.",
+              isNetworkError = true,
+              testTag = "forgot_offline_banner"
+            )
+          } else if (statusMessage != null) {
             if (isSuccess) {
               Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -183,7 +215,13 @@ fun ForgotPasswordScreen(
                 )
               }
             } else {
-              AppInlineErrorBanner(message = statusMessage!!)
+              val showNetwork = !isInternetAvailable || isNetworkError
+              AppInlineErrorBanner(
+                title = if (showNetwork) "No Internet Connection" else null,
+                message = statusMessage!!,
+                isNetworkError = showNetwork,
+                testTag = "forgot_error_banner"
+              )
             }
           }
 

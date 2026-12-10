@@ -979,6 +979,7 @@ fun AdminBannerEditorDialog(
           AppInlineErrorBanner(
             title = err.title,
             message = err.message,
+            isNetworkError = err.category == ErrorCategory.NETWORK,
             testTag = "admin_banner_editor_error"
           )
         }

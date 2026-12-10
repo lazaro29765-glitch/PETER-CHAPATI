@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -42,11 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.firebase.AppError
 import com.example.data.firebase.ErrorCategory
 import com.example.ui.theme.BorderMuted
@@ -57,12 +68,57 @@ import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 
 @Composable
+fun NoConnectionLottie(
+  modifier: Modifier = Modifier,
+  contentDescriptionText: String = "No internet connection",
+  testTag: String = "no_connection_lottie"
+) {
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+  val compositionResult = rememberLottieComposition(
+    LottieCompositionSpec.RawRes(R.raw.no_connection)
+  )
+  val composition = compositionResult.value
+  val animatedProgress by animateLottieCompositionAsState(
+    composition = composition,
+    iterations = LottieConstants.IterateForever,
+    isPlaying = !reduceMotion
+  )
+  val displayProgress = if (reduceMotion) 0.45f else animatedProgress
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier
+      .semantics { contentDescription = contentDescriptionText }
+      .testTag(testTag)
+  ) {
+    if (composition != null) {
+      LottieAnimation(
+        composition = composition,
+        progress = { displayProgress },
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize()
+      )
+    } else {
+      Icon(
+        imageVector = Icons.Default.CloudOff,
+        contentDescription = null,
+        tint = Color(0xFFD97706),
+        modifier = Modifier.size(34.dp)
+      )
+    }
+  }
+}
+
+@Composable
 fun AppErrorCard(
   error: AppError,
   onPrimaryAction: (() -> Unit)? = null,
   secondaryActionLabel: String? = null,
   onSecondaryAction: (() -> Unit)? = null,
   showSupportOption: Boolean = false,
+  showOfflineAnimation: Boolean = true,
+  lottieTestTag: String = "no_connection_lottie",
   cardTestTag: String = "app_error_card",
   primaryActionTestTag: String = "app_error_retry_button",
   modifier: Modifier = Modifier
@@ -97,19 +153,27 @@ fun AppErrorCard(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-          .size(64.dp)
-          .clip(CircleShape)
-          .background(iconBg)
-      ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = error.title,
-          tint = iconTint,
-          modifier = Modifier.size(30.dp)
+      if (error.category == ErrorCategory.NETWORK && showOfflineAnimation) {
+        NoConnectionLottie(
+          contentDescriptionText = error.title.ifBlank { "No internet connection" },
+          testTag = lottieTestTag,
+          modifier = Modifier.size(136.dp)
         )
+      } else {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(iconBg)
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = error.title,
+            tint = iconTint,
+            modifier = Modifier.size(30.dp)
+          )
+        }
       }
 
       Text(
@@ -233,15 +297,24 @@ fun AppInlineErrorBanner(
   message: String,
   title: String? = null,
   icon: ImageVector = Icons.Default.ErrorOutline,
+  isNetworkError: Boolean = false,
+  showOfflineAnimation: Boolean = true,
+  lottieTestTag: String = "no_connection_lottie",
   onRetry: (() -> Unit)? = null,
   onDismiss: (() -> Unit)? = null,
   testTag: String = "app_inline_error_banner",
   modifier: Modifier = Modifier
 ) {
+  val showLottie = isNetworkError && showOfflineAnimation
+  val containerColor = if (showLottie) Color(0xFFFFFBEB) else Color(0xFFFEF2F2)
+  val borderColor = if (showLottie) Color(0xFFFDE68A) else Color(0xFFFECACA)
+  val titleColor = if (showLottie) Color(0xFF92400E) else Color(0xFF991B1B)
+  val bodyColor = if (showLottie) Color(0xFFB45309) else Color(0xFFB91C1C)
+
   Surface(
-    shape = RoundedCornerShape(14.dp),
-    color = Color(0xFFFEF2F2),
-    border = BorderStroke(1.dp, Color(0xFFFECACA)),
+    shape = RoundedCornerShape(16.dp),
+    color = containerColor,
+    border = BorderStroke(1.dp, borderColor),
     modifier = modifier
       .fillMaxWidth()
       .testTag(testTag)
@@ -253,30 +326,38 @@ fun AppInlineErrorBanner(
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       Row(
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = ErrorRed,
-          modifier = Modifier
-            .padding(top = 2.dp)
-            .size(18.dp)
-        )
+        if (showLottie) {
+          NoConnectionLottie(
+            contentDescriptionText = title ?: "No internet connection",
+            testTag = lottieTestTag,
+            modifier = Modifier.size(64.dp)
+          )
+        } else {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = ErrorRed,
+            modifier = Modifier
+              .padding(top = 2.dp)
+              .size(18.dp)
+          )
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           if (!title.isNullOrBlank()) {
             Text(
               text = title,
-              fontSize = 13.sp,
+              fontSize = 13.5.sp,
               fontWeight = FontWeight.Bold,
-              color = Color(0xFF991B1B)
+              color = titleColor
             )
           }
           Text(
             text = message,
             fontSize = 12.5.sp,
-            color = Color(0xFFB91C1C),
+            color = bodyColor,
             lineHeight = 18.sp
           )
         }
@@ -289,12 +370,18 @@ fun AppInlineErrorBanner(
           verticalAlignment = Alignment.CenterVertically
         ) {
           if (onDismiss != null) {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+              onClick = onDismiss,
+              modifier = Modifier.heightIn(min = 40.dp)
+            ) {
               Text("Dismiss", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSubdued)
             }
           }
           if (onRetry != null) {
-            TextButton(onClick = onRetry) {
+            TextButton(
+              onClick = onRetry,
+              modifier = Modifier.heightIn(min = 40.dp)
+            ) {
               Text("Try Again", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
             }
           }

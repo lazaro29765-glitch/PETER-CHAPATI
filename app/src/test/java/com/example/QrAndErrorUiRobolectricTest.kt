@@ -100,6 +100,7 @@ class QrAndErrorUiRobolectricTest {
   @Before
   fun setUp() {
     val context = ApplicationProvider.getApplicationContext<Context>()
+    com.example.util.NetworkConnectivityObserver.setOnlineForTest(null)
     OrderRepository.clearInMemoryOrdersForTest()
     MenuRepository.resetForTest()
     com.example.data.StorefrontConfigRepository.resetForTest()
@@ -1611,5 +1612,132 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Customer requested cancellation", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("cancelled_view_details_button_#0003").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_#0003").fetchSemanticsNodes().isEmpty())
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun noConnectionLottie_showsOnOfflinePaymentAndOrders_neverOnProducts() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val noConnJson = context.resources.openRawResource(R.raw.no_connection).bufferedReader().use { it.readText() }
+    assertTrue(noConnJson.contains("\"nm\":\" No internet\""))
+    assertTrue(noConnJson.contains("\"v\":\"5.7.0\""))
+
+    val sampleCartItem = CartItem(
+      id = "chapati",
+      menuItemCode = "chapati",
+      name = "Chapati",
+      description = "Flaky chapati",
+      unitPrice = 600,
+      quantity = 2,
+      imageRes = R.drawable.food_chapati
+    )
+    val pendingOrder = sampleOrder(
+      orderNumber = "#0001",
+      status = "PAYMENT_SUBMITTED",
+      paymentStatus = "PENDING_VERIFICATION"
+    )
+
+    var activeSection by mutableStateOf("products")
+    composeTestRule.mainClock.autoAdvance = false
+
+    try {
+      com.example.util.NetworkConnectivityObserver.setOnlineForTest(false)
+      OrderRepository.setInMemoryOrdersForTest(listOf(pendingOrder))
+
+      composeTestRule.setContent {
+        PeterChapatiTheme {
+          when (activeSection) {
+            "products" -> MenuSection(
+              menuItems = emptyList(),
+              onAddItem = {},
+              errorMessage = "Network unavailable"
+            )
+            "cart" -> com.example.ui.cart.FilledCartView(
+              cartItems = listOf(sampleCartItem),
+              onUpdateQuantity = { _, _ -> },
+              onClearCart = {},
+              onOrderCreated = {},
+              onBack = {}
+            )
+            "orders" -> OrdersScreen(
+              activeOrders = listOf(pendingOrder),
+              onNavigateTab = {},
+              onBack = {}
+            )
+            "order_qr" -> OrderQrScreen(
+              order = pendingOrder.copy(status = "PREPARING", paymentStatus = "VERIFIED"),
+              onBack = {},
+              tokenFlowProvider = { flowOf(Result.success(null)) }
+            )
+            "admin_orders" -> AdminDashboardScreen(
+              onSignOut = {},
+              skipRepositoryInitForTest = true,
+              initialTab = com.example.ui.admin.AdminNavTab.ORDERS
+            )
+            "admin_scanner" -> AdminQrScannerScreen(
+              onBack = {},
+              initialUiState = AdminScannerUiState.Scanning,
+              skipCameraPreviewForTest = true
+            )
+          }
+        }
+      }
+
+      // 1. Products (MenuSection) must NOT show the No Connection Lottie animation
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("menu_error_card").assertIsDisplayed()
+      assertTrue(
+        "No Connection Lottie must NOT appear on products",
+        composeTestRule.onAllNodesWithTag("no_connection_lottie", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+      )
+
+      // 2. Cart & Payment modal offline MUST show the No Connection Lottie animation
+      activeSection = "cart"
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("cart_offline_banner").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
+
+      composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("payment_modal_offline_banner").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
+      composeTestRule.onNodeWithText("Cancel").performClick()
+      composeTestRule.mainClock.advanceTimeBy(200L)
+
+      // 3. Customer Orders & Order QR screen offline MUST show No Connection Lottie
+      activeSection = "orders"
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("orders_inline_error_banner").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
+
+      activeSection = "order_qr"
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("order_qr_error_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
+
+      // 4. Admin confirming order offline MUST show action error banner with No Connection Lottie
+      activeSection = "admin_orders"
+      composeTestRule.mainClock.advanceTimeBy(400L)
+      composeTestRule.onNodeWithTag("admin_orders_inline_error_banner").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("pending_inspect_#0001").performScrollTo().performClick()
+      composeTestRule.mainClock.advanceTimeBy(200L)
+      composeTestRule.onNodeWithTag("accept_button_#0001").performScrollTo().performClick()
+      composeTestRule.mainClock.advanceTimeBy(200L)
+      composeTestRule.onNodeWithTag("admin_action_error_banner").assertIsDisplayed()
+      assertTrue(
+        composeTestRule.onAllNodesWithTag("no_connection_lottie", useUnmergedTree = true)
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+      )
+
+      // 5. Admin QR scanner while offline MUST show offline banner with No Connection Lottie
+      activeSection = "admin_scanner"
+      composeTestRule.mainClock.advanceTimeBy(300L)
+      composeTestRule.onNodeWithTag("scanner_offline_banner").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
+    } finally {
+      com.example.util.NetworkConnectivityObserver.setOnlineForTest(null)
+      OrderRepository.clearInMemoryOrdersForTest()
+    }
   }
 }

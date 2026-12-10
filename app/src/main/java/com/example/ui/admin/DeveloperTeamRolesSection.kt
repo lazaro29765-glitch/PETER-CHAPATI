@@ -52,6 +52,7 @@ import com.example.data.AuthRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.FirestoreRoleAssignment
 import com.example.data.firebase.FirestoreUserProfile
@@ -241,6 +242,7 @@ fun DeveloperTeamRolesSection(
           AppInlineErrorBanner(
             title = errorBanner!!.title,
             message = errorBanner!!.message,
+            isNetworkError = errorBanner!!.category == ErrorCategory.NETWORK,
             onDismiss = { errorBanner = null },
             testTag = "developer_role_error_banner"
           )

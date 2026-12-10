@@ -852,6 +852,7 @@ fun MenuSection(
         ),
         onPrimaryAction = onRetry,
         showSupportOption = true,
+        showOfflineAnimation = false,
         cardTestTag = "menu_error_card",
         primaryActionTestTag = "retry_menu_button",
         modifier = Modifier.padding(vertical = 12.dp)

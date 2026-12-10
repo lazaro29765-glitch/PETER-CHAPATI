@@ -58,7 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OrderRepository
+import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
+import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.OrderQrTokenDoc
 import com.example.data.firebase.UiState
@@ -80,6 +82,7 @@ import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
 import com.example.util.FormatUtils
+import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -130,6 +133,7 @@ fun OrdersScreen(
   val liveCancelledOrders by OrderRepository.cancelledOrdersFlow.collectAsState()
   val ordersUiState by OrderRepository.ordersUiState.collectAsState()
   val ordersAppError by OrderRepository.ordersAppError.collectAsState()
+  val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
   var localActiveOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
 
   LaunchedEffect(Unit) {
@@ -336,9 +340,20 @@ fun OrdersScreen(
                 when (mode) {
                   OrdersTabMode.ACTIVE -> {
                     when {
-                      ordersUiState is UiState.Error && currentActiveOrders.isEmpty() -> {
+                      (ordersUiState is UiState.Error || !isInternetAvailable) && currentActiveOrders.isEmpty() -> {
+                        val offlineOrRepoError = if (!isInternetAvailable) {
+                          AppError(
+                            title = "No Internet Connection",
+                            message = "Connect to the internet to track live orders and updates.",
+                            category = ErrorCategory.NETWORK,
+                            actionLabel = "Try Again",
+                            canRetry = true
+                          )
+                        } else {
+                          ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ORDERS)
+                        }
                         AppErrorCard(
-                          error = ordersAppError ?: AppErrorMapper.fromThrowable(null, ErrorContext.ORDERS),
+                          error = offlineOrRepoError,
                           onPrimaryAction = { OrderRepository.retrySync(context) },
                           showSupportOption = true,
                           cardTestTag = "orders_error_card",
@@ -374,11 +389,21 @@ fun OrdersScreen(
                             .testTag("active_orders_view"),
                           verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                          if (ordersUiState is UiState.Error) {
+                          if (ordersUiState is UiState.Error || !isInternetAvailable) {
+                            val isNetworkIssue = !isInternetAvailable || ordersAppError?.category == ErrorCategory.NETWORK
                             AppInlineErrorBanner(
-                              title = ordersAppError?.title ?: "Couldn't Refresh Orders",
-                              message = ordersAppError?.message
-                                ?: "Showing your last loaded orders. Check your connection and try again.",
+                              title = if (!isInternetAvailable) {
+                                "No Internet Connection"
+                              } else {
+                                ordersAppError?.title ?: "Couldn't Refresh Orders"
+                              },
+                              message = if (!isInternetAvailable) {
+                                "Showing your last loaded orders. Connect to the internet for live status updates."
+                              } else {
+                                ordersAppError?.message
+                                  ?: "Showing your last loaded orders. Check your connection and try again."
+                              },
+                              isNetworkError = isNetworkIssue,
                               onRetry = { OrderRepository.retrySync(context) },
                               testTag = "orders_inline_error_banner",
                               modifier = Modifier.padding(horizontal = 20.dp)
@@ -409,6 +434,8 @@ fun OrdersScreen(
                   OrdersTabMode.COMPLETED -> {
                     CompletedOrdersView(
                       pastOrders = completedOrders,
+                      isOffline = !isInternetAvailable,
+                      onRetrySync = { OrderRepository.retrySync(context) },
                       onReorder = onReorder,
                       onViewDetails = { selectedReceiptOrder = it },
                       onShowOrderQr = { past ->
@@ -429,6 +456,8 @@ fun OrdersScreen(
                   OrdersTabMode.CANCELLED -> {
                     CancelledOrdersView(
                       cancelledOrders = cancelledOrders,
+                      isOffline = !isInternetAvailable,
+                      onRetrySync = { OrderRepository.retrySync(context) },
                       onViewDetails = { selectedTrackOrder = it },
                       onBrowseMenus = onBrowseMenus
                     )
@@ -692,6 +721,8 @@ fun EmptyActiveOrdersView(
 @Composable
 private fun CompletedOrdersView(
   pastOrders: List<PastOrder>,
+  isOffline: Boolean,
+  onRetrySync: () -> Unit,
   onReorder: (String) -> Unit,
   onViewDetails: (PastOrder) -> Unit,
   onShowOrderQr: ((PastOrder) -> Unit)?,
@@ -726,6 +757,16 @@ private fun CompletedOrdersView(
       .testTag("completed_orders_view"),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
+    if (isOffline) {
+      AppInlineErrorBanner(
+        title = "No Internet Connection",
+        message = "Connect to the internet to refresh completed orders and receipts.",
+        isNetworkError = true,
+        onRetry = onRetrySync,
+        testTag = "orders_offline_banner"
+      )
+    }
+
     if (pastOrders.isEmpty()) {
       Surface(
         shape = RoundedCornerShape(18.dp),
@@ -822,6 +863,8 @@ private fun CompletedOrdersView(
 @Composable
 private fun CancelledOrdersView(
   cancelledOrders: List<ActiveOrder>,
+  isOffline: Boolean,
+  onRetrySync: () -> Unit,
   onViewDetails: (ActiveOrder) -> Unit,
   onBrowseMenus: () -> Unit,
   modifier: Modifier = Modifier
@@ -832,6 +875,17 @@ private fun CancelledOrdersView(
       .testTag("cancelled_orders_view"),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
+    if (isOffline) {
+      AppInlineErrorBanner(
+        title = "No Internet Connection",
+        message = "Connect to the internet to refresh cancelled orders.",
+        isNetworkError = true,
+        onRetry = onRetrySync,
+        testTag = "orders_offline_banner",
+        modifier = Modifier.padding(horizontal = 20.dp)
+      )
+    }
+
     if (cancelledOrders.isEmpty()) {
       Surface(
         shape = RoundedCornerShape(18.dp),
