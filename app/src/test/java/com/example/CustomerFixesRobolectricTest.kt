@@ -395,42 +395,59 @@ class CustomerFixesRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_location_card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("delivery_directions_input").fetchSemanticsNodes().size)
 
-    // 3. Open Checkout modal and switch to Reserve Early -> Number of People must be absent
+    // 3. Open Checkout screen and switch to Reserve Early -> Number of People must be absent
     composeTestRule.onNodeWithTag("go_to_checkout_button").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithText("Mobile Money Payment").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("checkout_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Checkout").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Delivery Address").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order Summary").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order Amount").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Total Amount").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Pay Now").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Master Card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Paypal").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Apple Pay").fetchSemanticsNodes().size)
+
     composeTestRule.onNodeWithTag("fulfillment_dine_in_option").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithText("Number of People:").fetchSemanticsNodes().size)
 
-    // 4. Time below 6:00 PM (17:59) shows error and refuses order submission inside modal
+    // 4. Time below 6:00 PM (17:59) shows error and refuses order submission
     composeTestRule.onNodeWithTag("reservation_time_error").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("submit_order_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("payment_modal_error_banner").performScrollTo().assertIsDisplayed()
 
-    // 5. Time at 6:00 PM (18:00) clears the time restriction error inside Payment modal
+    // 5. Time at 6:00 PM (18:00) clears the time restriction error on Checkout screen
     selectedInitialTime = "18:00"
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("reservation_time_error").fetchSemanticsNodes().size)
 
-    // 6. Payment popup shows ONLY prominent logos for the 2 payment options (no provider text labels), initially hiding company number
-    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("payment_method_mpesa").assertIsDisplayed()
+    // 6. Checkout payment card shows ONLY logos for the 2 payment options (no provider text labels), initially hiding company number
+    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("add_payment_method_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("MPESA", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("M-Pesa", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
 
+    // Clicking Add Payment Method expands inline sender fields cleanly
+    composeTestRule.onNodeWithTag("add_payment_method_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("sender_phone_input").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("sender_name_input").performScrollTo().assertIsDisplayed()
+
     val appContext = ApplicationProvider.getApplicationContext<Context>()
     val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
 
     // Choose MPESA -> shows simple pay number card (123456) + Copy option, with NO procedure steps
-    composeTestRule.onNodeWithTag("payment_method_mpesa").performClick()
+    composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).assertTextEquals("123456")
+    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).performScrollTo().assertTextEquals("123456")
     assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("LIPA MPESA", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
@@ -442,9 +459,9 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copied")
 
     // Choose MIXX BY YAS -> updates pay number to 1234567 and resets copy option back to Copy
-    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performClick()
+    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).assertTextEquals("1234567")
+    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).performScrollTo().assertTextEquals("1234567")
     assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
 

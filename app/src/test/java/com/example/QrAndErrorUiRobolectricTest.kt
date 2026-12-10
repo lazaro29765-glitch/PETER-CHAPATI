@@ -1726,7 +1726,7 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.mainClock.advanceTimeBy(300L)
       composeTestRule.onNodeWithTag("payment_modal_offline_banner").performScrollTo().assertIsDisplayed()
       composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
-      composeTestRule.onNodeWithText("Cancel").performClick()
+      composeTestRule.onNodeWithTag("checkout_back_button").performClick()
       composeTestRule.mainClock.advanceTimeBy(200L)
 
       // 3. Customer Orders & Order QR screen offline MUST show No Connection Lottie

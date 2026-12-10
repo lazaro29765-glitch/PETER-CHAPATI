@@ -110,3 +110,29 @@ fun CartPaymentOptionLogo(
     )
   }
 }
+
+/**
+ * Compact rounded logo tile used inside the Checkout payment method rows (logo-only, no text labels).
+ */
+@Composable
+fun CheckoutPaymentLogoTile(
+  network: MobilePaymentNetwork,
+  modifier: Modifier = Modifier
+) {
+  val visuals = paymentBrandVisuals(network)
+  Surface(
+    shape = RoundedCornerShape(12.dp),
+    color = visuals.backgroundColor,
+    border = if (visuals.hasLightBorder) BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)) else null,
+    modifier = modifier.size(width = 104.dp, height = 42.dp)
+  ) {
+    Image(
+      painter = painterResource(id = visuals.logoRes),
+      contentDescription = "${network.displayName} logo",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 8.dp, vertical = 5.dp)
+    )
+  }
+}

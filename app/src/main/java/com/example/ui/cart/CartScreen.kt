@@ -9,9 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,30 +24,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -72,7 +59,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
 import com.example.data.firebase.AppErrorMapper
@@ -483,8 +469,9 @@ fun FilledCartView(
 
   val total = subtotal + effectiveDeliveryFee + serviceFee
 
-  // Payment Modal State
+  // Payment / Checkout View State
   var showPaymentModal by remember { mutableStateOf(false) }
+  var showSenderDetails by remember { mutableStateOf(false) }
   var selectedProvider by remember { mutableStateOf<MobilePaymentProvider?>(null) }
   var senderPhoneInput by remember { mutableStateOf("") }
   var senderNameInput by remember { mutableStateOf("") }
@@ -550,6 +537,7 @@ fun FilledCartView(
     }
 
     selectedProvider = null
+    showSenderDetails = false
     showPaymentModal = true
   }
 
@@ -573,12 +561,14 @@ fun FilledCartView(
 
     val trimmedPhone = senderPhoneInput.trim()
     if (trimmedPhone.length < 7) {
+      showSenderDetails = true
       submissionError = "Please enter the mobile number used to send the payment (e.g. 07XXXXXXXX)"
       return
     }
 
     val trimmedSender = senderNameInput.trim()
     if (trimmedSender.length < 3) {
+      showSenderDetails = true
       submissionError = "Please enter your full name as registered on your mobile money account"
       return
     }
@@ -652,6 +642,7 @@ fun FilledCartView(
       .fillMaxSize()
       .background(CartCanvasLight)
   ) {
+    if (!showPaymentModal) {
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -910,620 +901,53 @@ fun FilledCartView(
         }
       }
     }
-
-    // 4. MANUAL MOBILE MONEY PAYMENT MODAL (Phase 7)
-    if (showPaymentModal) {
-      AlertDialog(
-        onDismissRequest = { if (!isSubmitting) showPaymentModal = false },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 24.dp)
-          .widthIn(max = 420.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = SurfacePure,
-        title = {
-          Text(
-            text = "Mobile Money Payment",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-        },
-        text = {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            Text(
-              text = "Amount Due: Tzs ${formatCurrency(total.toInt())}",
-              fontSize = 16.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = BrandBlue
-            )
-
-            // Compact Fulfillment Toggle inside Checkout Modal
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("fulfillment_card"),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              val isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY
-              Surface(
-                onClick = {
-                  fulfillmentType = OrderFulfillmentType.DELIVERY
-                  if (submissionError?.contains("6:00 PM", ignoreCase = true) == true) {
-                    submissionError = null
-                  }
-                },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isDelivery) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
-                border = BorderStroke(
-                  width = if (isDelivery) 1.5.dp else 1.dp,
-                  color = if (isDelivery) BrandBlue else BorderMuted.copy(alpha = 0.6f)
-                ),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("fulfillment_delivery_option")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.DeliveryDining,
-                    contentDescription = null,
-                    tint = if (isDelivery) BrandBlue else TextSubdued,
-                    modifier = Modifier.size(16.dp)
-                  )
-                  Text(
-                    text = "Delivery",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDelivery) BrandBlue else TextOnSurface
-                  )
-                }
-              }
-
-              val isDineIn = fulfillmentType == OrderFulfillmentType.DINE_IN
-              Surface(
-                onClick = {
-                  fulfillmentType = OrderFulfillmentType.DINE_IN
-                  submissionError = if (isValidEveningReservationTime(reservationTime)) {
-                    null
-                  } else {
-                    "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
-                  }
-                },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isDineIn) BrandBlue.copy(alpha = 0.08f) else BackgroundCream,
-                border = BorderStroke(
-                  width = if (isDineIn) 1.5.dp else 1.dp,
-                  color = if (isDineIn) BrandBlue else BorderMuted.copy(alpha = 0.6f)
-                ),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("fulfillment_dine_in_option")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.Restaurant,
-                    contentDescription = null,
-                    tint = if (isDineIn) BrandBlue else TextSubdued,
-                    modifier = Modifier.size(16.dp)
-                  )
-                  Text(
-                    text = "Reserve early",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDineIn) BrandBlue else TextOnSurface
-                  )
-                }
-              }
-            }
-
-            if (fulfillmentType == OrderFulfillmentType.DINE_IN) {
-              val isReserveTimeValid = isValidEveningReservationTime(reservationTime)
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                  Surface(
-                    onClick = { datePickerDialog.show() },
-                    shape = RoundedCornerShape(10.dp),
-                    color = BackgroundCream,
-                    border = BorderStroke(1.dp, BorderMuted),
-                    modifier = Modifier.weight(1f).testTag("reservation_date_picker")
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(8.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                      Icon(Icons.Default.CalendarToday, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(15.dp))
-                      Column {
-                        Text("Date", fontSize = 10.sp, color = TextSubdued)
-                        Text(reservationDate, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                      }
-                    }
-                  }
-
-                  Surface(
-                    onClick = { timePickerDialog.show() },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isReserveTimeValid) BackgroundCream else ErrorRed.copy(alpha = 0.08f),
-                    border = BorderStroke(
-                      width = if (isReserveTimeValid) 1.dp else 1.5.dp,
-                      color = if (isReserveTimeValid) BorderMuted else ErrorRed
-                    ),
-                    modifier = Modifier.weight(1f).testTag("reservation_time_picker")
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(8.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                      Icon(
-                        Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = if (isReserveTimeValid) BrandBlue else ErrorRed,
-                        modifier = Modifier.size(15.dp)
-                      )
-                      Column {
-                        Text(
-                          text = "Time (From 6:00 PM)",
-                          fontSize = 10.sp,
-                          color = if (isReserveTimeValid) TextSubdued else ErrorRed
-                        )
-                        Text(
-                          text = formatReservationDisplayTime(reservationTime),
-                          fontSize = 12.sp,
-                          fontWeight = FontWeight.Bold,
-                          color = if (isReserveTimeValid) TextOnSurface else ErrorRed
-                        )
-                      }
-                    }
-                  }
-                }
-
-                if (!isReserveTimeValid) {
-                  Text(
-                    text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ErrorRed,
-                    modifier = Modifier.testTag("reservation_time_error")
-                  )
-                }
-
-                OutlinedTextField(
-                  value = specialInstructions,
-                  onValueChange = { specialInstructions = it },
-                  label = { Text("Special seating requests (Optional)", fontSize = 12.sp) },
-                  singleLine = true,
-                  shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.fillMaxWidth(),
-                  colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = BrandBlue,
-                    unfocusedBorderColor = BorderMuted
-                  )
-                )
-              }
-            }
-
-            Text(
-              text = "Choose Payment Method:",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface
-            )
-
-            // 2 Selectable Payment Method Logos Only (no payment option text names)
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              MobilePaymentProvider.entries.forEach { provider ->
-                val isSelected = selectedProvider == provider
-                val visuals = com.example.ui.components.paymentBrandVisuals(provider.network)
-                val tag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
-                  "payment_method_mixx_by_yas"
-                } else {
-                  "payment_method_mpesa"
-                }
-                val logoTag = if (provider == MobilePaymentProvider.MIXX_BY_YAS) {
-                  "payment_logo_mixx_by_yas"
-                } else {
-                  "payment_logo_mpesa"
-                }
-                Surface(
-                  onClick = {
-                    selectedProvider = provider
-                    if (submissionError?.contains("payment", ignoreCase = true) == true) {
-                      submissionError = null
-                    }
-                  },
-                  shape = RoundedCornerShape(14.dp),
-                  color = visuals.backgroundColor,
-                  shadowElevation = if (isSelected) 3.dp else 1.dp,
-                  border = androidx.compose.foundation.BorderStroke(
-                    width = if (isSelected) 2.5.dp else 1.dp,
-                    color = if (isSelected) BrandBlue else BorderMuted
-                  ),
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag(tag)
-                ) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth()
-                  ) {
-                    com.example.ui.components.CartPaymentOptionLogo(
-                      network = provider.network,
-                      modifier = Modifier.testTag(logoTag)
-                    )
-                    if (isSelected) {
-                      Surface(
-                        shape = CircleShape,
-                        color = BrandBlue,
-                        modifier = Modifier
-                          .align(Alignment.TopEnd)
-                          .padding(6.dp)
-                          .size(18.dp)
-                      ) {
-                        Box(contentAlignment = Alignment.Center) {
-                          Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Selected",
-                            tint = SurfacePure,
-                            modifier = Modifier.size(12.dp)
-                          )
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // Simple Copyable Payment Number Card shown once a payment logo is selected
-            AnimatedVisibility(visible = selectedProvider != null) {
-              selectedProvider?.let { chosen ->
-                val lipaNumber = chosen.defaultCompanyNumber
-                var copied by remember(showPaymentModal, chosen) { mutableStateOf(false) }
-
-                LaunchedEffect(copied) {
-                  if (copied) {
-                    delay(2000L)
-                    copied = false
-                  }
-                }
-
-                fun copyPaymentNumber() {
-                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                  clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", lipaNumber))
-                  copied = true
-                }
-
-                Surface(
-                  onClick = { copyPaymentNumber() },
-                  shape = RoundedCornerShape(14.dp),
-                  color = SecondaryContainer,
-                  border = androidx.compose.foundation.BorderStroke(
-                    width = 1.dp,
-                    color = if (copied) Color(0xFF047857).copy(alpha = 0.45f) else BrandBlue.copy(alpha = 0.25f)
-                  ),
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("company_pay_number_card")
-                ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                      Text(
-                        text = "Pay Number",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextSubdued
-                      )
-                      Text(
-                        text = lipaNumber,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = TextOnSurface,
-                        letterSpacing = 0.5.sp,
-                        modifier = Modifier.testTag("company_pay_number")
-                      )
-                    }
-
-                    Surface(
-                      onClick = { copyPaymentNumber() },
-                      shape = RoundedCornerShape(9999.dp),
-                      color = if (copied) Color(0xFFECFDF5) else BrandBlue.copy(alpha = 0.12f),
-                      border = androidx.compose.foundation.BorderStroke(
-                        width = 1.dp,
-                        color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BrandBlue.copy(alpha = 0.25f)
-                      ),
-                      modifier = Modifier.testTag("copy_pay_number_button")
-                    ) {
-                      Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                      ) {
-                        Icon(
-                          imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                          contentDescription = if (copied) "Copied payment number" else "Copy payment number",
-                          tint = if (copied) Color(0xFF047857) else BrandBlue,
-                          modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                          text = if (copied) "Copied" else "Copy",
-                          fontSize = 12.5.sp,
-                          fontWeight = FontWeight.Bold,
-                          color = if (copied) Color(0xFF047857) else BrandBlue,
-                          modifier = Modifier.testTag("copy_pay_number_label")
-                        )
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // Saved Mobile Payment Options (configured in Settings - supports multiple numbers & networks)
-            val savedMethods = remember(showPaymentModal) {
-              com.example.data.UserSessionManager.getSavedPaymentMethods(context)
-            }
-            if (savedMethods.isNotEmpty()) {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                savedMethods.forEachIndexed { index, method ->
-                  val isUsingSaved = senderPhoneInput == method.phoneNumber &&
-                    (method.accountName.isBlank() || senderNameInput == method.accountName)
-
-                  Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
-                    border = androidx.compose.foundation.BorderStroke(
-                      1.5.dp,
-                      if (isUsingSaved) BrandBlue else BorderMuted
-                    ),
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .clickable {
-                        senderPhoneInput = method.phoneNumber
-                        if (method.accountName.isNotBlank()) {
-                          senderNameInput = method.accountName
-                        }
-                        if (method.network == com.example.data.MobilePaymentNetwork.MPESA) {
-                          selectedProvider = MobilePaymentProvider.MPESA
-                        } else if (method.network == com.example.data.MobilePaymentNetwork.MIXX_BY_YAS) {
-                          selectedProvider = MobilePaymentProvider.MIXX_BY_YAS
-                        }
-                      }
-                      .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(12.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                      com.example.ui.components.PaymentNetworkIcon(
-                        network = method.network,
-                        size = 34.dp
-                      )
-
-                      Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                          verticalAlignment = Alignment.CenterVertically,
-                          horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                          Text(
-                            text = method.network.displayName,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isUsingSaved) BrandBlue else TextOnSurface
-                          )
-                          if (method.isDefault) {
-                            Surface(
-                              shape = RoundedCornerShape(4.dp),
-                              color = Color(0xFFDCFCE7)
-                            ) {
-                              Text(
-                                text = "Default",
-                                fontSize = 9.5.sp,
-                                color = Color(0xFF15803D),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                              )
-                            }
-                          }
-                        }
-                        Text(
-                          text = "${method.phoneNumber}${if (method.accountName.isNotBlank()) " • ${method.accountName}" else ""}",
-                          fontSize = 12.sp,
-                          color = TextSubdued
-                        )
-                      }
-
-                      Text(
-                        text = if (isUsingSaved) "Applied" else "Use this",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandBlue
-                      )
-                    }
-                  }
-                }
-              }
-            } else {
-              val savedPhone = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentPhone(context) }
-              val savedName = remember(showPaymentModal) { com.example.data.UserSessionManager.getSavedPaymentName(context) }
-              val isUsingSaved = savedPhone.isNotBlank() && senderPhoneInput == savedPhone && (savedName.isBlank() || senderNameInput == savedName)
-
-              if (savedPhone.isNotBlank()) {
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF9FAFB),
-                  border = androidx.compose.foundation.BorderStroke(
-                    1.5.dp,
-                    if (isUsingSaved) BrandBlue else BorderMuted
-                  ),
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                      senderPhoneInput = savedPhone
-                      if (savedName.isNotBlank()) {
-                        senderNameInput = savedName
-                      }
-                    }
-                    .testTag("saved_payment_option_card")
-                ) {
-                  Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                  ) {
-                    Surface(
-                      shape = CircleShape,
-                      color = if (isUsingSaved) BrandBlue else Color(0xFFE5E7EB),
-                      modifier = Modifier.size(22.dp)
-                    ) {
-                      Box(contentAlignment = Alignment.Center) {
-                        if (isUsingSaved) {
-                          Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = SurfacePure,
-                            modifier = Modifier.size(14.dp)
-                          )
-                        }
-                      }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = "Saved Mobile Payment",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isUsingSaved) BrandBlue else TextOnSurface
-                      )
-                      Text(
-                        text = "$savedPhone${if (savedName.isNotBlank()) " • $savedName" else ""}",
-                        fontSize = 12.sp,
-                        color = TextSubdued
-                      )
-                    }
-
-                    Text(
-                      text = if (isUsingSaved) "Applied" else "Use this",
-                      fontSize = 11.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = BrandBlue
-                    )
-                  }
-                }
-              }
-            }
-
-            // 1. Sender Mobile Number Input Field (Mandatory for owner SMS matching)
-            OutlinedTextField(
-              value = senderPhoneInput,
-              onValueChange = { senderPhoneInput = it },
-              label = { Text("Sender Mobile Number (e.g. 07XXXXXXXX)", fontSize = 12.sp) },
-              placeholder = { Text("Enter Sender Phone", fontSize = 12.sp) },
-              singleLine = true,
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.fillMaxWidth().testTag("sender_phone_input"),
-              colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BrandBlue,
-                unfocusedBorderColor = BorderMuted
-              )
-            )
-
-            // 2. Sender Full Name Input Field (Mandatory for owner matching against statement)
-            OutlinedTextField(
-              value = senderNameInput,
-              onValueChange = { senderNameInput = it },
-              label = { Text("Sender Full Name (as registered on SIM)", fontSize = 12.sp) },
-              placeholder = { Text("e.g. Juma Hamisi", fontSize = 12.sp) },
-              singleLine = true,
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.fillMaxWidth().testTag("sender_name_input"),
-              colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BrandBlue,
-                unfocusedBorderColor = BorderMuted
-              )
-            )
-
-            Text(
-              text = "ℹ️ Payment will be verified by the restaurant owner before cooking begins.",
-              fontSize = 10.5.sp,
-              color = TextSubdued
-            )
-
-            if (!isInternetAvailable || submissionError != null) {
-              val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
-              com.example.ui.components.AppInlineErrorBanner(
-                title = if (showNetwork) "No Internet Connection" else null,
-                message = submissionError ?: "Connect to the internet to complete payment and place your order.",
-                isNetworkError = showNetwork,
-                onDismiss = if (submissionError != null) {
-                  {
-                    submissionError = null
-                    submissionErrorIsNetwork = false
-                  }
-                } else {
-                  null
-                },
-                testTag = if (showNetwork) "payment_modal_offline_banner" else "payment_modal_error_banner",
-                modifier = Modifier.padding(top = 4.dp)
-              )
-            }
+    } else {
+      CheckoutView(
+        subtotal = subtotal,
+        deliveryFee = effectiveDeliveryFee,
+        serviceFee = serviceFee,
+        total = total,
+        fulfillmentType = fulfillmentType,
+        onFulfillmentTypeChange = { nextType ->
+          fulfillmentType = nextType
+          submissionError = if (nextType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
+            "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+          } else if (submissionError?.contains("6:00 PM", ignoreCase = true) == true) {
+            null
+          } else {
+            submissionError
           }
         },
-        confirmButton = {
-          Button(
-            onClick = { handleConfirmOrderWithPayment() },
-            enabled = !isSubmitting,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.testTag("submit_order_button")
-          ) {
-            if (isSubmitting) {
-              com.example.ui.components.PancakeFlipLoader(
-                loaderSize = 30.dp,
-                handleAccentColor = Color(0xFFDBEAFE),
-                eyeletColor = BrandBlue,
-                contentDescriptionText = "Submitting order",
-                modifier = Modifier.testTag("submit_order_loading_loader")
-              )
-            } else {
-              Text("Submit Order")
-            }
+        defaultAddress = defaultAddress,
+        reservationDate = reservationDate,
+        reservationTime = reservationTime,
+        specialInstructions = specialInstructions,
+        onSpecialInstructionsChange = { specialInstructions = it },
+        onPickDate = { datePickerDialog.show() },
+        onPickTime = { timePickerDialog.show() },
+        selectedProvider = selectedProvider,
+        onSelectProvider = { provider ->
+          selectedProvider = provider
+          if (submissionError?.contains("payment", ignoreCase = true) == true) {
+            submissionError = null
           }
         },
-        dismissButton = {
-          if (!isSubmitting) {
-            TextButton(onClick = { showPaymentModal = false }) {
-              Text("Cancel", color = TextSubdued)
-            }
-          }
-        }
+        senderPhoneInput = senderPhoneInput,
+        onSenderPhoneChange = { senderPhoneInput = it },
+        senderNameInput = senderNameInput,
+        onSenderNameChange = { senderNameInput = it },
+        showSenderDetails = showSenderDetails,
+        onToggleSenderDetails = { showSenderDetails = !showSenderDetails },
+        isSubmitting = isSubmitting,
+        isInternetAvailable = isInternetAvailable,
+        submissionError = submissionError,
+        submissionErrorIsNetwork = submissionErrorIsNetwork,
+        onDismissError = {
+          submissionError = null
+          submissionErrorIsNetwork = false
+        },
+        onSubmitOrder = { handleConfirmOrderWithPayment() },
+        onBack = { if (!isSubmitting) showPaymentModal = false }
       )
     }
   }
