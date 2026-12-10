@@ -424,51 +424,39 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(0, composeTestRule.onAllNodesWithTag("reservation_time_error").fetchSemanticsNodes().size)
 
-    // 6. Checkout payment card shows ONLY logos for the 2 payment options (no provider text labels), initially hiding company number
+    // 6. Checkout payment card shows ONLY logos + company pay numbers + Copy buttons (no provider text labels, no Add Payment Method, no checkmarks)
     composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mixx_by_yas", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("payment_logo_mpesa", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("add_payment_method_button").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("add_payment_method_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Add Payment Method").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("MIXX BY YAS", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("MPESA", ignoreCase = true).fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("M-Pesa", ignoreCase = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("company_pay_number_card").fetchSemanticsNodes().size)
 
-    // Clicking Add Payment Method expands inline sender fields cleanly
-    composeTestRule.onNodeWithTag("add_payment_method_button").performClick()
-    composeTestRule.waitForIdle()
+    // Company pay numbers are shown directly on the right side of each payment logo and sender fields are accessible
+    composeTestRule.onNodeWithTag("company_pay_number_mixx_by_yas", useUnmergedTree = true).performScrollTo().assertTextEquals("1234567")
+    composeTestRule.onNodeWithTag("company_pay_number_mpesa", useUnmergedTree = true).performScrollTo().assertTextEquals("123456")
     composeTestRule.onNodeWithTag("sender_phone_input").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("sender_name_input").performScrollTo().assertIsDisplayed()
 
     val appContext = ApplicationProvider.getApplicationContext<Context>()
     val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
 
-    // Choose MPESA -> shows simple pay number card (123456) + Copy option, with NO procedure steps
-    composeTestRule.onNodeWithTag("payment_method_mpesa").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).performScrollTo().assertTextEquals("123456")
-    assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithText("LIPA MPESA", substring = true).fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
-
-    // Clicking Copy copies "123456" to clipboard and updates label to "Copied"
-    composeTestRule.onNodeWithTag("copy_pay_number_button").performClick()
+    // Copy MPESA company number (123456) directly from the row
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mpesa", useUnmergedTree = true).performScrollTo().assertTextEquals("Copy")
+    composeTestRule.onNodeWithTag("copy_pay_number_button_mpesa").performClick()
     composeTestRule.waitForIdle()
     assertEquals("123456", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copied")
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mpesa", useUnmergedTree = true).assertTextEquals("Copied")
 
-    // Choose MIXX BY YAS -> updates pay number to 1234567 and resets copy option back to Copy
-    composeTestRule.onNodeWithTag("payment_method_mixx_by_yas").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("company_pay_number", useUnmergedTree = true).performScrollTo().assertTextEquals("1234567")
-    assertEquals(0, composeTestRule.onAllNodesWithText("Open your", substring = true).fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copy")
-
-    composeTestRule.onNodeWithTag("copy_pay_number_button").performClick()
+    // Copy MIXX BY YAS company number (1234567) directly from the row
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mixx_by_yas", useUnmergedTree = true).performScrollTo().assertTextEquals("Copy")
+    composeTestRule.onNodeWithTag("copy_pay_number_button_mixx_by_yas").performClick()
     composeTestRule.waitForIdle()
     assertEquals("1234567", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-    composeTestRule.onNodeWithTag("copy_pay_number_label", useUnmergedTree = true).assertTextEquals("Copied")
+    composeTestRule.onNodeWithTag("copy_pay_number_label_mixx_by_yas", useUnmergedTree = true).assertTextEquals("Copied")
   }
 
   @Test

@@ -4,10 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
@@ -63,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.MobilePaymentNetwork
 import com.example.data.UserSessionManager
+import com.example.data.firebase.PaymentInstructionDetails
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.CheckoutPaymentLogoTile
 import com.example.ui.components.PancakeFlipLoader
@@ -77,7 +74,6 @@ import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -100,13 +96,12 @@ fun CheckoutView(
   onPickDate: () -> Unit,
   onPickTime: () -> Unit,
   selectedProvider: MobilePaymentProvider?,
+  providerInstructions: Map<String, PaymentInstructionDetails>,
   onSelectProvider: (MobilePaymentProvider) -> Unit,
   senderPhoneInput: String,
   onSenderPhoneChange: (String) -> Unit,
   senderNameInput: String,
   onSenderNameChange: (String) -> Unit,
-  showSenderDetails: Boolean,
-  onToggleSenderDetails: () -> Unit,
   isSubmitting: Boolean,
   isInternetAvailable: Boolean,
   submissionError: String?,
@@ -224,13 +219,6 @@ fun CheckoutView(
               onFulfillmentTypeChange(OrderFulfillmentType.DINE_IN)
             }
           )
-          DropdownMenuItem(
-            text = { Text(if (showSenderDetails) "Hide Sender Number" else "Add / Edit Sender Number") },
-            onClick = {
-              showMenu = false
-              onToggleSenderDetails()
-            }
-          )
         }
       }
     }
@@ -244,7 +232,18 @@ fun CheckoutView(
         .padding(horizontal = 20.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-      // CARD 1: Payment Methods (Logo-only rows + radio circle + Add Payment Method button)
+      if (!isInternetAvailable || submissionError != null) {
+        val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
+        AppInlineErrorBanner(
+          title = if (showNetwork) "No Internet Connection" else null,
+          message = submissionError ?: "Connect to the internet to complete payment and place your order.",
+          isNetworkError = showNetwork,
+          onDismiss = if (submissionError != null) onDismissError else null,
+          testTag = if (showNetwork) "payment_modal_offline_banner" else "payment_modal_error_banner"
+        )
+      }
+
+      // CARD 1: Payment Methods (Logo-only rows with copyable company pay number & no checkmarks)
       Surface(
         shape = RoundedCornerShape(22.dp),
         color = SurfacePure,
@@ -273,153 +272,92 @@ fun CheckoutView(
             } else {
               "payment_logo_mpesa"
             }
-            val matchingSaved = savedMethods.firstOrNull { it.network == provider.network }
+            val companyPayNumber = providerInstructions[provider.code]
+              ?.accountNumber
+              ?.trim()
+              ?.takeIf { it.isNotBlank() }
+              ?: provider.defaultCompanyNumber
 
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable {
-                  onSelectProvider(provider)
-                  if (matchingSaved != null) {
-                    onSenderPhoneChange(matchingSaved.phoneNumber)
-                    if (matchingSaved.accountName.isNotBlank()) {
-                      onSenderNameChange(matchingSaved.accountName)
-                    }
-                  }
-                }
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-                .testTag(rowTag),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              CheckoutPaymentLogoTile(
-                network = provider.network,
-                modifier = Modifier.testTag(logoTag)
-              )
+            var copied by remember(companyPayNumber) { mutableStateOf(false) }
 
-              Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterEnd
-              ) {
-                if (matchingSaved != null) {
-                  Text(
-                    text = maskPhoneForDisplay(matchingSaved.phoneNumber),
-                    fontSize = 13.sp,
-                    color = CartMutedLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-
-              // Circular Radio Indicator
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                  .size(24.dp)
-                  .clip(CircleShape)
-                  .background(if (isSelected) CartInkPrimary else Color.Transparent)
-                  .border(
-                    width = if (isSelected) 0.dp else 1.5.dp,
-                    color = if (isSelected) Color.Transparent else Color(0xFFD1D5DB),
-                    shape = CircleShape
-                  )
-              ) {
-                if (isSelected) {
-                  Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Selected",
-                    tint = SurfacePure,
-                    modifier = Modifier.size(14.dp)
-                  )
-                }
+            LaunchedEffect(copied) {
+              if (copied) {
+                delay(2000L)
+                copied = false
               }
             }
-          }
 
-          // Copyable Company Pay Number revealed once a payment option logo is selected
-          AnimatedVisibility(visible = selectedProvider != null) {
-            selectedProvider?.let { chosen ->
-              val lipaNumber = chosen.defaultCompanyNumber
-              var copied by remember(chosen) { mutableStateOf(false) }
+            fun copyCompanyPayNumber() {
+              onSelectProvider(provider)
+              val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+              clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", companyPayNumber))
+              copied = true
+            }
 
-              LaunchedEffect(copied) {
-                if (copied) {
-                  delay(2000L)
-                  copied = false
-                }
-              }
-
-              fun copyPaymentNumber() {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", lipaNumber))
-                copied = true
-              }
-
-              Surface(
-                onClick = { copyPaymentNumber() },
-                shape = RoundedCornerShape(14.dp),
-                color = SecondaryContainer,
-                border = BorderStroke(
-                  width = 1.dp,
-                  color = if (copied) Color(0xFF047857).copy(alpha = 0.45f) else BrandBlue.copy(alpha = 0.25f)
-                ),
+            Surface(
+              onClick = { onSelectProvider(provider) },
+              shape = RoundedCornerShape(14.dp),
+              color = if (isSelected) CartSoftControlBg.copy(alpha = 0.75f) else SurfacePure,
+              border = BorderStroke(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = if (isSelected) CartInkPrimary else Color.Black.copy(alpha = 0.07f)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag(rowTag)
+            ) {
+              Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .testTag("company_pay_number_card")
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
               ) {
+                CheckoutPaymentLogoTile(
+                  network = provider.network,
+                  modifier = Modifier.testTag(logoTag)
+                )
+
                 Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                      text = "Pay Number",
-                      fontSize = 11.5.sp,
-                      fontWeight = FontWeight.Medium,
-                      color = TextSubdued
-                    )
-                    Text(
-                      text = lipaNumber,
-                      fontSize = 20.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      color = TextOnSurface,
-                      letterSpacing = 0.5.sp,
-                      modifier = Modifier.testTag("company_pay_number")
-                    )
-                  }
+                  Text(
+                    text = companyPayNumber,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = CartInkPrimary,
+                    letterSpacing = 0.4.sp,
+                    modifier = Modifier.testTag("company_pay_number_${provider.code}")
+                  )
 
                   Surface(
-                    onClick = { copyPaymentNumber() },
+                    onClick = { copyCompanyPayNumber() },
                     shape = RoundedCornerShape(9999.dp),
-                    color = if (copied) Color(0xFFECFDF5) else BrandBlue.copy(alpha = 0.12f),
+                    color = if (copied) Color(0xFFECFDF5) else CartSoftControlBg,
                     border = BorderStroke(
                       width = 1.dp,
-                      color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BrandBlue.copy(alpha = 0.25f)
+                      color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BorderMuted
                     ),
-                    modifier = Modifier.testTag("copy_pay_number_button")
+                    modifier = Modifier.testTag("copy_pay_number_button_${provider.code}")
                   ) {
                     Row(
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(5.dp)
+                      horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                       Icon(
-                        imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                        imageVector = Icons.Default.ContentCopy,
                         contentDescription = if (copied) "Copied payment number" else "Copy payment number",
-                        tint = if (copied) Color(0xFF047857) else BrandBlue,
-                        modifier = Modifier.size(15.dp)
+                        tint = if (copied) Color(0xFF047857) else CartInkPrimary,
+                        modifier = Modifier.size(13.dp)
                       )
                       Text(
                         text = if (copied) "Copied" else "Copy",
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (copied) Color(0xFF047857) else BrandBlue,
-                        modifier = Modifier.testTag("copy_pay_number_label")
+                        color = if (copied) Color(0xFF047857) else CartInkPrimary,
+                        modifier = Modifier.testTag("copy_pay_number_label_${provider.code}")
                       )
                     }
                   }
@@ -428,140 +366,101 @@ fun CheckoutView(
             }
           }
 
-          // "+ Add Payment Method" Soft Gray Action Button
-          Surface(
-            onClick = onToggleSenderDetails,
-            shape = RoundedCornerShape(14.dp),
-            color = CartSoftControlBg,
+          if (savedMethods.isNotEmpty()) {
+            savedMethods.forEachIndexed { index, method ->
+              val isUsingSaved = senderPhoneInput == method.phoneNumber &&
+                (method.accountName.isBlank() || senderNameInput == method.accountName)
+
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else CartSoftControlBg,
+                border = BorderStroke(
+                  1.5.dp,
+                  if (isUsingSaved) BrandBlue else BorderMuted
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable {
+                    onSenderPhoneChange(method.phoneNumber)
+                    if (method.accountName.isNotBlank()) {
+                      onSenderNameChange(method.accountName)
+                    }
+                    if (method.network == MobilePaymentNetwork.MPESA) {
+                      onSelectProvider(MobilePaymentProvider.MPESA)
+                    } else if (method.network == MobilePaymentNetwork.MIXX_BY_YAS) {
+                      onSelectProvider(MobilePaymentProvider.MIXX_BY_YAS)
+                    }
+                  }
+                  .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")
+              ) {
+                Row(
+                  modifier = Modifier.padding(12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                  PaymentNetworkIcon(
+                    network = method.network,
+                    size = 32.dp
+                  )
+
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = method.phoneNumber,
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isUsingSaved) BrandBlue else TextOnSurface
+                    )
+                    if (method.accountName.isNotBlank()) {
+                      Text(
+                        text = method.accountName,
+                        fontSize = 11.5.sp,
+                        color = TextSubdued
+                      )
+                    }
+                  }
+
+                  Text(
+                    text = if (isUsingSaved) "Applied" else "Use this",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandBlue
+                  )
+                }
+              }
+            }
+          }
+
+          OutlinedTextField(
+            value = senderPhoneInput,
+            onValueChange = onSenderPhoneChange,
+            label = { Text("Sender Mobile Number (e.g. 07XXXXXXXX)", fontSize = 12.sp) },
+            placeholder = { Text("Enter Sender Phone", fontSize = 12.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
               .fillMaxWidth()
-              .height(48.dp)
-              .testTag("add_payment_method_button")
-          ) {
-            Row(
-              modifier = Modifier.fillMaxSize(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = CartInkPrimary,
-                modifier = Modifier.size(18.dp)
-              )
-              Spacer(modifier = Modifier.size(8.dp))
-              Text(
-                text = "Add Payment Method",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CartInkPrimary
-              )
-            }
-          }
+              .testTag("sender_phone_input"),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = CartInkPrimary,
+              unfocusedBorderColor = BorderMuted
+            )
+          )
 
-          // Expandable Sender Details & Saved Numbers
-          AnimatedVisibility(visible = showSenderDetails) {
-            Column(
-              modifier = Modifier.fillMaxWidth(),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              if (savedMethods.isNotEmpty()) {
-                savedMethods.forEachIndexed { index, method ->
-                  val isUsingSaved = senderPhoneInput == method.phoneNumber &&
-                    (method.accountName.isBlank() || senderNameInput == method.accountName)
-
-                  Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else CartSoftControlBg,
-                    border = BorderStroke(
-                      1.5.dp,
-                      if (isUsingSaved) BrandBlue else BorderMuted
-                    ),
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .clickable {
-                        onSenderPhoneChange(method.phoneNumber)
-                        if (method.accountName.isNotBlank()) {
-                          onSenderNameChange(method.accountName)
-                        }
-                        if (method.network == MobilePaymentNetwork.MPESA) {
-                          onSelectProvider(MobilePaymentProvider.MPESA)
-                        } else if (method.network == MobilePaymentNetwork.MIXX_BY_YAS) {
-                          onSelectProvider(MobilePaymentProvider.MIXX_BY_YAS)
-                        }
-                      }
-                      .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(12.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                      PaymentNetworkIcon(
-                        network = method.network,
-                        size = 32.dp
-                      )
-
-                      Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                          text = method.phoneNumber,
-                          fontSize = 13.sp,
-                          fontWeight = FontWeight.Bold,
-                          color = if (isUsingSaved) BrandBlue else TextOnSurface
-                        )
-                        if (method.accountName.isNotBlank()) {
-                          Text(
-                            text = method.accountName,
-                            fontSize = 11.5.sp,
-                            color = TextSubdued
-                          )
-                        }
-                      }
-
-                      Text(
-                        text = if (isUsingSaved) "Applied" else "Use this",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandBlue
-                      )
-                    }
-                  }
-                }
-              }
-
-              OutlinedTextField(
-                value = senderPhoneInput,
-                onValueChange = onSenderPhoneChange,
-                label = { Text("Sender Mobile Number (e.g. 07XXXXXXXX)", fontSize = 12.sp) },
-                placeholder = { Text("Enter Sender Phone", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("sender_phone_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = CartInkPrimary,
-                  unfocusedBorderColor = BorderMuted
-                )
-              )
-
-              OutlinedTextField(
-                value = senderNameInput,
-                onValueChange = onSenderNameChange,
-                label = { Text("Sender Full Name (as registered on SIM)", fontSize = 12.sp) },
-                placeholder = { Text("e.g. Juma Hamisi", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("sender_name_input"),
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedBorderColor = CartInkPrimary,
-                  unfocusedBorderColor = BorderMuted
-                )
-              )
-            }
-          }
+          OutlinedTextField(
+            value = senderNameInput,
+            onValueChange = onSenderNameChange,
+            label = { Text("Sender Full Name (as registered on SIM)", fontSize = 12.sp) },
+            placeholder = { Text("e.g. Juma Hamisi", fontSize = 12.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("sender_name_input"),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = CartInkPrimary,
+              unfocusedBorderColor = BorderMuted
+            )
+          )
         }
       }
 
@@ -885,17 +784,6 @@ fun CheckoutView(
         }
       }
 
-      if (!isInternetAvailable || submissionError != null) {
-        val showNetwork = !isInternetAvailable || submissionErrorIsNetwork
-        AppInlineErrorBanner(
-          title = if (showNetwork) "No Internet Connection" else null,
-          message = submissionError ?: "Connect to the internet to complete payment and place your order.",
-          isNetworkError = showNetwork,
-          onDismiss = if (submissionError != null) onDismissError else null,
-          testTag = if (showNetwork) "payment_modal_offline_banner" else "payment_modal_error_banner"
-        )
-      }
-
       Spacer(modifier = Modifier.height(8.dp))
     }
 
@@ -937,10 +825,4 @@ fun CheckoutView(
       }
     }
   }
-}
-
-private fun maskPhoneForDisplay(phone: String): String {
-  val cleaned = phone.trim()
-  if (cleaned.length <= 4) return cleaned
-  return "**** ${cleaned.takeLast(4)}"
 }

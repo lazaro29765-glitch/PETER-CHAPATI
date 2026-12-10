@@ -471,7 +471,6 @@ fun FilledCartView(
 
   // Payment / Checkout View State
   var showPaymentModal by remember { mutableStateOf(false) }
-  var showSenderDetails by remember { mutableStateOf(false) }
   var selectedProvider by remember { mutableStateOf<MobilePaymentProvider?>(null) }
   var senderPhoneInput by remember { mutableStateOf("") }
   var senderNameInput by remember { mutableStateOf("") }
@@ -537,7 +536,6 @@ fun FilledCartView(
     }
 
     selectedProvider = null
-    showSenderDetails = false
     showPaymentModal = true
   }
 
@@ -561,14 +559,12 @@ fun FilledCartView(
 
     val trimmedPhone = senderPhoneInput.trim()
     if (trimmedPhone.length < 7) {
-      showSenderDetails = true
       submissionError = "Please enter the mobile number used to send the payment (e.g. 07XXXXXXXX)"
       return
     }
 
     val trimmedSender = senderNameInput.trim()
     if (trimmedSender.length < 3) {
-      showSenderDetails = true
       submissionError = "Please enter your full name as registered on your mobile money account"
       return
     }
@@ -926,6 +922,7 @@ fun FilledCartView(
         onPickDate = { datePickerDialog.show() },
         onPickTime = { timePickerDialog.show() },
         selectedProvider = selectedProvider,
+        providerInstructions = providerInstructions,
         onSelectProvider = { provider ->
           selectedProvider = provider
           if (submissionError?.contains("payment", ignoreCase = true) == true) {
@@ -936,8 +933,6 @@ fun FilledCartView(
         onSenderPhoneChange = { senderPhoneInput = it },
         senderNameInput = senderNameInput,
         onSenderNameChange = { senderNameInput = it },
-        showSenderDetails = showSenderDetails,
-        onToggleSenderDetails = { showSenderDetails = !showSenderDetails },
         isSubmitting = isSubmitting,
         isInternetAvailable = isInternetAvailable,
         submissionError = submissionError,
