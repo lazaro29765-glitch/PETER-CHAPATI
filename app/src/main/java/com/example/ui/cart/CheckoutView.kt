@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +67,6 @@ import com.example.model.CartItem
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.CartPaymentOptionLogo
 import com.example.ui.components.MenuFoodImage
-import com.example.ui.components.PancakeFlipLoader
 import com.example.ui.components.PaymentNetworkIcon
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
@@ -837,12 +839,13 @@ fun CheckoutView(
           .testTag("submit_order_button")
       ) {
         if (isSubmitting) {
-          PancakeFlipLoader(
-            loaderSize = 30.dp,
-            handleAccentColor = Color(0xFFDBEAFE),
-            eyeletColor = SurfacePure,
-            contentDescriptionText = "Submitting order",
-            modifier = Modifier.testTag("submit_order_loading_loader")
+          CircularProgressIndicator(
+            color = SurfacePure,
+            strokeWidth = 2.5.dp,
+            modifier = Modifier
+              .size(22.dp)
+              .semantics { contentDescription = "Submitting order" }
+              .testTag("submit_order_loading_loader")
           )
         } else {
           Text(

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -77,6 +78,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -832,10 +835,13 @@ fun MenuSection(
           .padding(vertical = 28.dp),
         contentAlignment = Alignment.Center
       ) {
-        com.example.ui.components.PancakeFlipLoader(
-          loaderSize = 108.dp,
-          contentDescriptionText = "Loading menu",
-          modifier = Modifier.testTag("home_menu_loading_loader")
+        CircularProgressIndicator(
+          color = BrandBlue,
+          strokeWidth = 3.dp,
+          modifier = Modifier
+            .size(36.dp)
+            .semantics { contentDescription = "Loading menu" }
+            .testTag("home_menu_loading_loader")
         )
       }
     } else if (errorMessage != null && menuItems.isEmpty()) {

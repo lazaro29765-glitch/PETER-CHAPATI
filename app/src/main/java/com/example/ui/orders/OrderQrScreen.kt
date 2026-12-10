@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -313,10 +314,13 @@ fun OrderQrScreen(
                 .fillMaxWidth()
                 .padding(vertical = 48.dp)
             ) {
-              com.example.ui.components.PancakeFlipLoader(
-                loaderSize = 124.dp,
-                contentDescriptionText = "Preparing verification code",
-                modifier = Modifier.testTag("order_qr_loading_loader")
+              CircularProgressIndicator(
+                color = BrandBlue,
+                strokeWidth = 3.dp,
+                modifier = Modifier
+                  .size(36.dp)
+                  .semantics { contentDescription = "Preparing verification code" }
+                  .testTag("order_qr_loading_loader")
               )
             }
           }

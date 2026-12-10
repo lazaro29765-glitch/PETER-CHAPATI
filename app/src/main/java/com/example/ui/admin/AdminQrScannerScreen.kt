@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,7 +98,6 @@ import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.VerifiedOrderResult
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
-import com.example.ui.components.PancakeFlipLoader
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
@@ -311,10 +311,13 @@ fun AdminQrScannerScreen(
             contentAlignment = Alignment.Center,
             modifier = Modifier.padding(24.dp)
           ) {
-            PancakeFlipLoader(
-              loaderSize = 116.dp,
-              contentDescriptionText = "Preparing QR scanner",
-              modifier = Modifier.testTag("qr_scanner_permission_loader")
+            CircularProgressIndicator(
+              color = BrandBlue,
+              strokeWidth = 3.dp,
+              modifier = Modifier
+                .size(36.dp)
+                .semantics { contentDescription = "Preparing QR scanner" }
+                .testTag("qr_scanner_permission_loader")
             )
           }
         }
@@ -423,10 +426,13 @@ fun AdminQrScannerScreen(
             contentAlignment = Alignment.Center,
             modifier = Modifier.padding(24.dp)
           ) {
-            PancakeFlipLoader(
-              loaderSize = 136.dp,
-              contentDescriptionText = "Verifying customer order",
-              modifier = Modifier.testTag("qr_scanner_pancake_loader")
+            CircularProgressIndicator(
+              color = BrandBlue,
+              strokeWidth = 3.5.dp,
+              modifier = Modifier
+                .size(44.dp)
+                .semantics { contentDescription = "Verifying customer order" }
+                .testTag("qr_scanner_verifying_loader")
             )
           }
         }

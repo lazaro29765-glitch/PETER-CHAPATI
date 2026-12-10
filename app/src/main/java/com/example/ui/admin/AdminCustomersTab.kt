@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +42,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -396,10 +399,13 @@ fun AdminCustomersTab(
             .verticalScroll(rememberScrollState()),
           contentAlignment = Alignment.Center
         ) {
-          com.example.ui.components.PancakeFlipLoader(
-            loaderSize = 112.dp,
-            contentDescriptionText = "Loading registered customers",
-            modifier = Modifier.testTag("admin_customers_loading_loader")
+          CircularProgressIndicator(
+            color = BrandBlue,
+            strokeWidth = 3.dp,
+            modifier = Modifier
+              .size(36.dp)
+              .semantics { contentDescription = "Loading registered customers" }
+              .testTag("admin_customers_loading_loader")
           )
         }
       }

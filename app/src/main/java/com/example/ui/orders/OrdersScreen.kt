@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -392,10 +395,13 @@ fun OrdersScreen(
                             .testTag("orders_loading_indicator"),
                           contentAlignment = Alignment.Center
                         ) {
-                          com.example.ui.components.PancakeFlipLoader(
-                            loaderSize = 112.dp,
-                            contentDescriptionText = "Loading your orders",
-                            modifier = Modifier.testTag("orders_loading_pancake_loader")
+                          CircularProgressIndicator(
+                            color = BrandBlue,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier
+                              .size(36.dp)
+                              .semantics { contentDescription = "Loading your orders" }
+                              .testTag("orders_loading_spinner")
                           )
                         }
                       }

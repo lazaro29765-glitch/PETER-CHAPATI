@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +74,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -1064,11 +1067,12 @@ fun AdminBannerEditorDialog(
             .testTag("admin_save_banner_button")
         ) {
           if (isSaving) {
-            com.example.ui.components.PancakeFlipLoader(
-              loaderSize = 28.dp,
-              handleAccentColor = Color(0xFFDBEAFE),
-              eyeletColor = BrandBlue,
-              contentDescriptionText = "Publishing banner"
+            CircularProgressIndicator(
+              color = Color.White,
+              strokeWidth = 2.dp,
+              modifier = Modifier
+                .size(18.dp)
+                .semantics { contentDescription = "Publishing banner" }
             )
             Spacer(modifier = Modifier.width(8.dp))
           }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -742,11 +745,12 @@ private fun AdminProductEditorDialog(
             .testTag("admin_save_product_button")
         ) {
           if (isSaving) {
-            com.example.ui.components.PancakeFlipLoader(
-              loaderSize = 28.dp,
-              handleAccentColor = Color(0xFFDBEAFE),
-              eyeletColor = BrandBlue,
-              contentDescriptionText = "Saving product"
+            CircularProgressIndicator(
+              color = Color.White,
+              strokeWidth = 2.dp,
+              modifier = Modifier
+                .size(18.dp)
+                .semantics { contentDescription = "Saving product" }
             )
             Spacer(modifier = Modifier.width(8.dp))
           }

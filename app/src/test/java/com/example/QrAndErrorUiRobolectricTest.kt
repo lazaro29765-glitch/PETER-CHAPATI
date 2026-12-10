@@ -1365,7 +1365,7 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun adminQrScannerScreen_verifyingShowsPancakeFlipLoaderWithoutCaptionText() {
+  fun adminQrScannerScreen_verifyingShowsStandardLoaderWithoutCaptionText() {
     composeTestRule.mainClock.autoAdvance = false
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -1379,13 +1379,13 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.mainClock.advanceTimeBy(320L)
 
     assertTrue(composeTestRule.onAllNodesWithTag("qr_scanner_verifying_card").fetchSemanticsNodes().isEmpty())
-    composeTestRule.onNodeWithTag("qr_scanner_pancake_loader").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("qr_scanner_verifying_loader").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithText("Verifying customer order...").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Checking camera access...").fetchSemanticsNodes().isEmpty())
   }
 
   @Test
-  fun appPullToRefreshBox_whenRefreshing_rendersChapatiFlippingLoader() {
+  fun appPullToRefreshBox_whenRefreshing_rendersStandardRefreshIndicator() {
     composeTestRule.mainClock.autoAdvance = false
     composeTestRule.setContent {
       PeterChapatiTheme {
@@ -1407,7 +1407,7 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun customerLoadingStates_renderChapatiFlippingLoader() {
+  fun customerLoadingStates_renderStandardCircularLoaders() {
     composeTestRule.mainClock.autoAdvance = false
     var screenMode by mutableStateOf("home_menu")
     composeTestRule.setContent {
@@ -1440,7 +1440,7 @@ class QrAndErrorUiRobolectricTest {
 
     screenMode = "auth_cta"
     composeTestRule.mainClock.advanceTimeBy(200L)
-    composeTestRule.onNodeWithTag("auth_button_pancake_loader", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("auth_button_loading_indicator", useUnmergedTree = true).assertIsDisplayed()
   }
 
   @Test
