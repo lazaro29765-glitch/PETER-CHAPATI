@@ -338,18 +338,50 @@ internal fun MinimalistOrderProgressBar(
   val context = LocalContext.current
   val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
 
-  val isStep3Active = status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
-  val isTerminalNegative = status in listOf("REJECTED", "CANCELLED") || paymentStatus == "REJECTED"
+  val upperStatus = status.trim().uppercase(Locale.US)
+  val upperPayment = paymentStatus.trim().uppercase(Locale.US)
+  val isStep3Active = upperStatus in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
+  val isTerminalNegative = upperStatus in listOf("REJECTED", "CANCELLED") || upperPayment == "REJECTED"
   val isStep2Active = !isTerminalNegative && (
-    paymentStatus == "VERIFIED" ||
-      status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
+    upperPayment == "VERIFIED" ||
+      upperStatus in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
     )
 
-  val targetFraction = when {
-    isStep3Active -> 1.0f
-    isStep2Active -> 0.50f
-    else -> 0.12f
+  if (isStep3Active) {
+    Box(
+      modifier = modifier
+        .fillMaxWidth()
+        .padding(top = 2.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = Color.Black,
+        shadowElevation = 2.dp,
+        modifier = Modifier
+          .size(56.dp)
+          .testTag("active_order_ready_badge")
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier.fillMaxSize()
+        ) {
+          Text(
+            text = "Ready",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center
+          )
+        }
+      }
+    }
+    return
   }
+
+  val targetFraction = if (isStep2Active) 0.50f else 0.12f
   val animatedFraction by animateFloatAsState(
     targetValue = targetFraction,
     animationSpec = tween(durationMillis = if (reduceMotion) 1 else 420),
@@ -404,7 +436,7 @@ internal fun MinimalistOrderProgressBar(
           modifier = Modifier
             .size(8.dp)
             .clip(CircleShape)
-            .background(if (isStep3Active) BrandBlue else Color(0xFFD1D5DB))
+            .background(Color(0xFFD1D5DB))
         )
       }
     }
@@ -436,8 +468,8 @@ internal fun MinimalistOrderProgressBar(
       Text(
         text = "Ready",
         fontSize = 11.sp,
-        fontWeight = if (isStep3Active) FontWeight.Bold else FontWeight.Medium,
-        color = if (isStep3Active) BrandBlue else TextSubdued,
+        fontWeight = FontWeight.Medium,
+        color = TextSubdued,
         textAlign = TextAlign.End,
         modifier = Modifier
           .weight(1f)

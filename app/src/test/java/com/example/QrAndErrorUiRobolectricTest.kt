@@ -1491,12 +1491,24 @@ class QrAndErrorUiRobolectricTest {
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Stage 3: Admin confirms done (READY) -> remains clean without chapati-flipping loader
+    // Stage 3: Admin confirms done (READY) -> progress bar disappears immediately & centered circular Ready badge appears
     currentStatus = "READY"
+    composeTestRule.mainClock.advanceTimeByFrame()
     composeTestRule.waitForIdle()
-    composeTestRule.mainClock.advanceTimeBy(300L)
 
-    composeTestRule.onNodeWithTag("timeline_step_ready_label", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_placed_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_cooking_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_ready_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+
+    val containerBounds = composeTestRule.onNodeWithTag("active_order_progress_bar_ORD-COOK-101", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val readyBadgeBounds = composeTestRule.onNodeWithTag("active_order_ready_badge", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    composeTestRule.onNodeWithText("Ready", useUnmergedTree = true).assertIsDisplayed()
+    assertEquals(readyBadgeBounds.width, readyBadgeBounds.height, 2f)
+    assertEquals(containerBounds.center.x, readyBadgeBounds.center.x, 4f)
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
   }
