@@ -836,10 +836,11 @@ class CustomerFixesRobolectricTest {
 
   @Test
   @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
-  fun menuSection_displaysOneLargeProductPerRow_withGenerousImageBounds() {
+  fun menuSection_displaysTwoProductsPerRow_inBalancedGrid() {
     val items = listOf(
       MenuItem(id = "chapati", name = "Chapati", subtitle = "Flaky pan-griddled flatbread", priceTzs = 1000, imageRes = R.drawable.food_chapati, displayOrder = 1),
-      MenuItem(id = "beans", name = "Beans", subtitle = "Slow-cooked spiced beans", priceTzs = 3000, imageRes = R.drawable.food_beans, displayOrder = 2)
+      MenuItem(id = "beans", name = "Beans", subtitle = "Slow-cooked spiced beans with coconut milk", priceTzs = 3000, imageRes = R.drawable.food_beans, displayOrder = 2),
+      MenuItem(id = "mandazi", name = "Mandazi", subtitle = "Warm cardamom doughnuts", priceTzs = 1500, imageRes = R.drawable.food_chapati, displayOrder = 3)
     )
 
     composeTestRule.setContent {
@@ -855,21 +856,18 @@ class CustomerFixesRobolectricTest {
 
     val firstBounds = composeTestRule.onNodeWithTag("product_card_chapati").fetchSemanticsNode().boundsInRoot
     val secondBounds = composeTestRule.onNodeWithTag("product_card_beans").fetchSemanticsNode().boundsInRoot
-    val firstImgBounds = composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true)
-      .fetchSemanticsNode().boundsInRoot
+    val thirdBounds = composeTestRule.onNodeWithTag("product_card_mandazi").fetchSemanticsNode().boundsInRoot
 
-    // Stacked strictly 1 product per row (second card below first card, same left/right span)
-    assertTrue("Second product must sit below first product", secondBounds.top >= firstBounds.bottom)
-    assertEquals(firstBounds.left, secondBounds.left, 1f)
-    assertEquals(firstBounds.right, secondBounds.right, 1f)
+    // First two products sit side-by-side on row 1 with equal width & equal height
+    assertEquals(firstBounds.top, secondBounds.top, 1f)
+    assertEquals(firstBounds.height, secondBounds.height, 1f)
+    assertTrue("Second product must sit to the right of first product", secondBounds.left > firstBounds.right)
+    assertEquals(firstBounds.width, secondBounds.width, 2f)
 
-    // Card and image occupy nearly the full width cleanly with large image size
-    val density = composeTestRule.density.density
-    val cardWidthDp = firstBounds.width / density
-    val imgWidthDp = firstImgBounds.width / density
-    val imgHeightDp = firstImgBounds.height / density
-    assertTrue("Single-row card should span >= 340dp on 400dp screen (was $cardWidthDp)", cardWidthDp >= 340f)
-    assertTrue("Showcase product image should be large (>= 300dp wide, >= 180dp tall; was ${imgWidthDp}x${imgHeightDp})", imgWidthDp >= 300f && imgHeightDp >= 180f)
+    // Third product starts row 2 on the left at matching half-width
+    assertTrue("Third product must sit below row 1", thirdBounds.top >= firstBounds.bottom)
+    assertEquals(firstBounds.left, thirdBounds.left, 1f)
+    assertEquals(firstBounds.width, thirdBounds.width, 2f)
   }
 
   @Test

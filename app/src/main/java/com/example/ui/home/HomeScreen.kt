@@ -25,7 +25,9 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -864,25 +866,42 @@ fun MenuSection(
         modifier = Modifier.padding(vertical = 12.dp)
       )
     } else {
-      // 1 large full-width product card per row so food images display clearly and generously
+      // 2 product cards per row in a balanced grid
+      val itemRows = remember(menuItems) { menuItems.chunked(2) }
       Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth()
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("home_menu_grid")
       ) {
-        menuItems.forEachIndexed { idx, item ->
-          androidx.compose.runtime.key(item.id) {
-            ProductCard(
-              item = item,
-              onAdd = { onAddItem(item) },
-              onCardClick = { onSelectItem(item.id) },
-              modifier = Modifier
-                .fillMaxWidth()
-                .staggeredEntrance(
-                  index = if (idx < 4) 4 + idx else 2,
-                  maxStaggerIndex = 7,
-                  triggerKey = item.id
+        itemRows.forEachIndexed { rowIdx, rowItems ->
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(IntrinsicSize.Max)
+          ) {
+            rowItems.forEachIndexed { colIdx, item ->
+              val flatIdx = rowIdx * 2 + colIdx
+              androidx.compose.runtime.key(item.id) {
+                ProductCard(
+                  item = item,
+                  onAdd = { onAddItem(item) },
+                  onCardClick = { onSelectItem(item.id) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .staggeredEntrance(
+                      index = if (flatIdx < 4) 4 + flatIdx else 2,
+                      maxStaggerIndex = 7,
+                      triggerKey = item.id
+                    )
                 )
-            )
+              }
+            }
+            if (rowItems.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }
@@ -910,13 +929,15 @@ fun ProductCard(
     modifier = modifier.testTag("product_card_${item.id}")
   ) {
     Column(
-      modifier = Modifier.padding(12.dp)
+      modifier = Modifier
+        .fillMaxHeight()
+        .padding(10.dp)
     ) {
-      // Large full-width 16:10 Showcase Food Image
+      // Balanced 4:3 food showcase image for 2-column grid cards
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .aspectRatio(16f / 10f)
+          .aspectRatio(4f / 3f)
           .clip(ProductImageShape)
           .background(CategoryChipBg)
           .onGloballyPositioned { coords ->
@@ -933,12 +954,12 @@ fun ProductCard(
         )
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // Dish Title
       Text(
         text = item.name,
-        fontSize = 16.sp,
+        fontSize = 14.5.sp,
         fontWeight = FontWeight.Bold,
         color = TextOnSurface,
         maxLines = 1,
@@ -948,15 +969,17 @@ fun ProductCard(
       // Subtitle
       Text(
         text = item.subtitle,
-        fontSize = 12.5.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.Normal,
         color = TextSubdued,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 3.dp)
+        modifier = Modifier.padding(top = 2.dp)
       )
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.weight(1f))
 
       // Price & Add Button Row
       Row(
@@ -966,19 +989,26 @@ fun ProductCard(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(
+          verticalAlignment = Alignment.Bottom,
+          modifier = Modifier.weight(1f).padding(end = 6.dp)
+        ) {
           Text(
             text = "TZS",
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextSubdued,
-            modifier = Modifier.padding(end = 4.dp, bottom = 1.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(end = 3.dp, bottom = 1.dp)
           )
           Text(
             text = "${item.priceTzs}",
-            fontSize = 16.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            color = TextOnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
 
