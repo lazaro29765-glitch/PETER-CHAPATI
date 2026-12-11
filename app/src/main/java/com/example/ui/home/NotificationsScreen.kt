@@ -40,21 +40,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.firebase.CustomerAnnouncement
 import com.example.model.ActiveOrder
 import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
@@ -152,6 +163,18 @@ fun NotificationsScreen(
     HorizontalDivider(color = BorderMuted.copy(alpha = 0.35f))
 
     if (totalAlertCount == 0) {
+      val notifContext = LocalContext.current
+      val reduceMotion = remember(notifContext) { isReducedMotionEnabled(notifContext) }
+      val emptyNotifComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.empty_state_orders)
+      )
+      val emptyNotifProgress by animateLottieCompositionAsState(
+        composition = emptyNotifComposition,
+        iterations = LottieConstants.IterateForever,
+        isPlaying = !reduceMotion
+      )
+      val displayProgress = if (reduceMotion) 0.35f else emptyNotifProgress
+
       Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -162,21 +185,20 @@ fun NotificationsScreen(
       ) {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
           modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "notifications_empty")
         ) {
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-              .size(72.dp)
-              .clip(CircleShape)
-              .background(BrandBlue.copy(alpha = 0.10f))
+              .size(136.dp)
+              .semantics { contentDescription = "No notifications animation" }
+              .testTag("notifications_empty_lottie")
           ) {
-            Icon(
-              imageVector = Icons.Outlined.Notifications,
-              contentDescription = null,
-              tint = BrandBlue,
-              modifier = Modifier.size(34.dp)
+            LottieAnimation(
+              composition = emptyNotifComposition,
+              progress = { displayProgress },
+              modifier = Modifier.fillMaxSize()
             )
           }
           Text(
@@ -187,7 +209,7 @@ fun NotificationsScreen(
             textAlign = TextAlign.Center
           )
           Text(
-            text = "When you place an order, live kitchen updates and announcements will appear here.",
+            text = "Place an order from the menu to receive live kitchen progress updates and announcements here.",
             fontSize = 13.5.sp,
             color = TextSubdued,
             textAlign = TextAlign.Center,

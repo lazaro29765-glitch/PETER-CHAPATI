@@ -1679,27 +1679,29 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.waitForIdle()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_detail_sheet").fetchSemanticsNodes().isEmpty())
 
-    // Switch to Completed tab: shows minimalist card with Order #0004, thumbnails, Delivered badge, Order Again CTA, and no inline QR or View Details button
+    // Switch to Completed tab: shows minimalist card with Order #0004, thumbnails, Order Again CTA, and NO Delivered pill, inline QR, or View Details button
     composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("completed_orders_view").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #0004", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("completed_order_thumbnail_#0004", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Delivered", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Delivered", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithText("Order Again", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("show_past_order_qr_button_#0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("completed_view_details_button_doc_completed_0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").performScrollTo().performClick()
     assertEquals("doc_completed_0004", reorderedId)
 
-    // Switch to Cancelled tab: shows Order #0003 with cancellation status & reason
+    // Switch to Cancelled tab: shows minimalist Order #0003 with thumbnails, subtle status, cancellation reason, and NO View Details button
     composeTestRule.onNodeWithTag("tab_cancelled_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("cancelled_orders_view").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("cancelled_order_card_#0003").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_order_thumbnail_#0003", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_order_status_#0003", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #0003", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Customer requested cancellation", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("cancelled_view_details_button_#0003").performScrollTo().assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("cancelled_view_details_button_#0003", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_#0003").fetchSemanticsNodes().isEmpty())
   }
 
@@ -1826,6 +1828,125 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.onNodeWithTag("no_connection_lottie", useUnmergedTree = true).assertIsDisplayed()
     } finally {
       com.example.util.NetworkConnectivityObserver.setOnlineForTest(null)
+      OrderRepository.clearInMemoryOrdersForTest()
+    }
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun ordersScreen_readyBadgeHumsAndOpensContactSheet_withWhatsappAndCall() {
+    composeTestRule.mainClock.autoAdvance = false
+    val readyOrder = sampleOrder(
+      orderNumber = "#RDY-77",
+      status = "READY",
+      paymentStatus = "VERIFIED"
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        OrdersScreen(
+          activeOrders = listOf(readyOrder),
+          onNavigateTab = {},
+          onBack = {}
+        )
+      }
+    }
+    composeTestRule.mainClock.advanceTimeBy(700L)
+
+    // Humming waves + circular Ready button appear centered
+    composeTestRule.onNodeWithTag("active_order_ready_waves", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_ready_badge", useUnmergedTree = true).assertIsDisplayed()
+
+    // Clicking Ready opens the slide-up kitchen contact sheet with WhatsApp & Normal Call
+    composeTestRule.onNodeWithTag("active_order_ready_badge", useUnmergedTree = true).performClick()
+    composeTestRule.mainClock.advanceTimeBy(400L)
+
+    composeTestRule.onNodeWithTag("ready_contact_sheet").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order #RDY-77 is Ready", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("ready_contact_whatsapp_button").assertIsDisplayed()
+    composeTestRule.onNodeWithText("WhatsApp", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("ready_contact_call_button").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Normal Call", useUnmergedTree = true).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("ready_contact_whatsapp_button").performClick()
+    composeTestRule.mainClock.advanceTimeByFrame()
+    composeTestRule.onNodeWithTag("ready_contact_feedback", useUnmergedTree = true).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("ready_contact_close_button").performClick()
+    composeTestRule.mainClock.advanceTimeBy(400L)
+    assertTrue(composeTestRule.onAllNodesWithTag("ready_contact_sheet").fetchSemanticsNodes().isEmpty())
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w400dp-h840dp-xxhdpi")
+  fun emptySections_renderLottieAnimationsAndHelpfulGuidance() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val ordersComposition = com.airbnb.lottie.LottieCompositionFactory.fromRawResSync(
+      context,
+      R.raw.empty_state_orders
+    ).value
+    val cartComposition = com.airbnb.lottie.LottieCompositionFactory.fromRawResSync(
+      context,
+      R.raw.empty_state_cart
+    ).value
+    assertTrue("empty_state_orders Lottie composition must load cleanly", ordersComposition != null)
+    assertTrue("empty_state_cart Lottie composition must load cleanly", cartComposition != null)
+
+    OrderRepository.setInMemoryOrdersForTest(emptyList())
+    OrderRepository.setInMemoryPastOrdersForTest(emptyList())
+    var showCart by mutableStateOf(false)
+    composeTestRule.mainClock.autoAdvance = false
+
+    try {
+      composeTestRule.setContent {
+        PeterChapatiTheme {
+          if (!showCart) {
+            OrdersScreen(
+              activeOrders = emptyList(),
+              onNavigateTab = {},
+              onBack = {},
+              onBrowseMenus = {}
+            )
+          } else {
+            com.example.ui.cart.CartScreen(
+              cartItems = emptyList(),
+              onUpdateQuantity = { _, _ -> },
+              onClearCart = {},
+              onBrowseMenus = {},
+              onNavigateTab = {},
+              onBack = {}
+            )
+          }
+        }
+      }
+
+      // Active empty state
+      composeTestRule.mainClock.advanceTimeBy(800L)
+      composeTestRule.onNodeWithTag("orders_empty_lottie", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithText("No active orders").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("orders_browse_menus_button").performScrollTo().assertIsDisplayed()
+
+      // Completed empty state
+      composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()
+      composeTestRule.mainClock.advanceTimeBy(800L)
+      composeTestRule.onNodeWithTag("completed_empty_lottie", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithText("No completed orders yet").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("completed_browse_menus_button").performScrollTo().assertIsDisplayed()
+
+      // Cancelled empty state
+      composeTestRule.onNodeWithTag("tab_cancelled_orders").performScrollTo().performClick()
+      composeTestRule.mainClock.advanceTimeBy(800L)
+      composeTestRule.onNodeWithTag("cancelled_empty_lottie", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithText("No cancelled orders").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("cancelled_browse_menus_button").performScrollTo().assertIsDisplayed()
+
+      // Empty Cart state
+      showCart = true
+      composeTestRule.mainClock.advanceTimeBy(900L)
+      composeTestRule.onNodeWithTag("cart_empty_lottie", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithText("Your cart is empty").performScrollTo().assertIsDisplayed()
+      composeTestRule.onNodeWithTag("browse_menus_button").performScrollTo().assertIsDisplayed()
+    } finally {
       OrderRepository.clearInMemoryOrdersForTest()
     }
   }

@@ -1,8 +1,15 @@
 package com.example.ui.orders
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,10 +53,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
@@ -333,6 +343,7 @@ internal fun OverlappingOrderFoodThumbnails(
 internal fun MinimalistOrderProgressBar(
   status: String,
   paymentStatus: String = "PENDING_VERIFICATION",
+  onReadyClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -348,33 +359,95 @@ internal fun MinimalistOrderProgressBar(
     )
 
   if (isStep3Active) {
+    val waveTransition = rememberInfiniteTransition(label = "ready_humming_signal")
+    val wave1 by waveTransition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1900, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart
+      ),
+      label = "ready_wave_1"
+    )
+    val wave2 by waveTransition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1900, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart,
+        initialStartOffset = StartOffset(950)
+      ),
+      label = "ready_wave_2"
+    )
+
     Box(
       modifier = modifier
         .fillMaxWidth()
         .padding(top = 2.dp),
       contentAlignment = Alignment.Center
     ) {
-      Surface(
-        shape = CircleShape,
-        color = Color.Black,
-        shadowElevation = 2.dp,
-        modifier = Modifier
-          .size(56.dp)
-          .testTag("active_order_ready_badge")
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(84.dp)
       ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier.fillMaxSize()
+        Canvas(
+          modifier = Modifier
+            .fillMaxSize()
+            .testTag("active_order_ready_waves")
         ) {
-          Text(
-            text = "Ready",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            textAlign = TextAlign.Center
-          )
+          val baseRadius = 28.dp.toPx()
+          val maxRadius = (size.minDimension / 2f) - 2.dp.toPx()
+          val strokeWidthPx = 1.6.dp.toPx()
+
+          if (reduceMotion) {
+            drawCircle(
+              color = Color.Black.copy(alpha = 0.14f),
+              radius = baseRadius + (maxRadius - baseRadius) * 0.45f,
+              style = Stroke(width = strokeWidthPx)
+            )
+          } else {
+            listOf(wave1, wave2).forEach { progress ->
+              val eased = 1f - (1f - progress) * (1f - progress)
+              val radius = baseRadius + (maxRadius - baseRadius) * eased
+              val alpha = (1f - progress) * 0.28f
+              if (alpha > 0.01f) {
+                drawCircle(
+                  color = Color.Black.copy(alpha = alpha),
+                  radius = radius,
+                  style = Stroke(width = strokeWidthPx)
+                )
+              }
+            }
+          }
+        }
+
+        Surface(
+          onClick = { onReadyClick?.invoke() },
+          shape = CircleShape,
+          color = Color.Black,
+          shadowElevation = 2.dp,
+          modifier = Modifier
+            .size(56.dp)
+            .semantics {
+              contentDescription = "Order ready. Tap to contact kitchen via WhatsApp or call"
+              role = Role.Button
+            }
+            .testTag("active_order_ready_badge")
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
+          ) {
+            Text(
+              text = "Ready",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color.White,
+              maxLines = 1,
+              softWrap = false,
+              textAlign = TextAlign.Center
+            )
+          }
         }
       }
     }
@@ -483,6 +556,7 @@ internal fun MinimalistOrderProgressBar(
 internal fun ActiveOrderCardView(
   activeOrder: ActiveOrder,
   onShowOrderQr: (() -> Unit)? = null,
+  onReadyClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val dateTimeLabel = remember(activeOrder.createdAtMillis, activeOrder.orderedTime) {
@@ -628,6 +702,7 @@ internal fun ActiveOrderCardView(
       MinimalistOrderProgressBar(
         status = activeOrder.status,
         paymentStatus = activeOrder.paymentStatus,
+        onReadyClick = onReadyClick,
         modifier = Modifier
           .fillMaxWidth()
           .testTag("active_order_progress_bar_${activeOrder.orderNumber}")
@@ -845,7 +920,7 @@ internal fun CompletedOrderCardView(
         .padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // 1. Minimal Header: Order Number on left, compact Delivered status pill on right
+      // 1. Minimal Header: Order Number on left, Date on right (no green frame or Delivered badge)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -863,21 +938,13 @@ internal fun CompletedOrderCardView(
             .padding(end = 8.dp)
             .testTag("completed_order_number_${order.orderNumber}")
         )
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = StatusGreenContainer,
-          border = BorderStroke(1.dp, StatusGreenBorder)
-        ) {
-          Text(
-            text = order.status,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = StatusGreenContent,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-          )
-        }
+        Text(
+          text = dateLabel,
+          fontSize = 11.5.sp,
+          color = CartMutedLabel,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
 
       // 2. Overlapping Horizontal Food Thumbnails + Compact Total
@@ -922,23 +989,12 @@ internal fun CompletedOrderCardView(
         }
       }
 
-      // 3. Minimal Footer: Date on left, compact pill Order Again CTA on right (tap card for details & QR)
+      // 3. Minimal Footer: Compact pill Order Again CTA (tap card for details & QR)
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = dateLabel,
-          fontSize = 11.5.sp,
-          color = CartMutedLabel,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .weight(1f)
-            .padding(end = 12.dp)
-        )
-
         Button(
           onClick = onReorder,
           shape = CircleShape,
@@ -981,7 +1037,10 @@ internal fun CancelledOrderCardView(
   val dateLabel = remember(order.createdAtMillis, order.orderedTime) {
     formatOrderDateTime(order.createdAtMillis, order.orderedTime)
   }
-  val summaryLine = remember(order.items) { formatItemsHeadline(order.items) }
+  val totalPieces = remember(order.items) {
+    val count = order.items.sumOf { it.quantity.coerceAtLeast(1) }
+    if (count > 0) count else 1
+  }
   val reasonText = remember(order.rejectionReason, order.status, order.paymentStatus) {
     order.rejectionReason?.takeIf { it.isNotBlank() }
       ?: if (order.paymentStatus.equals("REJECTED", ignoreCase = true) ||
@@ -995,19 +1054,22 @@ internal fun CancelledOrderCardView(
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
-    shadowElevation = 4.dp,
-    border = BorderStroke(1.dp, StatusRedBorder.copy(alpha = 0.9f)),
+    shadowElevation = 3.dp,
+    border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 20.dp)
       .testTag("cancelled_order_card_${order.orderNumber}")
   ) {
     Column(
-      modifier = Modifier.padding(16.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+      // 1. Minimal Header: Order Number on left, Date & subtle status label on right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1024,138 +1086,89 @@ internal fun CancelledOrderCardView(
             .weight(1f)
             .padding(end = 8.dp)
         )
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = statusStyle.containerColor,
-          border = BorderStroke(1.dp, statusStyle.borderColor)
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Text(
-            text = statusStyle.label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = statusStyle.contentColor,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-              .padding(horizontal = 10.dp, vertical = 3.dp)
-              .testTag("cancelled_order_status_${order.orderNumber}")
-          )
-        }
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        OrderFoodThumbnail(
-          items = order.items,
-          contentDescription = order.items.firstOrNull()?.name ?: "Cancelled order ${order.orderNumber}",
-          size = 58.dp
-        )
-
-        Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-          Text(
-            text = summaryLine,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CartInkPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-          )
           Text(
             text = dateLabel,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             color = CartMutedLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
+          Text(
+            text = statusStyle.label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ErrorRed,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.testTag("cancelled_order_status_${order.orderNumber}")
+          )
         }
       }
 
-      HorizontalDivider(color = CartDividerSubtle)
-
+      // 2. Overlapping Horizontal Food Thumbnails + Compact Total
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = "Total",
-          fontSize = 14.5.sp,
-          fontWeight = FontWeight.Bold,
-          color = CartInkPrimary
+        OverlappingOrderFoodThumbnails(
+          items = order.items,
+          orderNumber = order.orderNumber,
+          modifier = Modifier.testTag("cancelled_order_thumbnail_${order.orderNumber}")
         )
-        Row(verticalAlignment = Alignment.Top) {
-          Text(
-            text = "Tzs",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartCurrencyAccent,
-            modifier = Modifier.padding(top = 2.dp, end = 4.dp)
-          )
-          Text(
-            text = FormatUtils.formatNumber(order.totalSpent),
-            fontSize = 17.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = CartInkPrimary,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
 
-      Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = StatusRedContainer,
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically
+        Column(
+          horizontalAlignment = Alignment.End,
+          verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-          Icon(
-            imageVector = Icons.Default.Cancel,
-            contentDescription = null,
-            tint = ErrorRed,
-            modifier = Modifier.size(16.dp)
-          )
+          Row(verticalAlignment = Alignment.Top) {
+            Text(
+              text = "Tzs",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartCurrencyAccent,
+              modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+            )
+            Text(
+              text = FormatUtils.formatNumber(order.totalSpent),
+              fontSize = 16.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = CartInkPrimary,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
           Text(
-            text = reasonText,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = ErrorRed,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            text = if (totalPieces == 1) "1 item" else "$totalPieces items",
+            fontSize = 11.5.sp,
+            color = CartMutedLabel,
+            maxLines = 1
           )
         }
       }
 
-      OutlinedButton(
-        onClick = onViewDetails,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = 48.dp)
-          .testTag("cancelled_view_details_button_${order.orderNumber}")
+      // 3. Minimal single-line cancellation reason (tap card for full details)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
         Icon(
-          imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+          imageVector = Icons.Default.Cancel,
           contentDescription = null,
-          tint = TextOnSurface,
-          modifier = Modifier.size(16.dp)
+          tint = ErrorRed.copy(alpha = 0.85f),
+          modifier = Modifier.size(14.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-          text = "View Details",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextOnSurface
+          text = reasonText,
+          fontSize = 12.sp,
+          color = TextSubdued,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
         )
       }
     }

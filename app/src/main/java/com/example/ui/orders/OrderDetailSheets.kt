@@ -1,7 +1,13 @@
 package com.example.ui.orders
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,11 +33,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -658,44 +668,24 @@ internal fun RecentOrderDetailPullUpSheet(
             )
           }
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          Surface(
+            shape = CircleShape,
+            color = SurfacePure,
+            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            modifier = Modifier.size(48.dp)
           ) {
-            Surface(
-              shape = RoundedCornerShape(9999.dp),
-              color = Color(0xFFDCFCE7)
+            IconButton(
+              onClick = onDismiss,
+              modifier = Modifier
+                .fillMaxSize()
+                .testTag("close_recent_order_sheet_button")
             ) {
-              Text(
-                text = order.status,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF047857),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Close order details",
+                tint = TextOnSurface,
+                modifier = Modifier.size(20.dp)
               )
-            }
-
-            Surface(
-              shape = CircleShape,
-              color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-              modifier = Modifier.size(48.dp)
-            ) {
-              IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .testTag("close_recent_order_sheet_button")
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Close,
-                  contentDescription = "Close order details",
-                  tint = TextOnSurface,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
             }
           }
         }
@@ -1016,6 +1006,347 @@ internal fun RecentOrderDetailPullUpSheet(
               fontSize = 14.sp,
               fontWeight = FontWeight.Bold,
               color = SurfacePure
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun ReadyOrderContactPullUpSheet(
+  order: ActiveOrder,
+  onDismiss: () -> Unit
+) {
+  BackHandler(onBack = onDismiss)
+
+  val context = LocalContext.current
+  val kitchenPhoneDisplay = "+255 754 000 111"
+  val kitchenPhoneRaw = "255754000111"
+  var contactFeedback by remember(order.orderNumber) { mutableStateOf<String?>(null) }
+
+  fun copyPhoneToClipboard() {
+    runCatching {
+      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+      clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", kitchenPhoneDisplay))
+    }
+  }
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color.Black.copy(alpha = 0.46f))
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+    )
+
+    Surface(
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+      color = BackgroundCream,
+      shadowElevation = 24.dp,
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .widthIn(max = 600.dp)
+        .pointerInput(onDismiss) {
+          var dragDistance = 0f
+          detectVerticalDragGestures(
+            onDragStart = { dragDistance = 0f },
+            onVerticalDrag = { _, dragAmount ->
+              if (dragAmount > 0f) dragDistance += dragAmount
+            },
+            onDragEnd = {
+              if (dragDistance > 110f) onDismiss()
+            }
+          )
+        }
+        .testTag("ready_contact_sheet")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 22.dp, vertical = 14.dp)
+          .padding(bottom = 10.dp)
+      ) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.CenterHorizontally)
+            .width(42.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(9999.dp))
+            .background(BorderMuted)
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = BrandBlue,
+              modifier = Modifier.size(38.dp)
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Text(
+                  text = "Ready",
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = SurfacePure
+                )
+              }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Order ${order.orderNumber} is Ready",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextOnSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "Reach our kitchen to check on your ready meal",
+                fontSize = 12.5.sp,
+                color = TextSubdued,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.width(8.dp))
+
+          Surface(
+            shape = CircleShape,
+            color = SurfacePure,
+            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
+            modifier = Modifier.size(48.dp)
+          ) {
+            IconButton(
+              onClick = onDismiss,
+              modifier = Modifier
+                .fillMaxSize()
+                .testTag("ready_contact_close_button")
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Close",
+                tint = TextOnSurface,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Schedule,
+              contentDescription = null,
+              tint = BrandBlue,
+              modifier = Modifier.size(16.dp)
+            )
+            Text(
+              text = "Kitchen Hours • 6:30 AM – 10:00 PM Daily",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              color = TextSubdued
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 1. WhatsApp Contact Action
+        Surface(
+          onClick = {
+            copyPhoneToClipboard()
+            val message = "Hello Peter Chapati, I am checking on my ready order ${order.orderNumber}."
+            val whatsappUri = Uri.parse("https://wa.me/$kitchenPhoneRaw?text=${Uri.encode(message)}")
+            val opened = runCatching {
+              context.startActivity(
+                Intent(Intent.ACTION_VIEW, whatsappUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              )
+            }.isSuccess
+            contactFeedback = if (opened) {
+              "Opening WhatsApp • Copied $kitchenPhoneDisplay"
+            } else {
+              "WhatsApp unavailable here • Copied $kitchenPhoneDisplay"
+            }
+          },
+          shape = RoundedCornerShape(18.dp),
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ready_contact_whatsapp_button")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = BrandBlue.copy(alpha = 0.08f),
+              modifier = Modifier.size(44.dp)
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.Chat,
+                  contentDescription = "WhatsApp kitchen",
+                  tint = BrandBlue,
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "WhatsApp",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextOnSurface
+              )
+              Text(
+                text = "$kitchenPhoneDisplay • Chat about pickup or delivery",
+                fontSize = 12.sp,
+                color = TextSubdued
+              )
+            }
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = BrandBlue
+            ) {
+              Text(
+                text = "Message",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = SurfacePure,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2. Normal Call Contact Action
+        Surface(
+          onClick = {
+            copyPhoneToClipboard()
+            val dialUri = Uri.parse("tel:+255754000111")
+            val opened = runCatching {
+              context.startActivity(
+                Intent(Intent.ACTION_DIAL, dialUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              )
+            }.isSuccess
+            contactFeedback = if (opened) {
+              "Opening dialer • Copied $kitchenPhoneDisplay"
+            } else {
+              "Phone dialer unavailable • Copied $kitchenPhoneDisplay"
+            }
+          },
+          shape = RoundedCornerShape(18.dp),
+          color = SurfacePure,
+          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ready_contact_call_button")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            Surface(
+              shape = CircleShape,
+              color = BrandBlue.copy(alpha = 0.08f),
+              modifier = Modifier.size(44.dp)
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Default.Phone,
+                  contentDescription = "Call kitchen",
+                  tint = BrandBlue,
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Normal Call",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextOnSurface
+              )
+              Text(
+                text = "$kitchenPhoneDisplay • Direct phone line",
+                fontSize = 12.sp,
+                color = TextSubdued
+              )
+            }
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = BrandBlue
+            ) {
+              Text(
+                text = "Call",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = SurfacePure,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+              )
+            }
+          }
+        }
+
+        if (contactFeedback != null) {
+          Spacer(modifier = Modifier.height(10.dp))
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = BrandBlue.copy(alpha = 0.06f),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("ready_contact_feedback")
+          ) {
+            Text(
+              text = contactFeedback!!,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              color = TextOnSurface,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             )
           }
         }

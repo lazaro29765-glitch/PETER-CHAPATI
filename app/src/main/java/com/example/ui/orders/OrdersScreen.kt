@@ -27,9 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +57,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.OrderRepository
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
@@ -74,6 +77,7 @@ import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.ui.theme.BackgroundCream
@@ -133,6 +137,7 @@ fun OrdersScreen(
   var selectedTrackOrder by remember { mutableStateOf<ActiveOrder?>(null) }
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
   var selectedQrOrder by remember { mutableStateOf<ActiveOrder?>(null) }
+  var selectedReadyContactOrder by remember { mutableStateOf<ActiveOrder?>(null) }
   var isRefreshing by remember { mutableStateOf(false) }
 
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
@@ -446,6 +451,7 @@ fun OrdersScreen(
                                 } else {
                                   null
                                 },
+                                onReadyClick = { selectedReadyContactOrder = order },
                                 modifier = Modifier.staggeredEntrance(
                                   index = if (idx < 4) idx else 1,
                                   triggerKey = order.orderNumber
@@ -464,7 +470,8 @@ fun OrdersScreen(
                       isOffline = !isInternetAvailable,
                       onRetrySync = { OrderRepository.retrySync(context) },
                       onReorder = onReorder,
-                      onViewDetails = { selectedReceiptOrder = it }
+                      onViewDetails = { selectedReceiptOrder = it },
+                      onBrowseMenus = onBrowseMenus
                     )
                   }
 
@@ -531,6 +538,20 @@ fun OrdersScreen(
                 onReorder(pastOrder.id)
               },
               onDismiss = { selectedReceiptOrder = null }
+            )
+          }
+        }
+
+        // Slide-up Kitchen Contact Sheet when Ready button is tapped
+        AnimatedVisibility(
+          visible = selectedReadyContactOrder != null,
+          enter = fadeIn(tween(180)),
+          exit = fadeOut(tween(150))
+        ) {
+          selectedReadyContactOrder?.let { readyOrder ->
+            ReadyOrderContactPullUpSheet(
+              order = readyOrder,
+              onDismiss = { selectedReadyContactOrder = null }
             )
           }
         }
@@ -666,71 +687,106 @@ private fun OrdersTabChip(
 }
 
 @Composable
-fun EmptyActiveOrdersView(
-  onBrowseMenus: () -> Unit,
-  modifier: Modifier = Modifier,
+internal fun EmptySectionLottieView(
+  title: String,
+  guidance: String,
+  actionLabel: String,
+  onAction: () -> Unit,
+  lottieRes: Int = R.raw.empty_state_orders,
+  lottieContentDescription: String = title,
+  lottieTestTag: String,
+  actionTestTag: String,
+  modifier: Modifier = Modifier
 ) {
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+  val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(lottieRes))
+  val animatedProgress by animateLottieCompositionAsState(
+    composition = composition,
+    iterations = LottieConstants.IterateForever,
+    isPlaying = !reduceMotion
+  )
+  val displayProgress = if (reduceMotion) 0.35f else animatedProgress
+
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 24.dp, vertical = 36.dp),
+      .padding(horizontal = 24.dp, vertical = 28.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center
   ) {
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
-        .staggeredEntrance(index = 0)
-        .size(76.dp)
-        .clip(CircleShape)
-        .background(Color(0xFFF3F4F6))
+        .staggeredEntrance(index = 0, triggerKey = lottieTestTag)
+        .size(148.dp)
+        .semantics { contentDescription = lottieContentDescription }
+        .testTag(lottieTestTag)
     ) {
-      Icon(
-        imageVector = Icons.Default.DeliveryDining,
-        contentDescription = "No active orders",
-        tint = BrandBlue,
-        modifier = Modifier.size(40.dp)
+      LottieAnimation(
+        composition = composition,
+        progress = { displayProgress },
+        modifier = Modifier.fillMaxSize()
       )
     }
 
-    Spacer(modifier = Modifier.height(18.dp))
+    Spacer(modifier = Modifier.height(10.dp))
 
     Text(
-      text = "No active orders",
-      fontSize = 20.sp,
+      text = title,
+      fontSize = 19.sp,
       fontWeight = FontWeight.Bold,
       color = TextOnSurface,
       letterSpacing = (-0.4).sp,
-      modifier = Modifier.staggeredEntrance(index = 1)
+      textAlign = TextAlign.Center,
+      modifier = Modifier.staggeredEntrance(index = 1, triggerKey = lottieTestTag)
     )
 
     Spacer(modifier = Modifier.height(8.dp))
 
     Text(
-      text = "Your active order will appear here once you place and confirm your order in the cart.",
-      fontSize = 14.sp,
+      text = guidance,
+      fontSize = 13.5.sp,
       color = TextSubdued,
       textAlign = TextAlign.Center,
       lineHeight = 20.sp,
       modifier = Modifier
-        .staggeredEntrance(index = 2)
-        .padding(horizontal = 16.dp)
+        .staggeredEntrance(index = 2, triggerKey = lottieTestTag)
+        .padding(horizontal = 12.dp)
     )
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(22.dp))
 
     Button(
-      onClick = onBrowseMenus,
+      onClick = onAction,
       shape = RoundedCornerShape(9999.dp),
       colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
       contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
       modifier = Modifier
-        .staggeredEntrance(index = 3)
-        .testTag("orders_browse_menus_button")
+        .defaultMinSize(minHeight = 48.dp)
+        .staggeredEntrance(index = 3, triggerKey = lottieTestTag)
+        .testTag(actionTestTag)
     ) {
-      Text(text = "Browse our menus", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+      Text(text = actionLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
   }
+}
+
+@Composable
+fun EmptyActiveOrdersView(
+  onBrowseMenus: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  EmptySectionLottieView(
+    title = "No active orders",
+    guidance = "Browse the menu, add your favorite chapatis or meals to cart, and checkout to track live progress here.",
+    actionLabel = "Browse our menus",
+    onAction = onBrowseMenus,
+    lottieContentDescription = "No active orders animation",
+    lottieTestTag = "orders_empty_lottie",
+    actionTestTag = "orders_browse_menus_button",
+    modifier = modifier
+  )
 }
 
 @Composable
@@ -740,6 +796,7 @@ private fun CompletedOrdersView(
   onRetrySync: () -> Unit,
   onReorder: (String) -> Unit,
   onViewDetails: (PastOrder) -> Unit,
+  onBrowseMenus: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val groupedOrders = remember(pastOrders) {
@@ -782,47 +839,15 @@ private fun CompletedOrdersView(
     }
 
     if (pastOrders.isEmpty()) {
-      Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePure,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 8.dp)
-      ) {
-        Column(
-          modifier = Modifier.padding(28.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(56.dp)
-              .clip(CircleShape)
-              .background(Color(0xFFECFDF5))
-          ) {
-            Icon(
-              imageVector = Icons.Default.CheckCircle,
-              contentDescription = null,
-              tint = Color(0xFF047857),
-              modifier = Modifier.size(28.dp)
-            )
-          }
-          Text(
-            text = "No completed orders yet",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-          Text(
-            text = "Your delivered orders and receipts will appear here so you can order again anytime.",
-            fontSize = 13.sp,
-            color = TextSubdued,
-            textAlign = TextAlign.Center
-          )
-        }
-      }
+      EmptySectionLottieView(
+        title = "No completed orders yet",
+        guidance = "Once your orders are finished, your receipts and quick reorder options will appear here.",
+        actionLabel = "Browse our menus",
+        onAction = onBrowseMenus,
+        lottieContentDescription = "No completed orders animation",
+        lottieTestTag = "completed_empty_lottie",
+        actionTestTag = "completed_browse_menus_button"
+      )
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         groupedOrders.forEach { (dateHeader, ordersInGroup) ->
@@ -896,55 +921,16 @@ private fun CancelledOrdersView(
     }
 
     if (cancelledOrders.isEmpty()) {
-      Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePure,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 20.dp, vertical = 8.dp)
-      ) {
-        Column(
-          modifier = Modifier.padding(28.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .size(56.dp)
-              .clip(CircleShape)
-              .background(Color(0xFFFEF2F2))
-          ) {
-            Icon(
-              imageVector = Icons.Default.Cancel,
-              contentDescription = null,
-              tint = ErrorRed,
-              modifier = Modifier.size(28.dp)
-            )
-          }
-          Text(
-            text = "No cancelled orders",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-          Text(
-            text = "Orders that are cancelled or rejected will be listed here for your reference.",
-            fontSize = 13.sp,
-            color = TextSubdued,
-            textAlign = TextAlign.Center
-          )
-          Button(
-            onClick = onBrowseMenus,
-            shape = RoundedCornerShape(9999.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
-          ) {
-            Text(text = "Browse menus", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-          }
-        }
-      }
+      EmptySectionLottieView(
+        title = "No cancelled orders",
+        guidance = "You have no cancelled orders. Browse the menu anytime to place a fresh order.",
+        actionLabel = "Browse our menus",
+        onAction = onBrowseMenus,
+        lottieContentDescription = "No cancelled orders animation",
+        lottieTestTag = "cancelled_empty_lottie",
+        actionTestTag = "cancelled_browse_menus_button",
+        modifier = Modifier.padding(horizontal = 20.dp)
+      )
     } else {
       cancelledOrders.forEachIndexed { idx, order ->
         key(order.orderId.ifBlank { order.orderNumber }) {

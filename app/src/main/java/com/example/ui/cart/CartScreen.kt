@@ -69,11 +69,19 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.example.R
 import com.example.data.MenuRepository
 import com.example.data.OrderRepository
 import com.example.data.firebase.AppErrorMapper
@@ -86,6 +94,7 @@ import com.example.model.CartItem
 import com.example.ui.components.AppFloatingBottomBar
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.ScrollRevealContainer
+import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.NavigationTab
 import com.example.util.NetworkConnectivityObserver
@@ -325,6 +334,17 @@ fun EmptyCartView(
         .padding(horizontal = 28.dp),
       contentAlignment = Alignment.Center
     ) {
+      val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+      val emptyCartComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.empty_state_cart)
+      )
+      val emptyCartProgress by animateLottieCompositionAsState(
+        composition = emptyCartComposition,
+        iterations = LottieConstants.IterateForever,
+        isPlaying = !reduceMotion
+      )
+      val displayProgress = if (reduceMotion) 0.35f else emptyCartProgress
+
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -332,14 +352,16 @@ fun EmptyCartView(
         Box(
           modifier = Modifier
             .staggeredEntrance(index = 1)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 12.dp)
+            .size(152.dp)
+            .semantics { contentDescription = "Empty cart" }
+            .testTag("cart_empty_lottie"),
           contentAlignment = Alignment.Center
         ) {
-          Icon(
-            imageVector = Icons.Outlined.ShoppingCart,
-            contentDescription = "Empty cart",
-            tint = PrimaryContainerGreen,
-            modifier = Modifier.size(64.dp)
+          LottieAnimation(
+            composition = emptyCartComposition,
+            progress = { displayProgress },
+            modifier = Modifier.fillMaxSize()
           )
         }
 
@@ -349,16 +371,18 @@ fun EmptyCartView(
           fontWeight = FontWeight.Bold,
           color = TextOnSurface,
           letterSpacing = (-0.5).sp,
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
           modifier = Modifier
             .staggeredEntrance(index = 2)
             .padding(bottom = 10.dp)
         )
 
         Text(
-          text = "Add fresh chapatis, beans, livers or fresh juices from our menu.",
+          text = "Browse the menu and add fresh chapatis, beans, maini, or juices to start your order.",
           fontSize = 14.5.sp,
           color = TextSubdued,
           lineHeight = 20.sp,
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center,
           modifier = Modifier
             .staggeredEntrance(index = 3)
             .padding(bottom = 32.dp)
