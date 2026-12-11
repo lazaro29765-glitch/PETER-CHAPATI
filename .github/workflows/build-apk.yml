@@ -251,7 +251,15 @@ jobs:
 
       - name: Build debug APK
         id: build_apk
-        run: gradle :app:assembleDebug -PciReleaseOptimize -x lintVitalDebug --no-build-cache --stacktrace --no-daemon
+        run: >
+          gradle :app:assembleDebug
+          -PciReleaseOptimize
+          -PciVersionCode="${{ github.run_number }}"
+          -PciVersionName="1.0.${{ github.run_number }}"
+          -x lintVitalDebug
+          --no-build-cache
+          --stacktrace
+          --no-daemon
 
       - name: Verify debug APK
         id: verify_apk
@@ -292,7 +300,11 @@ jobs:
               if arsc.compress_type != 0:
                   print(f"::error::resources.arsc must be Stored uncompressed (got compress_type={arsc.compress_type}).")
                   sys.exit(1)
-          print("Verified APK archive integrity and uncompressed resources.arsc.")
+              for info in z.infolist():
+                  if info.filename.endswith(".so") and info.compress_type != 0:
+                      print(f"::error::Native library {info.filename} must be Stored uncompressed when extractNativeLibs=false (got compress_type={info.compress_type}).")
+                      sys.exit(1)
+          print("Verified APK archive integrity, uncompressed resources.arsc, and uncompressed native libraries.")
           PY
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -306,19 +318,38 @@ jobs:
             exit 1
           fi
 
+          ALIGNED_APK="$(mktemp "${RUNNER_TEMP}/aligned-debug.XXXXXX.apk")"
+          if "$BUILD_TOOLS_DIR/zipalign" --help 2>&1 | grep -q -- '-P'; then
+            "$BUILD_TOOLS_DIR/zipalign" -f -P 16 4 "$APK_PATH" "$ALIGNED_APK"
+          else
+            "$BUILD_TOOLS_DIR/zipalign" -f 4 "$APK_PATH" "$ALIGNED_APK"
+          fi
+          mv -f "$ALIGNED_APK" "$APK_PATH"
+
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks ./debug.keystore \
             --ks-pass pass:android \
             --ks-key-alias androiddebugkey \
             --key-pass pass:android \
+            --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             "$APK_PATH"
           "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK_PATH" >/dev/null
-          echo "Verified 4-byte zip alignment via zipalign."
+          if "$BUILD_TOOLS_DIR/zipalign" --help 2>&1 | grep -q -- '-P'; then
+            "$BUILD_TOOLS_DIR/zipalign" -c -P 16 -v 4 "$APK_PATH" >/dev/null
+            echo "Verified 4-byte and 16KB-page zip alignment via zipalign."
+          else
+            echo "Verified 4-byte zip alignment via zipalign."
+          fi
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH"
           if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
-            "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
+            BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH")"
+            echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^launchable-activity:"
+            if ! echo "$BADGING" | grep -q "^launchable-activity:"; then
+              echo "::error::APK is missing a launchable-activity entry."
+              exit 1
+            fi
           fi
 
           APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"

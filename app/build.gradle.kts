@@ -14,11 +14,13 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val ciVersionCode = (project.findProperty("ciVersionCode") as? String)?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+    val ciVersionName = (project.findProperty("ciVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
     applicationId = "com.aistudio.monarch.bxqa"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = ciVersionCode
+    versionName = ciVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -53,11 +55,12 @@ android {
     debug {
       if (project.hasProperty("ciReleaseOptimize")) {
         isDebuggable = false
+        isCrunchPngs = false
         isMinifyEnabled = true
-        isShrinkResources = true
+        isShrinkResources = false
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         ndk {
-          abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+          abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
       }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
