@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.CartCanvasLight
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ fun SplashScreen(
     contentAlignment = Alignment.Center,
     modifier = modifier
       .fillMaxSize()
-      .background(Color.White)
+      .background(CartCanvasLight)
       .statusBarsPadding()
       .navigationBarsPadding()
       .clickable(onClick = onSplashFinished)

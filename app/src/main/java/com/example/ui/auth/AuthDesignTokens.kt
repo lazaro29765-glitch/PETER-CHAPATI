@@ -1,5 +1,6 @@
 package com.example.ui.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,16 +66,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.CartCanvasLight
 import com.example.ui.theme.ErrorRed
 
 /**
- * Light Blue aesthetic design tokens scoped specifically to Onboarding and Auth screens,
- * matching the ONBOARD AND SIGNUP SCREENS design specification.
+ * Unified canvas background tokens scoped to Onboarding and Auth screens.
  */
 object AuthLightBlueTokens {
-  val SkyTop = Color(0xFFFAFAFA)
-  val SkyMiddle = Color(0xFFF5F5F7)
-  val SkyBottom = Color(0xFFEAECEF)
+  val SkyTop = CartCanvasLight
+  val SkyMiddle = CartCanvasLight
+  val SkyBottom = CartCanvasLight
   val SkyGradient = Brush.verticalGradient(
     colors = listOf(SkyTop, SkyMiddle, SkyBottom)
   )
@@ -112,8 +113,9 @@ fun AuthTopBackPillButton(
 ) {
   Surface(
     shape = CircleShape,
-    color = Color.White.copy(alpha = 0.72f),
+    color = Color.White,
     shadowElevation = 1.dp,
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
     modifier = (if (testTag != null) modifier.testTag(testTag) else modifier)
       .heightIn(min = if (compact) 38.dp else 48.dp)
       .clip(CircleShape)

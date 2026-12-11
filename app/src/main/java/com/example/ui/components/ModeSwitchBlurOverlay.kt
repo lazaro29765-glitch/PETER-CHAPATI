@@ -50,6 +50,7 @@ import com.example.data.UserSessionManager
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartCanvasLight
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -138,9 +139,9 @@ fun ModeSwitchBlurOverlay(
   val scrimBrush = remember {
     Brush.verticalGradient(
       colors = listOf(
-        Color(0xFFFAF8F1).copy(alpha = 0.54f),
+        CartCanvasLight.copy(alpha = 0.54f),
         Color(0xFFF3F4F6).copy(alpha = 0.48f),
-        Color(0xFFFAF8F1).copy(alpha = 0.58f)
+        CartCanvasLight.copy(alpha = 0.58f)
       )
     )
   }
