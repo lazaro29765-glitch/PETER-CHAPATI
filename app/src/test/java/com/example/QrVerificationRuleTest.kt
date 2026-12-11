@@ -298,9 +298,10 @@ class QrVerificationRuleTest : FirestoreEmulatorTestBase() {
       FirebaseFirestoreException.Code.PERMISSION_DENIED,
       writeOutcome.exceptionOrNull()?.unwrapFirestoreException()?.code
     )
-    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA))
-    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "ACCEPTED")))
+    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA))
+    assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "ACCEPTED")))
     assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "READY")))
+    assertTrue(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "OUT_FOR_DELIVERY")))
     assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "PAYMENT_SUBMITTED", paymentStatus = "PENDING_VERIFICATION")))
     assertFalse(OrderQrEligibility.isEligibleForCustomerQr(ordA.copy(status = "REJECTED", paymentStatus = "REJECTED")))
   }

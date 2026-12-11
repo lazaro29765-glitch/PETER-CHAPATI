@@ -185,7 +185,10 @@ fun AdminDashboardScreen(
   // Ensure opaque verification QR tokens exist for all approved/payment-verified orders
   LaunchedEffect(liveOrders) {
     val approvedOrders = liveOrders.filter {
-      com.example.data.firebase.OrderQrEligibility.isEligibleForCustomerQr(it) && it.userId.isNotBlank()
+      com.example.data.firebase.OrderQrEligibility.isEligibleForAdminVerification(
+        it.status,
+        it.paymentStatus
+      ) && it.userId.isNotBlank()
     }
     if (approvedOrders.isNotEmpty()) {
       val qrRepo = QrVerificationRepository(context)

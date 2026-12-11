@@ -98,6 +98,11 @@ object OrderQrEligibility {
     "COMPLETED"
   )
 
+  private val READY_STAGE_STATUSES = setOf(
+    "READY",
+    "OUT_FOR_DELIVERY"
+  )
+
   private val TERMINAL_DENIED_STATUSES = setOf("REJECTED", "CANCELLED")
 
   fun isEligibleForCustomerQr(order: ActiveOrder): Boolean {
@@ -106,7 +111,7 @@ object OrderQrEligibility {
     if (upperStatus in TERMINAL_DENIED_STATUSES || upperPayment == "REJECTED") {
       return false
     }
-    return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
+    return upperStatus in READY_STAGE_STATUSES
   }
 
   fun isEligibleForAdminVerification(

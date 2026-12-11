@@ -177,31 +177,31 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
-  fun ordersScreen_showsOrderQrMiniIconOnAllApprovedAndPaymentVerifiedOrders() {
-    val unapprovedStatuses = listOf(
-      "PENDING_PAYMENT",
-      "PAYMENT_SUBMITTED",
-      "REJECTED",
-      "CANCELLED"
+  fun ordersScreen_showsOrderQrMiniIconOnlyWhenOrderIsInReadyStage() {
+    val preReadyStatuses = listOf(
+      "PENDING_PAYMENT" to "PENDING_VERIFICATION",
+      "PAYMENT_SUBMITTED" to "PENDING_VERIFICATION",
+      "PAYMENT_VERIFIED" to "VERIFIED",
+      "ACCEPTED" to "VERIFIED",
+      "PREPARING" to "VERIFIED",
+      "REJECTED" to "REJECTED",
+      "CANCELLED" to "PENDING_VERIFICATION"
     )
-    val approvedStatuses = listOf(
-      "PAYMENT_VERIFIED",
-      "ACCEPTED",
-      "PREPARING",
+    val readyStatuses = listOf(
       "READY",
       "OUT_FOR_DELIVERY"
     )
 
-    val orders = unapprovedStatuses.mapIndexed { idx, st ->
+    val orders = preReadyStatuses.mapIndexed { idx, (st, pay) ->
       sampleOrder(
         "ORD-UNAPP-$idx",
         status = st,
-        paymentStatus = if (st == "REJECTED") "REJECTED" else "PENDING_VERIFICATION"
+        paymentStatus = pay
       )
-    } + approvedStatuses.mapIndexed { idx, st ->
+    } + readyStatuses.mapIndexed { idx, st ->
       sampleOrder("ORD-APP-$idx", status = st, paymentStatus = "VERIFIED")
     } + listOf(
-      sampleOrder("ORD-APP-REJECTED", status = "PREPARING", paymentStatus = "REJECTED")
+      sampleOrder("ORD-APP-REJECTED", status = "READY", paymentStatus = "REJECTED")
     )
 
     OrderRepository.setInMemoryPastOrdersForTest(
@@ -229,17 +229,17 @@ class QrAndErrorUiRobolectricTest {
       }
     }
 
-    unapprovedStatuses.forEachIndexed { idx, st ->
+    preReadyStatuses.forEachIndexed { idx, (st, _) ->
       if (st == "REJECTED" || st == "CANCELLED") return@forEachIndexed
       composeTestRule.onNodeWithTag("active_order_card_ORD-UNAPP-$idx")
         .performScrollTo()
         .assertIsDisplayed()
       assertTrue(
-        "QR mini icon must NOT appear for unapproved $st",
+        "QR mini icon must NOT appear before ready stage ($st)",
         composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-UNAPP-$idx").fetchSemanticsNodes().isEmpty()
       )
     }
-    approvedStatuses.indices.forEach { idx ->
+    readyStatuses.indices.forEach { idx ->
       composeTestRule.onNodeWithTag("show_order_qr_button_ORD-APP-$idx")
         .performScrollTo()
         .assertIsDisplayed()
@@ -277,14 +277,14 @@ class QrAndErrorUiRobolectricTest {
 
   @Test
   fun clickingShowOrderQr_opensMinimalBrandedQrScreen_withoutPii_andShowsTopRightScanCountWhenScanned() {
-    val cookingOrder = sampleOrder("ORD-QR-777", status = "PREPARING", paymentStatus = "VERIFIED")
+    val readyOrder = sampleOrder("ORD-QR-777", status = "READY", paymentStatus = "VERIFIED")
     val opaqueToken = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdEf"
     var scanCountState by mutableIntStateOf(0)
 
     composeTestRule.setContent {
       PeterChapatiTheme {
         OrdersScreen(
-          activeOrders = listOf(cookingOrder),
+          activeOrders = listOf(readyOrder),
           onNavigateTab = {},
           onBack = {},
           tokenFlowProvider = {
@@ -315,7 +315,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("order_qr_screen_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_order_number").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_status_label").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Ready", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_image").assertIsDisplayed()
     val qrContainerBounds = composeTestRule.onNodeWithTag("order_qr_container").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     val maxCompactPx = with(composeTestRule.density) { 172.dp.toPx() }
@@ -817,7 +817,7 @@ class QrAndErrorUiRobolectricTest {
       orderNumber = "ORD-ADDR-1",
       refNumber = "ORD-ADDR-1",
       orderedTime = "12:15 PM",
-      status = "PREPARING",
+      status = "READY",
       items = listOf(
         CartItem(
           id = "chapati",
@@ -1479,25 +1479,27 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.onAllNodesWithTag("active_order_status_ORD-COOK-101", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
     )
 
-    // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati animation
+    // Stage 1: Placed — 3 steps are Placed, Cooking, Ready (Accepted removed), no chapati animation, NO QR button yet
     composeTestRule.onNodeWithTag("timeline_step_placed_label", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("timeline_step_cooking_label", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Cooking", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("timeline_step_ready_label", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-COOK-101", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Accepted").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Stage 2: Admin accepts / prepares order -> Cooking step highlights without chapati-flipping loader card
+    // Stage 2: Admin accepts / prepares order -> Cooking step highlights without chapati-flipping loader card, STILL NO QR button
     currentStatus = "PREPARING"
     currentPaymentStatus = "VERIFIED"
     composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(300L)
 
     composeTestRule.onNodeWithTag("timeline_step_cooking_label", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-COOK-101", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_stage_card").fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Stage 3: Admin confirms done (READY) -> progress bar disappears immediately & centered circular Ready badge appears
+    // Stage 3: Admin confirms done (READY) -> progress bar disappears immediately, centered circular Ready badge AND QR button appear
     currentStatus = "READY"
     composeTestRule.mainClock.advanceTimeByFrame()
     composeTestRule.waitForIdle()
@@ -1505,6 +1507,14 @@ class QrAndErrorUiRobolectricTest {
     assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_placed_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_cooking_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("timeline_step_ready_label", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+
+    val readyCardBounds = composeTestRule.onNodeWithTag("active_order_card_ORD-COOK-101").fetchSemanticsNode().boundsInRoot
+    val readyThumbBounds = composeTestRule.onNodeWithTag("active_order_thumbnail_ORD-COOK-101", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val readyQrBounds = composeTestRule.onNodeWithTag("show_order_qr_button_ORD-COOK-101", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue("QR icon must sit at the top right of the ready card", readyQrBounds.left > readyCardBounds.center.x && readyQrBounds.top < readyThumbBounds.top)
+    assertTrue("QR icon must fill the 48dp touch target", readyQrBounds.width >= 120f && readyQrBounds.height >= 120f)
 
     val containerBounds = composeTestRule.onNodeWithTag("active_order_progress_bar_ORD-COOK-101", useUnmergedTree = true)
       .assertIsDisplayed()
@@ -1665,9 +1675,10 @@ class QrAndErrorUiRobolectricTest {
       thumb1Bounds.left > thumb0Bounds.left && thumb1Bounds.left < thumb0Bounds.right)
 
     val progressBounds = composeTestRule.onNodeWithTag("active_order_progress_bar_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    val qrBounds = composeTestRule.onNodeWithTag("show_order_qr_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    assertTrue("QR icon must sit at the top right of the card", qrBounds.left > cardBounds.center.x && qrBounds.top < thumbBounds.top)
-    assertTrue("QR icon must fill the 48dp touch target", qrBounds.width >= 120f && qrBounds.height >= 120f)
+    assertTrue(
+      "QR icon must NOT appear while #0002 is still Cooking",
+      composeTestRule.onAllNodesWithTag("show_order_qr_button_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+    )
     assertTrue("Minimalistic progress bar sits cleanly below thumbnails", progressBounds.top > thumbBounds.bottom)
     assertTrue(composeTestRule.onAllNodesWithTag("track_order_button_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Track Order", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
