@@ -311,7 +311,7 @@ fun AdminBannerEditorDialog(
               .fillMaxWidth()
               .padding(horizontal = if (isFullScreenWidth) 0.dp else 4.dp)
               .height(bannerHeightDp.coerceIn(136, 220).dp)
-              .clip(RoundedCornerShape(if (isFullScreenWidth) 0.dp else 22.dp))
+              .clip(RoundedCornerShape(22.dp))
               .background(previewBg)
               .clipToBounds()
               .testTag("admin_banner_live_preview")

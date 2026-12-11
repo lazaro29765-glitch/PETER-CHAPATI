@@ -127,18 +127,13 @@ class CustomerFixesRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
-    // 1. "Delivering to" is removed; current location appears cleanly and framelessly without dropdown click action
+    // 1. "Delivering to" and location row are removed; clean "Are you hungry? Order now." prompt appears instead
     assertEquals(0, composeTestRule.onAllNodesWithText("Delivering to").fetchSemanticsNodes().size)
-    val locationRowNode = composeTestRule.onNodeWithTag("location_selector_row")
+    assertEquals(0, composeTestRule.onAllNodesWithTag("location_selector_row").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("home_current_location_text", useUnmergedTree = true).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("home_hungry_prompt", useUnmergedTree = true)
       .assertIsDisplayed()
-      .fetchSemanticsNode()
-    assertFalse(
-      "Location row should not be clickable/dropdown",
-      SemanticsActions.OnClick in locationRowNode.config
-    )
-    composeTestRule.onNodeWithTag("home_current_location_text", useUnmergedTree = true)
-      .assertIsDisplayed()
-      .assertTextEquals("Mikocheni B, Dar es Salaam")
+      .assertTextEquals("Are you hungry? Order now.")
 
     // 2. Banner starts on first banner and responds immediately to swipe left and swipe right
     val banners = StorefrontConfigRepository.promoBannersFlow.value
@@ -878,6 +873,16 @@ class CustomerFixesRobolectricTest {
     assertTrue("Third product must sit below row 1", thirdBounds.top >= firstBounds.bottom)
     assertEquals(firstBounds.left, thirdBounds.left, 1f)
     assertEquals(firstBounds.width, thirdBounds.width, 2f)
+
+    // Subtitle descriptions are removed from signature menu cards and food images are enlarged (taller than 4:3)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Flaky pan-griddled flatbread", useUnmergedTree = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Slow-cooked spiced beans with coconut milk", useUnmergedTree = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Warm cardamom doughnuts", useUnmergedTree = true).fetchSemanticsNodes().size)
+    val firstImageBounds = composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Product image should be enlarged (height=${firstImageBounds.height} >= width=${firstImageBounds.width})",
+      firstImageBounds.height >= firstImageBounds.width
+    )
   }
 
   @Test
@@ -938,5 +943,20 @@ class CustomerFixesRobolectricTest {
     composeTestRule.mainClock.advanceTimeBy(2200L)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("promo_banner_banner_fast_next").assertIsDisplayed()
+  }
+
+  @Test
+  fun promoBanners_normalizeLegacyBlueColorsToBlack_andKeepRoundedCorners() {
+    assertEquals("#141414", StorefrontConfigRepository.normalizeColorHex("#2563EB"))
+    assertEquals("#141414", StorefrontConfigRepository.normalizeColorHex("#1D4ED8"))
+    assertEquals("#141414", StorefrontConfigRepository.normalizeColorHex("#0F172A"))
+    assertEquals(
+      com.example.ui.components.BannerBrandFullBlue,
+      com.example.ui.components.resolveBannerBackgroundColor(isFullBlue = false, backgroundColorHex = "#2563EB")
+    )
+    assertEquals(
+      com.example.ui.components.BannerBrandFullBlue,
+      com.example.ui.components.resolveBannerBackgroundColor(isFullBlue = false, backgroundColorHex = "#0F172A")
+    )
   }
 }

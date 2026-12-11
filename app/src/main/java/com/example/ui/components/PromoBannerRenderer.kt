@@ -47,7 +47,7 @@ data class BannerColorPreset(
 val BANNER_COLOR_PRESETS = listOf(
   BannerColorPreset("Full Black", "#141414"),
   BannerColorPreset("Emerald", "#0F5338"),
-  BannerColorPreset("Deep Navy", "#0F172A"),
+  BannerColorPreset("Charcoal", "#1F2937"),
   BannerColorPreset("Sunset", "#D95B16"),
   BannerColorPreset("Plum", "#7C2D6D"),
   BannerColorPreset("Cream", "#F7EFE5")
@@ -56,7 +56,12 @@ val BANNER_COLOR_PRESETS = listOf(
 fun resolveBannerBackgroundColor(isFullBlue: Boolean, backgroundColorHex: String): Color {
   if (isFullBlue) return BannerBrandFullBlue
   return try {
-    Color(android.graphics.Color.parseColor(StorefrontConfigRepository.normalizeColorHex(backgroundColorHex)))
+    val normalized = StorefrontConfigRepository.normalizeColorHex(backgroundColorHex)
+    val parsed = android.graphics.Color.parseColor(normalized)
+    val red = android.graphics.Color.red(parsed)
+    val green = android.graphics.Color.green(parsed)
+    val blue = android.graphics.Color.blue(parsed)
+    if (blue > red + 14 && blue > green) BannerBrandFullBlue else Color(parsed)
   } catch (_: Exception) {
     BannerBrandFullBlue
   }

@@ -829,9 +829,17 @@ object StorefrontConfigRepository {
   fun normalizeColorHex(raw: String?, fallback: String = BRAND_FULL_BLUE_HEX): String {
     val clean = raw?.trim().orEmpty()
     val withHash = if (clean.startsWith("#")) clean else "#$clean"
-    return if (Regex("^#[0-9A-Fa-f]{6}$").matches(withHash)) {
-      withHash.uppercase()
-    } else {
+    if (!Regex("^#[0-9A-Fa-f]{6}$").matches(withHash)) {
+      return fallback
+    }
+    val upper = withHash.uppercase()
+    return try {
+      val parsed = android.graphics.Color.parseColor(upper)
+      val red = android.graphics.Color.red(parsed)
+      val green = android.graphics.Color.green(parsed)
+      val blue = android.graphics.Color.blue(parsed)
+      if (blue > red + 14 && blue > green) BRAND_FULL_BLUE_HEX else upper
+    } catch (_: Exception) {
       fallback
     }
   }

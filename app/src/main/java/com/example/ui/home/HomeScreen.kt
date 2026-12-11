@@ -82,9 +82,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -509,30 +512,40 @@ fun HomeTopHeader(
 
     Spacer(modifier = Modifier.height(6.dp))
 
-    // 2. Frameless, borderless current location directly on app background below username
+    // 2. Clean hunger prompt directly on app background below username
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
       modifier = Modifier
         .fillMaxWidth()
         .staggeredEntrance(index = 1)
         .padding(horizontal = 4.dp, vertical = 2.dp)
-        .testTag("location_selector_row")
+        .testTag("home_hungry_prompt_row")
     ) {
-      Icon(
-        imageVector = Icons.Default.LocationOn,
-        contentDescription = "Current location",
-        tint = BrandBlue,
-        modifier = Modifier.size(16.dp)
-      )
       Text(
-        text = currentLocation,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        color = TextSubdued,
+        text = buildAnnotatedString {
+          withStyle(
+            SpanStyle(
+              color = Color.Black,
+              fontWeight = FontWeight.Bold
+            )
+          ) {
+            append("Are you hungry?")
+          }
+          append(" ")
+          withStyle(
+            SpanStyle(
+              color = Color(0xFF6B7280),
+              fontWeight = FontWeight.Medium
+            )
+          ) {
+            append("Order now.")
+          }
+        },
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.testTag("home_current_location_text")
+        modifier = Modifier.testTag("home_hungry_prompt")
       )
     }
   }
@@ -689,24 +702,13 @@ fun PromoBannerCarousel(
     animationSpec = tween(durationMillis = 280),
     label = "banner_h_padding"
   )
-  val containerCorner by animateDpAsState(
-    targetValue = if (currentBanner.isFullScreenWidth) 0.dp else 24.dp,
-    animationSpec = tween(durationMillis = 280),
-    label = "banner_corner"
-  )
+  val bannerCorner = 24.dp
   val containerHeight by animateDpAsState(
     targetValue = currentBanner.bannerHeightDp.coerceIn(136, 240).dp,
     animationSpec = tween(durationMillis = 280),
     label = "banner_height"
   )
-  val containerBgColor by animateColorAsState(
-    targetValue = com.example.ui.components.resolveBannerBackgroundColor(
-      isFullBlue = currentBanner.isFullBlue,
-      backgroundColorHex = currentBanner.backgroundColorHex
-    ),
-    animationSpec = tween(durationMillis = 320),
-    label = "banner_bg"
-  )
+  val bannerBlackBg = com.example.ui.components.BannerBrandFullBlue
 
   Column(
     modifier = modifier.fillMaxWidth(),
@@ -717,8 +719,8 @@ fun PromoBannerCarousel(
         .padding(horizontal = containerPadding)
         .fillMaxWidth()
         .height(containerHeight)
-        .clip(RoundedCornerShape(containerCorner))
-        .background(containerBgColor)
+        .clip(RoundedCornerShape(bannerCorner))
+        .background(bannerBlackBg)
         .testTag("promo_banner_fixed_container")
     ) {
       HorizontalPager(
@@ -732,20 +734,21 @@ fun PromoBannerCarousel(
       ) { pageIndex ->
         val banner = banners[pageIndex % banners.size]
         val isCurrentBannerPage = (pagerState.currentPage % banners.size) == (pageIndex % banners.size)
-        val pageBg = com.example.ui.components.resolveBannerBackgroundColor(
-          isFullBlue = banner.isFullBlue,
-          backgroundColorHex = banner.backgroundColorHex
+        val forcedBlackSpec = banner.toRenderSpec().copy(
+          isFullBlue = true,
+          backgroundColorHex = com.example.data.StorefrontConfigRepository.BRAND_FULL_BLUE_HEX
         )
 
         Box(
           modifier = Modifier
             .fillMaxSize()
-            .background(pageBg)
+            .clip(RoundedCornerShape(bannerCorner))
+            .background(bannerBlackBg)
             .clipToBounds()
             .testTag("promo_banner_${banner.id}")
         ) {
           com.example.ui.components.PromoBannerSlideContent(
-            banner = banner.toRenderSpec(),
+            banner = forcedBlackSpec,
             isCurrentPage = isCurrentBannerPage,
             onOrderNowClick = { onOrderNowClick(banner) },
             deliveryLottieTestTag = "promo_banner_delivery_lottie",
@@ -763,7 +766,6 @@ fun PromoBannerCarousel(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
-      val dotActiveColor = if (currentBanner.isFullBlue) BrandBlue else containerBgColor
       banners.indices.forEach { index ->
         val isSelected = activeBannerIndex == index
         Box(
@@ -772,7 +774,7 @@ fun PromoBannerCarousel(
             .width(if (isSelected) 18.dp else 6.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(
-              if (isSelected) dotActiveColor else Color(0xFFCBD5E1)
+              if (isSelected) bannerBlackBg else Color(0xFFCBD5E1)
             )
             .clickable {
               val currentMod = pagerState.currentPage % banners.size
@@ -931,13 +933,13 @@ fun ProductCard(
     Column(
       modifier = Modifier
         .fillMaxHeight()
-        .padding(10.dp)
+        .padding(8.dp)
     ) {
-      // Balanced 4:3 food showcase image for 2-column grid cards
+      // Enlarged food showcase image for 2-column grid cards
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .aspectRatio(4f / 3f)
+          .aspectRatio(0.95f)
           .clip(ProductImageShape)
           .background(CategoryChipBg)
           .onGloballyPositioned { coords ->
@@ -963,22 +965,11 @@ fun ProductCard(
         fontWeight = FontWeight.Bold,
         color = TextOnSurface,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-
-      // Subtitle
-      Text(
-        text = item.subtitle,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
-        fontWeight = FontWeight.Normal,
-        color = TextSubdued,
-        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 2.dp)
+        modifier = Modifier.padding(horizontal = 2.dp)
       )
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(6.dp))
       Spacer(modifier = Modifier.weight(1f))
 
       // Price & Add Button Row
