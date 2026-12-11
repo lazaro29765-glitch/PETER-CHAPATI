@@ -441,7 +441,6 @@ fun OrdersScreen(
                             key(order.orderId.ifBlank { order.orderNumber }) {
                               ActiveOrderCardView(
                                 activeOrder = order,
-                                onTrackOrder = { selectedTrackOrder = order },
                                 onShowOrderQr = if (com.example.data.firebase.OrderQrEligibility.isEligibleForCustomerQr(order)) {
                                   { selectedQrOrder = order }
                                 } else {

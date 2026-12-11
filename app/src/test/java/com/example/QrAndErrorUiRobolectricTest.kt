@@ -1557,6 +1557,28 @@ class QrAndErrorUiRobolectricTest {
       orderNumber = "#0002",
       status = "PREPARING",
       paymentStatus = "VERIFIED"
+    ).copy(
+      items = listOf(
+        com.example.model.CartItem(
+          id = "chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Flaky chapati",
+          unitPrice = 1000,
+          quantity = 2,
+          imageRes = R.drawable.food_chapati
+        ),
+        com.example.model.CartItem(
+          id = "beans",
+          menuItemCode = "beans",
+          name = "Beans",
+          description = "Spiced beans",
+          unitPrice = 3000,
+          quantity = 1,
+          imageRes = R.drawable.food_beans
+        )
+      ),
+      totalSpent = 5000
     )
     val cancelledOrder = sampleOrder(
       orderNumber = "#0003",
@@ -1606,38 +1628,38 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("tab_completed_orders").assertIsDisplayed()
     composeTestRule.onNodeWithTag("tab_cancelled_orders").assertIsDisplayed()
 
-    // Active tab shows prominent order cards immediately (Order #0001, Order #0002) without top-right status frame
+    // Active tab shows minimalistic order cards (Order #0001, Order #0002) without Track Order CTA
     composeTestRule.onNodeWithTag("active_order_number_#0001", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0001", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("active_order_thumbnail_#0001", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("active_order_total_#0001", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("track_order_button_#0001", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("active_order_progress_bar_#0001", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("track_order_button_#0001", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
 
     val cardBounds = composeTestRule.onNodeWithTag("active_order_card_#0002").performScrollTo().fetchSemanticsNode().boundsInRoot
     composeTestRule.onNodeWithTag("active_order_number_#0002", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_status_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     val thumbBounds = composeTestRule.onNodeWithTag("active_order_thumbnail_#0002", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-    val trackBounds = composeTestRule.onNodeWithTag("track_order_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val thumb0Bounds = composeTestRule.onNodeWithTag("active_order_thumbnail_item_#0002_0", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val thumb1Bounds = composeTestRule.onNodeWithTag("active_order_thumbnail_item_#0002_1", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertEquals(thumb0Bounds.top, thumb1Bounds.top, 2f)
+    assertTrue("Food thumbnails must overlap horizontally (thumb1.left=${thumb1Bounds.left} between thumb0.left=${thumb0Bounds.left} and thumb0.right=${thumb0Bounds.right})",
+      thumb1Bounds.left > thumb0Bounds.left && thumb1Bounds.left < thumb0Bounds.right)
+
+    val progressBounds = composeTestRule.onNodeWithTag("active_order_progress_bar_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     val qrBounds = composeTestRule.onNodeWithTag("show_order_qr_button_#0002", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     assertTrue("QR icon must sit at the top right of the card", qrBounds.left > cardBounds.center.x && qrBounds.top < thumbBounds.top)
     assertTrue("QR icon must fill the 48dp touch target", qrBounds.width >= 120f && qrBounds.height >= 120f)
-    assertTrue("Minimalist Track Order CTA sits cleanly at bottom of card", trackBounds.top > thumbBounds.bottom)
+    assertTrue("Minimalistic progress bar sits cleanly below thumbnails", progressBounds.top > thumbBounds.bottom)
+    assertTrue(composeTestRule.onAllNodesWithTag("track_order_button_#0002", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Track Order", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithText("Delivery to:", substring = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("order_cooking_chapati_loader").fetchSemanticsNodes().isEmpty())
 
-    // Clicking Track Order opens the pull-up order tracking & details sheet with Close + QR icon (no "Show QR" text)
-    composeTestRule.onNodeWithTag("track_order_button_#0002").performScrollTo().performClick()
+    // Tapping the active card does NOT open Track Order sheet
+    composeTestRule.onNodeWithTag("active_order_card_#0002").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("active_order_detail_sheet").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_detail_order_number").assertTextEquals("#0002")
-    assertTrue(
-      "Pop-up must not repeat 'Show QR' text",
-      composeTestRule.onAllNodesWithText("Show QR", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
-    )
-    composeTestRule.onNodeWithTag("active_order_detail_close_button").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("active_order_detail_qr_button").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("close_active_order_sheet_button").performClick()
-    composeTestRule.waitForIdle()
+    assertTrue(composeTestRule.onAllNodesWithTag("active_order_detail_sheet").fetchSemanticsNodes().isEmpty())
 
     // Switch to Completed tab: shows Order #0004, Delivered badge, and Order Again CTA
     composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()

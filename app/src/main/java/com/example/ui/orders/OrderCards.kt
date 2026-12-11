@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -237,25 +239,231 @@ internal fun OrderFoodThumbnail(
 }
 
 @Composable
+internal fun OverlappingOrderFoodThumbnails(
+  items: List<CartItem>,
+  orderNumber: String,
+  thumbSize: Dp = 46.dp,
+  overlapOffset: Dp = 28.dp,
+  maxVisible: Int = 5,
+  modifier: Modifier = Modifier
+) {
+  val displayItems = remember(items, maxVisible) {
+    if (items.isEmpty()) {
+      listOf(
+        CartItem(
+          id = "fallback",
+          menuItemCode = "chapati",
+          name = "Order item",
+          description = "",
+          unitPrice = 0,
+          quantity = 1,
+          imageRes = R.drawable.food_chapati
+        )
+      )
+    } else {
+      items.take(maxVisible)
+    }
+  }
+  val overflowCount = (items.size - maxVisible).coerceAtLeast(0)
+  val slotCount = displayItems.size + if (overflowCount > 0) 1 else 0
+  val totalWidth = thumbSize + overlapOffset * (slotCount - 1).coerceAtLeast(0)
+
+  Box(
+    modifier = modifier
+      .width(totalWidth)
+      .height(thumbSize)
+  ) {
+    displayItems.forEachIndexed { idx, item ->
+      val fallbackRes = remember(item.menuItemCode, item.imageRes) {
+        item.imageRes.takeIf { it != 0 }
+          ?: MenuRepository.getImageResForCode(item.menuItemCode)
+      }
+      val resolvedUrl = remember(item.imageUrl, item.menuItemCode) {
+        item.imageUrl ?: MenuRepository.getImageUrlForCode(item.menuItemCode)
+      }
+      Surface(
+        shape = CircleShape,
+        color = CartSoftControlBg,
+        border = BorderStroke(2.dp, SurfacePure),
+        shadowElevation = 1.dp,
+        modifier = Modifier
+          .offset(x = overlapOffset * idx)
+          .size(thumbSize)
+          .zIndex(idx.toFloat())
+          .testTag("active_order_thumbnail_item_${orderNumber}_$idx")
+      ) {
+        MenuFoodImage(
+          imageRes = fallbackRes,
+          imageUrl = resolvedUrl,
+          contentDescription = item.name,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+        )
+      }
+    }
+
+    if (overflowCount > 0) {
+      Surface(
+        shape = CircleShape,
+        color = CartInkPrimary,
+        border = BorderStroke(2.dp, SurfacePure),
+        shadowElevation = 1.dp,
+        modifier = Modifier
+          .offset(x = overlapOffset * displayItems.size)
+          .size(thumbSize)
+          .zIndex(displayItems.size.toFloat())
+      ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Text(
+            text = "+$overflowCount",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = SurfacePure,
+            maxLines = 1
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+internal fun MinimalistOrderProgressBar(
+  status: String,
+  paymentStatus: String = "PENDING_VERIFICATION",
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
+
+  val isStep3Active = status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
+  val isTerminalNegative = status in listOf("REJECTED", "CANCELLED") || paymentStatus == "REJECTED"
+  val isStep2Active = !isTerminalNegative && (
+    paymentStatus == "VERIFIED" ||
+      status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
+    )
+
+  val targetFraction = when {
+    isStep3Active -> 1.0f
+    isStep2Active -> 0.50f
+    else -> 0.12f
+  }
+  val animatedFraction by animateFloatAsState(
+    targetValue = targetFraction,
+    animationSpec = tween(durationMillis = if (reduceMotion) 1 else 420),
+    label = "minimalist_order_progress_fraction"
+  )
+
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(7.dp)
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(10.dp),
+      contentAlignment = Alignment.CenterStart
+    ) {
+      // Track background
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(4.dp)
+          .clip(RoundedCornerShape(9999.dp))
+          .background(Color(0xFFE5E7EB))
+      )
+      // Active fill
+      Box(
+        modifier = Modifier
+          .fillMaxWidth(animatedFraction.coerceIn(0f, 1f))
+          .height(4.dp)
+          .clip(RoundedCornerShape(9999.dp))
+          .background(BrandBlue)
+      )
+      // Minimal step dots
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(BrandBlue)
+        )
+        Box(
+          modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(if (isStep2Active) BrandBlue else Color(0xFFD1D5DB))
+        )
+        Box(
+          modifier = Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(if (isStep3Active) BrandBlue else Color(0xFFD1D5DB))
+        )
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Text(
+        text = "Placed",
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = BrandBlue,
+        textAlign = TextAlign.Start,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("timeline_step_placed_label")
+      )
+      Text(
+        text = "Cooking",
+        fontSize = 11.sp,
+        fontWeight = if (isStep2Active) FontWeight.Bold else FontWeight.Medium,
+        color = if (isStep2Active) BrandBlue else TextSubdued,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("timeline_step_cooking_label")
+      )
+      Text(
+        text = "Ready",
+        fontSize = 11.sp,
+        fontWeight = if (isStep3Active) FontWeight.Bold else FontWeight.Medium,
+        color = if (isStep3Active) BrandBlue else TextSubdued,
+        textAlign = TextAlign.End,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("timeline_step_ready_label")
+      )
+    }
+  }
+}
+
+@Composable
 internal fun ActiveOrderCardView(
   activeOrder: ActiveOrder,
-  onTrackOrder: () -> Unit,
   onShowOrderQr: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val dateTimeLabel = remember(activeOrder.createdAtMillis, activeOrder.orderedTime) {
     formatOrderDateTime(activeOrder.createdAtMillis, activeOrder.orderedTime)
   }
-  val leadItem = remember(activeOrder.items) { activeOrder.items.firstOrNull() }
-  val leadItemAmount = remember(leadItem, activeOrder.totalSpent) {
-    leadItem?.totalPrice ?: activeOrder.totalSpent
+  val totalPieces = remember(activeOrder.items) {
+    activeOrder.items.sumOf { it.quantity.coerceAtLeast(1) }.coerceAtLeast(1)
   }
 
   Surface(
-    onClick = onTrackOrder,
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
-    shadowElevation = 5.dp,
+    shadowElevation = 3.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
@@ -265,10 +473,10 @@ internal fun ActiveOrderCardView(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // 1. Header: "Order #XXXX" on left + timestamp & standalone black QR icon at top right
+      // 1. Minimal Header: Order Number (+ optional Dine-In) on left, Date & standalone QR icon on right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -283,7 +491,7 @@ internal fun ActiveOrderCardView(
         ) {
           Text(
             text = "Order ${activeOrder.orderNumber}",
-            fontSize = 17.sp,
+            fontSize = 16.5.sp,
             fontWeight = FontWeight.ExtraBold,
             color = CartInkPrimary,
             maxLines = 1,
@@ -293,14 +501,14 @@ internal fun ActiveOrderCardView(
           if (activeOrder.isDineIn) {
             Surface(
               shape = RoundedCornerShape(9999.dp),
-              color = BrandBlue.copy(alpha = 0.10f)
+              color = BrandBlue.copy(alpha = 0.09f)
             ) {
               Text(
                 text = "Dine-In",
-                fontSize = 10.5.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = BrandBlue,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
               )
             }
           }
@@ -312,7 +520,7 @@ internal fun ActiveOrderCardView(
         ) {
           Text(
             text = dateTimeLabel,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             color = CartMutedLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -332,63 +540,33 @@ internal fun ActiveOrderCardView(
                 imageVector = Icons.Default.QrCode2,
                 contentDescription = "Show order QR code",
                 tint = Color.Black,
-                modifier = Modifier.size(46.dp)
+                modifier = Modifier.size(44.dp)
               )
             }
           }
         }
       }
 
-      // 2. Circular Food Thumbnail + Lead Item Name + Quantity/Subtitle + Orange Tzs Price
+      // 2. Overlapping Horizontal Food Thumbnails + Compact Total
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        OrderFoodThumbnail(
+        OverlappingOrderFoodThumbnails(
           items = activeOrder.items,
-          contentDescription = leadItem?.name ?: "Order ${activeOrder.orderNumber} food",
-          size = 64.dp,
+          orderNumber = activeOrder.orderNumber,
           modifier = Modifier.testTag("active_order_thumbnail_${activeOrder.orderNumber}")
         )
 
         Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(3.dp)
+          horizontalAlignment = Alignment.End,
+          verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-          Text(
-            text = leadItem?.name ?: "Order ${activeOrder.orderNumber}",
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartInkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-
-          val detailLine = remember(activeOrder.items, leadItem) {
-            if (leadItem == null) {
-              "Order items"
-            } else if (activeOrder.items.size == 1) {
-              val note = leadItem.selectedOption?.takeIf { it.isNotBlank() } ?: leadItem.description
-              if (note.isNotBlank()) "·${leadItem.quantity} · $note" else "·${leadItem.quantity} items"
-            } else {
-              val others = activeOrder.items.drop(1).take(2).joinToString(", ") { "${it.quantity}x ${it.name}" }
-              val extraCount = activeOrder.items.size - 3
-              val suffix = if (extraCount > 0) " +$extraCount more" else ""
-              "·${leadItem.quantity} + $others$suffix"
-            }
-          }
-          Text(
-            text = detailLine,
-            fontSize = 12.5.sp,
-            color = CartMutedLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-
-          Spacer(modifier = Modifier.height(2.dp))
-
-          Row(verticalAlignment = Alignment.Top) {
+          Row(
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.testTag("active_order_total_${activeOrder.orderNumber}")
+          ) {
             Text(
               text = "Tzs",
               fontSize = 11.sp,
@@ -397,113 +575,31 @@ internal fun ActiveOrderCardView(
               modifier = Modifier.padding(top = 2.dp, end = 3.dp)
             )
             Text(
-              text = FormatUtils.formatNumber(leadItemAmount),
+              text = FormatUtils.formatNumber(activeOrder.totalSpent),
               fontSize = 16.5.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = CartInkPrimary
-            )
-          }
-        }
-      }
-
-      HorizontalDivider(color = CartDividerSubtle)
-
-      // 3. Total Row (matching My Orders card layout)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Total",
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Bold,
-          color = CartInkPrimary
-        )
-        Row(
-          verticalAlignment = Alignment.Top,
-          modifier = Modifier.testTag("active_order_total_${activeOrder.orderNumber}")
-        ) {
-          Text(
-            text = "Tzs",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartCurrencyAccent,
-            modifier = Modifier.padding(top = 3.dp, end = 4.dp)
-          )
-          Text(
-            text = FormatUtils.formatNumber(activeOrder.totalSpent),
-            fontSize = 18.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = CartInkPrimary,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
-
-      // 4. Smooth Visual 3-Step Order Progress Tracker (Placed -> Cooking -> Ready)
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = CartSoftControlBg.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        TimelineTracker(
-          status = activeOrder.status,
-          paymentStatus = activeOrder.paymentStatus,
-          isDineIn = activeOrder.isDineIn,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-        )
-      }
-
-      // 5. Minimalist Track Order Action matching card UI design
-      OutlinedButton(
-        onClick = onTrackOrder,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
-        colors = ButtonDefaults.outlinedButtonColors(
-          containerColor = CartSoftControlBg.copy(alpha = 0.55f),
-          contentColor = CartInkPrimary
-        ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 48.dp)
-          .testTag("track_order_button_${activeOrder.orderNumber}")
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-              contentDescription = null,
-              tint = CartInkPrimary,
-              modifier = Modifier.size(16.dp)
-            )
-            Text(
-              text = "Track Order",
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.SemiBold,
               color = CartInkPrimary,
               maxLines = 1,
               softWrap = false
             )
           }
-          Icon(
-            imageVector = Icons.Default.ChevronRight,
-            contentDescription = null,
-            tint = CartMutedLabel,
-            modifier = Modifier.size(18.dp)
+          Text(
+            text = if (totalPieces == 1) "1 item" else "$totalPieces items",
+            fontSize = 11.5.sp,
+            color = CartMutedLabel,
+            maxLines = 1
           )
         }
       }
+
+      // 3. Minimalistic Progress Bar (Placed -> Cooking -> Ready)
+      MinimalistOrderProgressBar(
+        status = activeOrder.status,
+        paymentStatus = activeOrder.paymentStatus,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("active_order_progress_bar_${activeOrder.orderNumber}")
+      )
     }
   }
 }
