@@ -906,9 +906,9 @@ internal fun CompletedOrderCardView(
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(16.dp),
     color = SurfacePure,
-    shadowElevation = 3.dp,
+    shadowElevation = 2.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
@@ -917,10 +917,10 @@ internal fun CompletedOrderCardView(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-      // 1. Minimal Header: Order Number on left, Date on right (no green frame or Delivered badge)
+      // 1. Slim Header: Order Number on left, Date on right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -928,8 +928,8 @@ internal fun CompletedOrderCardView(
       ) {
         Text(
           text = "Order ${order.orderNumber}",
-          fontSize = 16.5.sp,
-          fontWeight = FontWeight.ExtraBold,
+          fontSize = 14.5.sp,
+          fontWeight = FontWeight.Bold,
           color = CartInkPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -940,85 +940,99 @@ internal fun CompletedOrderCardView(
         )
         Text(
           text = dateLabel,
-          fontSize = 11.5.sp,
+          fontSize = 11.sp,
           color = CartMutedLabel,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
       }
 
-      // 2. Overlapping Horizontal Food Thumbnails + Compact Total
+      // 2. Single Compact Action Row: Mini Overlapping Thumbnails + Price/Count + Inline Order Again Pill
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         OverlappingOrderFoodThumbnails(
           items = order.items,
           orderNumber = order.orderNumber,
+          thumbSize = 36.dp,
+          overlapOffset = 22.dp,
+          maxVisible = 3,
           modifier = Modifier.testTag("completed_order_thumbnail_${order.orderNumber}")
         )
 
+        Spacer(modifier = Modifier.width(10.dp))
+
         Column(
-          horizontalAlignment = Alignment.End,
-          verticalArrangement = Arrangement.spacedBy(2.dp)
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
           Row(verticalAlignment = Alignment.Top) {
             Text(
               text = "Tzs",
-              fontSize = 11.sp,
+              fontSize = 10.sp,
               fontWeight = FontWeight.Bold,
               color = CartCurrencyAccent,
-              modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+              modifier = Modifier.padding(top = 2.dp, end = 2.dp)
             )
             Text(
               text = FormatUtils.formatNumber(order.resolvedTotalAmountTzs),
-              fontSize = 16.5.sp,
+              fontSize = 14.5.sp,
               fontWeight = FontWeight.ExtraBold,
               color = CartInkPrimary,
               maxLines = 1,
-              softWrap = false
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
             )
           }
           Text(
             text = if (totalPieces == 1) "1 item" else "$totalPieces items",
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
             color = CartMutedLabel,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
-      }
 
-      // 3. Minimal Footer: Compact pill Order Again CTA (tap card for details & QR)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Button(
-          onClick = onReorder,
-          shape = CircleShape,
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .heightIn(min = 48.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(CircleShape)
+            .clickable(
+              role = Role.Button,
+              onClickLabel = "Order Again",
+              onClick = onReorder
+            )
             .testTag("reorder_button_${order.id}")
         ) {
-          Icon(
-            imageVector = Icons.Default.Replay,
-            contentDescription = null,
-            tint = SurfacePure,
-            modifier = Modifier.size(14.dp)
-          )
-          Spacer(modifier = Modifier.width(5.dp))
-          Text(
-            text = "Order Again",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = SurfacePure,
-            maxLines = 1,
-            softWrap = false
-          )
+          Surface(
+            shape = CircleShape,
+            color = BrandBlue
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Default.Replay,
+                contentDescription = null,
+                tint = SurfacePure,
+                modifier = Modifier.size(13.dp)
+              )
+              Text(
+                text = "Order Again",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = SurfacePure,
+                maxLines = 1,
+                softWrap = false
+              )
+            }
+          }
         }
       }
     }

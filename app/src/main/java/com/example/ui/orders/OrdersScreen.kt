@@ -849,9 +849,9 @@ private fun CompletedOrdersView(
         actionTestTag = "completed_browse_menus_button"
       )
     } else {
-      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         groupedOrders.forEach { (dateHeader, ordersInGroup) ->
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
               modifier = Modifier
                 .fillMaxWidth()

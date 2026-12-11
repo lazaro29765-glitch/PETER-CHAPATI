@@ -1694,9 +1694,23 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("completed_orders_view").performScrollTo().assertIsDisplayed()
+    val completedCardBounds = composeTestRule.onNodeWithTag("recent_order_card_doc_completed_0004")
+      .performScrollTo()
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val maxCompactHeightPx = with(composeTestRule.density) { 112.dp.toPx() }
+    assertTrue(
+      "Completed order card must be compact vertically (<= 112dp, got ${completedCardBounds.height}px)",
+      completedCardBounds.height <= maxCompactHeightPx
+    )
     composeTestRule.onNodeWithText("Order #0004", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("completed_order_thumbnail_#0004", useUnmergedTree = true).assertIsDisplayed()
+    val completedThumbBounds = composeTestRule.onNodeWithTag("completed_order_thumbnail_#0004", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     assertTrue(composeTestRule.onAllNodesWithText("Delivered", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    val reorderBounds = composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Thumbnails and Order Again button must align on the same compact horizontal row",
+      kotlin.math.abs(completedThumbBounds.center.y - reorderBounds.center.y) < with(composeTestRule.density) { 16.dp.toPx() }
+    )
     composeTestRule.onNodeWithText("Order Again", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("show_past_order_qr_button_#0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("completed_view_details_button_doc_completed_0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
