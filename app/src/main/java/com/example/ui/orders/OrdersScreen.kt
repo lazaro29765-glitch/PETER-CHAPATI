@@ -464,19 +464,7 @@ fun OrdersScreen(
                       isOffline = !isInternetAvailable,
                       onRetrySync = { OrderRepository.retrySync(context) },
                       onReorder = onReorder,
-                      onViewDetails = { selectedReceiptOrder = it },
-                      onShowOrderQr = { past ->
-                        selectedQrOrder = ActiveOrder(
-                          orderId = past.id.ifBlank { past.orderNumber },
-                          orderNumber = past.orderNumber,
-                          refNumber = past.orderNumber,
-                          orderedTime = past.timeText,
-                          status = "COMPLETED",
-                          items = past.items,
-                          totalSpent = past.resolvedTotalAmountTzs,
-                          paymentStatus = "VERIFIED"
-                        )
-                      }
+                      onViewDetails = { selectedReceiptOrder = it }
                     )
                   }
 
@@ -752,7 +740,6 @@ private fun CompletedOrdersView(
   onRetrySync: () -> Unit,
   onReorder: (String) -> Unit,
   onViewDetails: (PastOrder) -> Unit,
-  onShowOrderQr: ((PastOrder) -> Unit)?,
   modifier: Modifier = Modifier
 ) {
   val groupedOrders = remember(pastOrders) {
@@ -868,11 +855,6 @@ private fun CompletedOrdersView(
                   order = order,
                   onViewDetails = { onViewDetails(order) },
                   onReorder = { onReorder(order.id) },
-                  onShowOrderQr = if (onShowOrderQr != null) {
-                    { onShowOrderQr(order) }
-                  } else {
-                    null
-                  },
                   modifier = Modifier.staggeredEntrance(
                     index = if (idx < 4) 1 + idx else 1,
                     triggerKey = order.id

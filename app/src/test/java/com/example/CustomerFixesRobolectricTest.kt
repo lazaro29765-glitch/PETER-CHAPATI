@@ -544,15 +544,25 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("recent_order_card_past_ord_1").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
-    // Verify pull-up detail sheet shows QR code, Owner Name, Date, Ordered Items list & Total Cost
+    // Verify pull-up detail sheet shows Owner Name, Date, Ordered Items list, Total Cost, and compact QR code at the bottom
     composeTestRule.onNodeWithTag("recent_order_detail_sheet").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("recent_order_detail_qr_image").assertIsDisplayed()
     composeTestRule.onNodeWithTag("recent_order_detail_owner").performScrollTo().assertTextEquals("Amina Juma")
     composeTestRule.onNodeWithTag("recent_order_detail_date").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("recent_order_detail_items").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("6x Chapati").assertIsDisplayed()
     composeTestRule.onNodeWithText("1x Beans").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("recent_order_detail_total").performScrollTo().assertTextEquals("TZS 14,500")
+    val totalBounds = composeTestRule.onNodeWithTag("recent_order_detail_total")
+      .performScrollTo()
+      .assertTextEquals("TZS 14,500")
+      .fetchSemanticsNode().boundsInRoot
+    val qrContainerBounds = composeTestRule.onNodeWithTag("recent_order_detail_qr_container")
+      .performScrollTo()
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    composeTestRule.onNodeWithTag("recent_order_detail_qr_image").performScrollTo().assertIsDisplayed()
+    val maxCompactQrPx = with(composeTestRule.density) { 120.dp.toPx() }
+    assertTrue("Opened order QR must be compact (got ${qrContainerBounds.width}px)", qrContainerBounds.width <= maxCompactQrPx)
+    assertTrue("QR code must appear at the bottom below Total Cost", qrContainerBounds.top >= totalBounds.bottom)
 
     // Close pull-up sheet
     composeTestRule.onNodeWithTag("close_recent_order_sheet_button").performClick()

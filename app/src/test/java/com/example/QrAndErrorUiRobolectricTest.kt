@@ -258,18 +258,21 @@ class QrAndErrorUiRobolectricTest {
       composeTestRule.onAllNodesWithTag("show_order_qr_button_ORD-APP-REJECTED").fetchSemanticsNodes().isEmpty()
     )
 
-    // Switch to Completed tab and verify completed/approved order also shows mini QR icon and launches OrderQrScreen
+    // Switch to Completed tab: no inline QR button on completed card; clicking card opens detail sheet with QR at bottom
     composeTestRule.onNodeWithTag("tab_completed_orders")
       .performScrollTo()
       .performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("show_past_order_qr_button_ORD-PAST-APPROVED")
+    assertTrue(
+      "Inline QR button must not appear on minimalist completed order card",
+      composeTestRule.onAllNodesWithTag("show_past_order_qr_button_ORD-PAST-APPROVED").fetchSemanticsNodes().isEmpty()
+    )
+    composeTestRule.onNodeWithTag("recent_order_card_ORD-PAST-APPROVED")
       .performScrollTo()
-      .assertIsDisplayed()
       .performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("order_qr_screen_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("order_qr_order_number").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_sheet").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recent_order_detail_qr_image").performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -314,6 +317,9 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("order_qr_status_label").assertIsDisplayed()
     composeTestRule.onNodeWithText("Cooking").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_image").assertIsDisplayed()
+    val qrContainerBounds = composeTestRule.onNodeWithTag("order_qr_container").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val maxCompactPx = with(composeTestRule.density) { 172.dp.toPx() }
+    assertTrue("QR code container must be reduced to compact size, got ${qrContainerBounds.width}px", qrContainerBounds.width <= maxCompactPx)
     composeTestRule.onNodeWithText("Show this QR code to the staff for verification.").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("order_qr_scan_count_badge").fetchSemanticsNodes().isEmpty())
 
@@ -1673,13 +1679,16 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.waitForIdle()
     assertTrue(composeTestRule.onAllNodesWithTag("active_order_detail_sheet").fetchSemanticsNodes().isEmpty())
 
-    // Switch to Completed tab: shows Order #0004, Delivered badge, and Order Again CTA
+    // Switch to Completed tab: shows minimalist card with Order #0004, thumbnails, Delivered badge, Order Again CTA, and no inline QR or View Details button
     composeTestRule.onNodeWithTag("tab_completed_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("completed_orders_view").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #0004", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("completed_order_thumbnail_#0004", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Delivered", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Order Again", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithTag("show_past_order_qr_button_#0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithTag("completed_view_details_button_doc_completed_0004", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").performScrollTo().performClick()
     assertEquals("doc_completed_0004", reorderedId)
 

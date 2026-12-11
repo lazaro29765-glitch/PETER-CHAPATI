@@ -453,20 +453,23 @@ internal fun ActiveOrderDetailPullUpSheet(
           }
 
           if (OrderQrEligibility.isEligibleForCustomerQr(order) && onShowOrderQr != null) {
-            Box(
-              contentAlignment = Alignment.Center,
+            Surface(
+              onClick = onShowOrderQr,
+              shape = CircleShape,
+              color = SurfacePure,
+              border = BorderStroke(1.dp, BorderMuted),
               modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onShowOrderQr)
                 .testTag("active_order_detail_qr_button")
             ) {
-              Icon(
-                imageVector = Icons.Default.QrCode2,
-                contentDescription = "Order QR code",
-                tint = Color.Black,
-                modifier = Modifier.size(46.dp)
-              )
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Default.QrCode2,
+                  contentDescription = "Order QR code",
+                  tint = Color.Black,
+                  modifier = Modifier.size(22.dp)
+                )
+              }
             }
           }
         }
@@ -706,52 +709,6 @@ internal fun RecentOrderDetailPullUpSheet(
             .verticalScroll(rememberScrollState()),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = Color.White,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 18.dp, horizontal = 16.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              if (qrBitmap != null) {
-                Surface(
-                  shape = RoundedCornerShape(16.dp),
-                  color = Color.White,
-                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                  modifier = Modifier.size(168.dp)
-                ) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .padding(10.dp)
-                  ) {
-                    Image(
-                      bitmap = qrBitmap,
-                      contentDescription = "Order QR code for ${order.orderNumber}",
-                      contentScale = ContentScale.Fit,
-                      modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("recent_order_detail_qr_image")
-                    )
-                  }
-                }
-              }
-              Text(
-                text = "Order QR Code • ${order.orderNumber}",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextSubdued
-              )
-            }
-          }
 
           Surface(
             shape = RoundedCornerShape(18.dp),
@@ -962,6 +919,55 @@ internal fun RecentOrderDetailPullUpSheet(
                 softWrap = false,
                 modifier = Modifier.testTag("recent_order_detail_total")
               )
+            }
+          }
+
+          if (qrBitmap != null) {
+            Surface(
+              shape = RoundedCornerShape(18.dp),
+              color = Color.White,
+              shadowElevation = 1.dp,
+              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(vertical = 14.dp, horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = Color.White,
+                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
+                  modifier = Modifier
+                    .size(108.dp)
+                    .testTag("recent_order_detail_qr_container")
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .fillMaxSize()
+                      .padding(8.dp)
+                  ) {
+                    Image(
+                      bitmap = qrBitmap,
+                      contentDescription = "Order QR code for ${order.orderNumber}",
+                      contentScale = ContentScale.Fit,
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("recent_order_detail_qr_image")
+                    )
+                  }
+                }
+                Text(
+                  text = "Order QR Code • ${order.orderNumber}",
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = TextSubdued
+                )
+              }
             }
           }
         }

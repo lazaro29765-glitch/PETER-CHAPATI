@@ -370,25 +370,24 @@ fun OrderQrScreen(
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(20.dp),
+                  .padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
               ) {
-                // Large crisp white quiet-zone container for reliable camera scanning
+                // Crisp white quiet-zone container sized cleanly for scanning
                 Surface(
-                  shape = RoundedCornerShape(20.dp),
+                  shape = RoundedCornerShape(16.dp),
                   color = Color.White,
-                  border = BorderStroke(1.5.dp, BorderMuted.copy(alpha = 0.45f)),
+                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f)),
                   modifier = Modifier
-                    .fillMaxWidth(0.72f)
-                    .widthIn(max = 260.dp)
-                    .aspectRatio(1f)
+                    .size(164.dp)
+                    .testTag("order_qr_container")
                 ) {
                   Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                       .fillMaxSize()
-                      .padding(12.dp)
+                      .padding(10.dp)
                   ) {
                     Image(
                       bitmap = qrBitmap,

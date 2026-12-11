@@ -572,7 +572,7 @@ internal fun ActiveOrderCardView(
                 imageVector = Icons.Default.QrCode2,
                 contentDescription = "Show order QR code",
                 tint = Color.Black,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(22.dp)
               )
             }
           }
@@ -819,31 +819,33 @@ internal fun CompletedOrderCardView(
   order: PastOrder,
   onViewDetails: () -> Unit,
   onReorder: () -> Unit,
-  onShowOrderQr: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val dateLabel = remember(order.dateCompletedMillis, order.timeText) {
     formatOrderDateTime(order.dateCompletedMillis, order.timeText)
   }
-  val summaryLine = remember(order.items, order.itemsSummary) {
-    if (order.items.isNotEmpty()) formatItemsHeadline(order.items)
-    else order.itemsSummary.ifBlank { "Completed order" }
+  val totalPieces = remember(order.items) {
+    val count = order.items.sumOf { it.quantity.coerceAtLeast(1) }
+    if (count > 0) count else 1
   }
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(22.dp),
+    shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
-    shadowElevation = 4.dp,
+    shadowElevation = 3.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
       .testTag("recent_order_card_${order.id}")
   ) {
     Column(
-      modifier = Modifier.padding(16.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+      // 1. Minimal Header: Order Number on left, compact Delivered status pill on right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -859,6 +861,7 @@ internal fun CompletedOrderCardView(
           modifier = Modifier
             .weight(1f)
             .padding(end = 8.dp)
+            .testTag("completed_order_number_${order.orderNumber}")
         )
         Surface(
           shape = RoundedCornerShape(9999.dp),
@@ -877,133 +880,71 @@ internal fun CompletedOrderCardView(
         }
       }
 
+      // 2. Overlapping Horizontal Food Thumbnails + Compact Total
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        OrderFoodThumbnail(
+        OverlappingOrderFoodThumbnails(
           items = order.items,
-          contentDescription = order.items.firstOrNull()?.name ?: "Completed order ${order.orderNumber}",
-          size = 58.dp
+          orderNumber = order.orderNumber,
+          modifier = Modifier.testTag("completed_order_thumbnail_${order.orderNumber}")
         )
 
         Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(3.dp)
+          horizontalAlignment = Alignment.End,
+          verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+          Row(verticalAlignment = Alignment.Top) {
+            Text(
+              text = "Tzs",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = CartCurrencyAccent,
+              modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+            )
+            Text(
+              text = FormatUtils.formatNumber(order.resolvedTotalAmountTzs),
+              fontSize = 16.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = CartInkPrimary,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
           Text(
-            text = summaryLine,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CartInkPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-          )
-          Text(
-            text = dateLabel,
-            fontSize = 12.sp,
+            text = if (totalPieces == 1) "1 item" else "$totalPieces items",
+            fontSize = 11.5.sp,
             color = CartMutedLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 1
           )
         }
       }
 
-      HorizontalDivider(color = CartDividerSubtle)
-
+      // 3. Minimal Footer: Date on left, compact pill Order Again CTA on right (tap card for details & QR)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          text = "Total",
-          fontSize = 14.5.sp,
-          fontWeight = FontWeight.Bold,
-          color = CartInkPrimary
-        )
-        Row(verticalAlignment = Alignment.Top) {
-          Text(
-            text = "Tzs",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = CartCurrencyAccent,
-            modifier = Modifier.padding(top = 2.dp, end = 4.dp)
-          )
-          Text(
-            text = FormatUtils.formatNumber(order.resolvedTotalAmountTzs),
-            fontSize = 17.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = CartInkPrimary,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
-
-      HorizontalDivider(color = CartDividerSubtle)
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        OutlinedButton(
-          onClick = onViewDetails,
-          shape = RoundedCornerShape(12.dp),
-          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          text = dateLabel,
+          fontSize = 11.5.sp,
+          color = CartMutedLabel,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier
             .weight(1f)
-            .heightIn(min = 48.dp)
-            .testTag("completed_view_details_button_${order.id}")
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-            contentDescription = null,
-            tint = TextOnSurface,
-            modifier = Modifier.size(15.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "View Details",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextOnSurface,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-
-        if (onShowOrderQr != null) {
-          Surface(
-            onClick = onShowOrderQr,
-            shape = RoundedCornerShape(12.dp),
-            color = BrandBlue.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.28f)),
-            modifier = Modifier
-              .size(48.dp)
-              .testTag("show_past_order_qr_button_${order.orderNumber}")
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Default.QrCode2,
-                contentDescription = "Show order QR code",
-                tint = BrandBlue,
-                modifier = Modifier.size(21.dp)
-              )
-            }
-          }
-        }
+            .padding(end = 12.dp)
+        )
 
         Button(
           onClick = onReorder,
-          shape = RoundedCornerShape(12.dp),
+          shape = CircleShape,
           colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier
-            .weight(1f)
             .heightIn(min = 48.dp)
             .testTag("reorder_button_${order.id}")
         ) {
@@ -1011,7 +952,7 @@ internal fun CompletedOrderCardView(
             imageVector = Icons.Default.Replay,
             contentDescription = null,
             tint = SurfacePure,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(14.dp)
           )
           Spacer(modifier = Modifier.width(5.dp))
           Text(
