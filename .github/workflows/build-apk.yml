@@ -253,10 +253,8 @@ jobs:
         id: build_apk
         run: >
           gradle :app:assembleDebug
-          -PciReleaseOptimize
           -PciVersionCode="${{ github.run_number }}"
           -PciVersionName="1.0.${{ github.run_number }}"
-          -x lintVitalDebug
           --no-build-cache
           --stacktrace
           --no-daemon
@@ -289,8 +287,10 @@ jobs:
           fi
 
           python3 - <<'PY'
-          import zipfile, sys
+          import struct, sys, zipfile
           apk = "app/build/outputs/apk/debug/app-debug.apk"
+          with open(apk, "rb") as f:
+              raw = f.read()
           with zipfile.ZipFile(apk) as z:
               bad = z.testzip()
               if bad is not None:
@@ -301,10 +301,17 @@ jobs:
                   print(f"::error::resources.arsc must be Stored uncompressed (got compress_type={arsc.compress_type}).")
                   sys.exit(1)
               for info in z.infolist():
-                  if info.filename.endswith(".so") and info.compress_type != 0:
-                      print(f"::error::Native library {info.filename} must be Stored uncompressed when extractNativeLibs=false (got compress_type={info.compress_type}).")
-                      sys.exit(1)
-          print("Verified APK archive integrity, uncompressed resources.arsc, and uncompressed native libraries.")
+                  if info.filename.endswith(".so"):
+                      if info.compress_type != 0:
+                          print(f"::error::Native library {info.filename} must be Stored uncompressed when extractNativeLibs=false (got compress_type={info.compress_type}).")
+                          sys.exit(1)
+                      off = info.header_offset
+                      _, _, _, _, _, _, _, _, _, fnlen, exlen = struct.unpack("<IHHHHHIIIHH", raw[off:off+30])
+                      data_off = off + 30 + fnlen + exlen
+                      if data_off % 16384 != 0:
+                          print(f"::error::Native library {info.filename} is not 16KB page-aligned (data_off={data_off}).")
+                          sys.exit(1)
+          print("Verified APK archive integrity, uncompressed resources.arsc, and uncompressed 16KB-aligned native libraries.")
           PY
 
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -318,48 +325,30 @@ jobs:
             exit 1
           fi
 
-          ALIGNED_APK="$(mktemp "${RUNNER_TEMP}/aligned-debug.XXXXXX.apk")"
-          if "$BUILD_TOOLS_DIR/zipalign" --help 2>&1 | grep -q -- '-P'; then
-            "$BUILD_TOOLS_DIR/zipalign" -f -P 16 4 "$APK_PATH" "$ALIGNED_APK"
-          else
-            "$BUILD_TOOLS_DIR/zipalign" -f 4 "$APK_PATH" "$ALIGNED_APK"
-          fi
-          mv -f "$ALIGNED_APK" "$APK_PATH"
-
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks ./debug.keystore \
-            --ks-pass pass:android \
-            --ks-key-alias androiddebugkey \
-            --key-pass pass:android \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            "$APK_PATH"
           "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK_PATH" >/dev/null
-          if "$BUILD_TOOLS_DIR/zipalign" --help 2>&1 | grep -q -- '-P'; then
+          ZIPALIGN_USAGE="$("$BUILD_TOOLS_DIR/zipalign" 2>&1 || true)"
+          if echo "$ZIPALIGN_USAGE" | grep -q -- '-P'; then
             "$BUILD_TOOLS_DIR/zipalign" -c -P 16 -v 4 "$APK_PATH" >/dev/null
             echo "Verified 4-byte and 16KB-page zip alignment via zipalign."
           else
             echo "Verified 4-byte zip alignment via zipalign."
           fi
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH"
+
+          APKSIGNER_OUT="$("$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_PATH")"
+          echo "$APKSIGNER_OUT"
+          EXPECTED_CERT_SHA1="cdb5a5fe9251c4f79f73b4572673ae17d722dff1"
+          if ! echo "$APKSIGNER_OUT" | tr '[:upper:]' '[:lower:]' | grep -q "$EXPECTED_CERT_SHA1"; then
+            echo "::error::APK signing certificate SHA-1 does not match original debug keystore ($EXPECTED_CERT_SHA1)."
+            exit 1
+          fi
+
           if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
             BADGING="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH")"
-            echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^launchable-activity:"
+            echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^launchable-activity:|^native-code:"
             if ! echo "$BADGING" | grep -q "^launchable-activity:"; then
               echo "::error::APK is missing a launchable-activity entry."
               exit 1
             fi
-          fi
-
-          APK_BYTES="$(wc -c < "$APK_PATH" | tr -d '[:space:]')"
-          if [ "$APK_BYTES" -lt 5000000 ]; then
-            echo "::error::Signed APK is unexpectedly small (${APK_BYTES} bytes) and likely invalid."
-            exit 1
-          fi
-
-          if command -v unzip >/dev/null 2>&1; then
-            unzip -tq "$APK_PATH"
           fi
 
           APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"

@@ -53,16 +53,6 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      if (project.hasProperty("ciReleaseOptimize")) {
-        isDebuggable = false
-        isCrunchPngs = false
-        isMinifyEnabled = true
-        isShrinkResources = false
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        ndk {
-          abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
-      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
