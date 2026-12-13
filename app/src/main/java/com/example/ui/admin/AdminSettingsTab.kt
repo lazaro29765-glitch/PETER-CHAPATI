@@ -79,7 +79,6 @@ import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.CartCanvasLight
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
@@ -212,7 +211,7 @@ fun AdminSettingsTab(
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .background(CartCanvasLight)
+          .background(SurfacePure)
           .then(viewportModifier)
           .verticalScroll(settingsScrollState)
           .padding(bottom = 24.dp)
@@ -232,14 +231,14 @@ fun AdminSettingsTab(
           trailingRolePill = {
             Surface(
               shape = RoundedCornerShape(9999.dp),
-              color = Color(0xFFFEF3C7),
+              color = CartInkPrimary,
               modifier = Modifier.testTag("admin_settings_role_badge")
             ) {
               Text(
                 text = "Admin",
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFFB45309),
+                color = SurfacePure,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
               )
             }
@@ -350,7 +349,7 @@ fun AdminSettingsTab(
               onSignOut()
             },
             colors = ButtonDefaults.buttonColors(
-              containerColor = Color(0xFFDC2626)
+              containerColor = CartInkPrimary
             ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
@@ -400,7 +399,7 @@ fun AdminSettingsTab(
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .background(CartCanvasLight)
+          .background(SurfacePure)
           .then(viewportModifier)
           .verticalScroll(settingsScrollState)
           .padding(horizontal = 20.dp, vertical = 14.dp)
@@ -570,13 +569,13 @@ internal fun AdminDeliverySettingsSection(
 
         Surface(
           shape = RoundedCornerShape(9999.dp),
-          color = if (currentDeliveryFee == 0) Color(0xFFECFDF5) else BrandBlue.copy(alpha = 0.1f)
+          color = SecondaryContainer
         ) {
           Text(
             text = if (currentDeliveryFee == 0) "0 TZS (Free)" else "TZS $currentDeliveryFee",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (currentDeliveryFee == 0) Color(0xFF047857) else BrandBlue,
+            color = CartInkPrimary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
           )
         }
@@ -648,7 +647,7 @@ internal fun AdminDeliverySettingsSection(
           text = "Delivery fee saved",
           fontSize = 12.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF047857),
+          color = CartInkPrimary,
           modifier = Modifier.testTag("delivery_fee_saved_confirmation")
         )
       }
@@ -693,7 +692,7 @@ internal fun AdminOrderDatabaseSection(
         Icon(
           imageVector = Icons.Default.DeleteSweep,
           contentDescription = null,
-          tint = Color(0xFFDC2626),
+          tint = CartInkPrimary,
           modifier = Modifier.size(24.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -741,7 +740,7 @@ internal fun AdminOrderDatabaseSection(
       Button(
         onClick = { showConfirmDialog = true },
         enabled = !isClearing,
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+        colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
           .fillMaxWidth()
@@ -773,7 +772,7 @@ internal fun AdminOrderDatabaseSection(
           text = statusMessage!!,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF047857),
+          color = CartInkPrimary,
           modifier = Modifier.testTag("admin_clear_orders_confirmation")
         )
       }
@@ -783,7 +782,7 @@ internal fun AdminOrderDatabaseSection(
           text = errorMessage!!,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFFDC2626),
+          color = Color(0xFF4B5563),
           modifier = Modifier.testTag("admin_clear_orders_error")
         )
       }
@@ -831,7 +830,7 @@ internal fun AdminOrderDatabaseSection(
               }
             }
           },
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
           modifier = Modifier.testTag("confirm_clear_all_orders_button")
         ) {
           Text("Delete All Orders", color = Color.White, fontWeight = FontWeight.Bold)

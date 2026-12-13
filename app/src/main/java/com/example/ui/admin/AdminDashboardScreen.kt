@@ -281,7 +281,7 @@ fun AdminDashboardScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(BackgroundCream)
+      .background(if (selectedTab == AdminNavTab.SETTINGS) SurfacePure else BackgroundCream)
       .testTag("admin_dashboard_root")
   ) {
     Box(

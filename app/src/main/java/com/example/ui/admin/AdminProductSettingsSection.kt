@@ -82,7 +82,6 @@ import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.MenuFoodImage
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.MenuItem
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CategoryChipBg
@@ -269,7 +268,7 @@ fun AdminProductSettingsSection(
               }
             }
           },
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
           shape = RoundedCornerShape(10.dp),
           modifier = Modifier.testTag("admin_confirm_remove_product_button")
         ) {
@@ -308,7 +307,7 @@ private fun AdminProductThumbnailCard(
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(14.dp),
-    color = BackgroundCream,
+    color = SurfacePure,
     border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f)),
     modifier = modifier.testTag("admin_product_card_${item.id}")
   ) {
@@ -374,7 +373,7 @@ private fun AdminProductThumbnailCard(
           Surface(
             onClick = onRemoveClick,
             shape = CircleShape,
-            color = Color(0xFFFEE2E2),
+            color = SecondaryContainer,
             modifier = Modifier
               .size(28.dp)
               .testTag("admin_card_remove_button_${item.id}")
@@ -383,7 +382,7 @@ private fun AdminProductThumbnailCard(
               Icon(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = "Remove ${item.name}",
-                tint = Color(0xFFDC2626),
+                tint = BrandBlue,
                 modifier = Modifier.size(15.dp)
               )
             }
@@ -781,8 +780,8 @@ private fun AdminProductEditorDialog(
                 }
               }
             },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-            border = BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.4f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandBlue),
+            border = BorderStroke(1.dp, BorderMuted),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
               .fillMaxWidth()

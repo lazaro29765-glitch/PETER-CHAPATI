@@ -56,7 +56,6 @@ import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
@@ -132,13 +131,13 @@ fun AdminNotificationSettingsSection(
 
             Surface(
               shape = RoundedCornerShape(9999.dp),
-              color = Color(0xFFDCFCE7)
+              color = BrandBlue
             ) {
               Text(
                 text = live.badgeText,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF047857),
+                color = SurfacePure,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
               )
             }
@@ -170,8 +169,8 @@ fun AdminNotificationSettingsSection(
                 }
               }
             },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
-            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.4f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandBlue),
+            border = BorderStroke(1.dp, BorderMuted),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier
               .fillMaxWidth()
@@ -373,7 +372,7 @@ fun AdminNotificationSettingsSection(
             text = "Pop-up notification posted to customers",
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF047857),
+            color = BrandBlue,
             modifier = Modifier.testTag("admin_notification_posted_confirmation")
           )
         }

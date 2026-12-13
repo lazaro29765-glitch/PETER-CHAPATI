@@ -59,7 +59,6 @@ import com.example.data.firebase.FirestoreUserProfile
 import com.example.data.firebase.FirestoreUserRepository
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.SecondaryContainer
@@ -251,8 +250,8 @@ fun DeveloperTeamRolesSection(
         if (statusMessage != null) {
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = Color(0xFFECFDF5),
-            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
+            color = SecondaryContainer,
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier
               .fillMaxWidth()
               .testTag("developer_role_saved_banner")
@@ -265,14 +264,14 @@ fun DeveloperTeamRolesSection(
               Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = null,
-                tint = Color(0xFF059669),
+                tint = BrandBlue,
                 modifier = Modifier.size(18.dp)
               )
               Text(
                 text = statusMessage!!,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF047857)
+                color = BrandBlue
               )
             }
           }
@@ -315,7 +314,7 @@ fun DeveloperTeamRolesSection(
                 Surface(
                   onClick = { targetEmail = user.email.trim().lowercase() },
                   shape = RoundedCornerShape(9999.dp),
-                  color = BackgroundCream,
+                  color = SurfacePure,
                   border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.8f)),
                   modifier = Modifier
                     .heightIn(min = 36.dp)
@@ -486,7 +485,7 @@ fun DeveloperTeamRolesSection(
                 Surface(
                   shape = RoundedCornerShape(9999.dp),
                   color = if (normalizedRole == UserSessionManager.ROLE_ADMIN) {
-                    Color(0xFFFEF3C7)
+                    BrandBlue
                   } else {
                     SecondaryContainer
                   }
@@ -495,7 +494,7 @@ fun DeveloperTeamRolesSection(
                     text = if (normalizedRole == UserSessionManager.ROLE_ADMIN) "Admin" else "Customer",
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (normalizedRole == UserSessionManager.ROLE_ADMIN) Color(0xFFB45309) else TextSubdued,
+                    color = if (normalizedRole == UserSessionManager.ROLE_ADMIN) SurfacePure else TextSubdued,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                   )
                 }
@@ -513,7 +512,7 @@ fun DeveloperTeamRolesSection(
                   Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Remove role for $cleanEmail",
-                    tint = Color(0xFFDC2626),
+                    tint = TextSubdued,
                     modifier = Modifier.size(20.dp)
                   )
                 }

@@ -74,18 +74,15 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.RevolvingModeChangeButton
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.verifiedBadgeContentDescription
-import com.example.ui.theme.CartCanvasLight
-import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
-import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.SurfacePure
 
-internal val SettingsHeaderLavenderBg = Color(0xFFF6F2FC)
-internal val SettingsHeaderRibbon = Color(0xFFECE4FA)
-internal val SettingsAvatarBackdrop = Color(0xFFBA9FFB)
+internal val SettingsHeaderRibbon = Color(0xFFF3F4F6)
+internal val SettingsAvatarBackdrop = Color(0xFFE5E7EB)
+internal val SettingsCardBorder = Color(0xFFE5E7EB)
 internal val SettingsArrowCircleBg = Color(0xFFF3F4F6)
-internal val SettingsInputFill = Color(0xFFF5F5F7)
-internal val SettingsRewardCoral = Color(0xFFE05246)
+internal val SettingsInputFill = Color(0xFFF3F4F6)
+internal val SettingsSecondaryText = Color(0xFF6B7280)
 
 @Composable
 internal fun SettingsHeroHeader(
@@ -111,12 +108,12 @@ internal fun SettingsHeroHeader(
       .fillMaxWidth()
       .then(if (heroCardTestTag != null) Modifier.testTag(heroCardTestTag) else Modifier)
   ) {
-    // Soft lavender geometric header backdrop matching the reference design
+    // Pure white header backdrop with subtle light-grey diagonal geometric ribbons
     Canvas(
       modifier = Modifier
         .matchParentSize()
     ) {
-      drawRect(color = SettingsHeaderLavenderBg)
+      drawRect(color = SurfacePure)
 
       val w = size.width
       val h = size.height
@@ -127,7 +124,7 @@ internal fun SettingsHeroHeader(
         lineTo(-w * 0.02f, h * 0.55f)
         close()
       }
-      drawPath(ribbonPath1, color = SettingsHeaderRibbon.copy(alpha = 0.65f))
+      drawPath(ribbonPath1, color = SettingsHeaderRibbon.copy(alpha = 0.85f))
 
       val ribbonPath2 = Path().apply {
         moveTo(w * 0.42f, h * 0.92f)
@@ -136,7 +133,7 @@ internal fun SettingsHeroHeader(
         lineTo(w * 0.58f, h * 1.02f)
         close()
       }
-      drawPath(ribbonPath2, color = SettingsHeaderRibbon.copy(alpha = 0.55f))
+      drawPath(ribbonPath2, color = SettingsHeaderRibbon.copy(alpha = 0.72f))
     }
 
     Column(
@@ -163,7 +160,7 @@ internal fun SettingsHeroHeader(
               shape = CircleShape,
               color = SurfacePure,
               shadowElevation = 2.dp,
-              border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+              border = BorderStroke(1.dp, SettingsCardBorder),
               modifier = Modifier.size(38.dp)
             ) {
               Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -190,21 +187,22 @@ internal fun SettingsHeroHeader(
 
       Spacer(modifier = Modifier.height(6.dp))
 
-      // Centered User Avatar inside soft lavender backdrop ring
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-          .size(72.dp)
-          .clip(CircleShape)
-          .background(SettingsAvatarBackdrop)
+      // Centered User Avatar inside crisp grey backdrop ring
+      Surface(
+        shape = CircleShape,
+        color = SettingsAvatarBackdrop,
+        border = BorderStroke(1.dp, Color(0xFFD1D5DB)),
+        modifier = Modifier.size(72.dp)
       ) {
-        UserAvatar(
-          name = displayName,
-          photoUrl = photoUrl,
-          size = 66.dp,
-          contentDescription = "$displayName profile picture",
-          modifier = Modifier.testTag(avatarTestTag)
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          UserAvatar(
+            name = displayName,
+            photoUrl = photoUrl,
+            size = 66.dp,
+            contentDescription = "$displayName profile picture",
+            modifier = Modifier.testTag(avatarTestTag)
+          )
+        }
       }
 
       Spacer(modifier = Modifier.height(10.dp))
@@ -250,7 +248,7 @@ internal fun SettingsHeroHeader(
         Text(
           text = subtitleText,
           fontSize = 12.5.sp,
-          color = CartMutedLabel,
+          color = SettingsSecondaryText,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.testTag(subtitleTestTag)
@@ -262,13 +260,13 @@ internal fun SettingsHeroHeader(
 
       Spacer(modifier = Modifier.height(16.dp))
 
-      // Smooth rounded transition into the CartCanvasLight card sheet
+      // Smooth rounded transition into the pure white card area
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .height(16.dp)
           .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-          .background(CartCanvasLight)
+          .background(SurfacePure)
       )
     }
   }
@@ -284,7 +282,7 @@ internal fun InviteChatBubblesArtwork(
     val h = size.height
 
     if (showSparkles) {
-      // Soft faint lavender background sparkles around the chat bubbles
+      // Subtle light-grey background sparkles around the chat bubbles
       fun drawSparkle(cx: Float, cy: Float, radius: Float, alpha: Float) {
         val starPath = Path().apply {
           moveTo(cx, cy - radius)
@@ -294,18 +292,18 @@ internal fun InviteChatBubblesArtwork(
           quadraticTo(cx, cy, cx, cy - radius)
           close()
         }
-        drawPath(starPath, color = SettingsHeaderRibbon.copy(alpha = alpha))
+        drawPath(starPath, color = Color(0xFFE5E7EB).copy(alpha = alpha))
       }
 
-      drawSparkle(w * 0.20f, h * 0.34f, w * 0.11f, 0.72f)
-      drawSparkle(w * 0.78f, h * 0.62f, w * 0.10f, 0.72f)
-      drawCircle(color = SettingsHeaderRibbon.copy(alpha = 0.8f), radius = w * 0.022f, center = Offset(w * 0.30f, h * 0.14f))
-      drawCircle(color = SettingsHeaderRibbon.copy(alpha = 0.8f), radius = w * 0.028f, center = Offset(w * 0.74f, h * 0.24f))
-      drawCircle(color = SettingsHeaderRibbon.copy(alpha = 0.7f), radius = w * 0.020f, center = Offset(w * 0.15f, h * 0.68f))
-      drawCircle(color = SettingsHeaderRibbon.copy(alpha = 0.7f), radius = w * 0.022f, center = Offset(w * 0.84f, h * 0.42f))
+      drawSparkle(w * 0.20f, h * 0.34f, w * 0.11f, 0.90f)
+      drawSparkle(w * 0.78f, h * 0.62f, w * 0.10f, 0.90f)
+      drawCircle(color = Color(0xFFD1D5DB).copy(alpha = 0.85f), radius = w * 0.022f, center = Offset(w * 0.30f, h * 0.14f))
+      drawCircle(color = Color(0xFFD1D5DB).copy(alpha = 0.85f), radius = w * 0.028f, center = Offset(w * 0.74f, h * 0.24f))
+      drawCircle(color = Color(0xFFE5E7EB).copy(alpha = 0.95f), radius = w * 0.020f, center = Offset(w * 0.15f, h * 0.68f))
+      drawCircle(color = Color(0xFFE5E7EB).copy(alpha = 0.95f), radius = w * 0.022f, center = Offset(w * 0.84f, h * 0.42f))
     }
 
-    // Back larger 3D purple speech bubble
+    // Back larger 3D black/charcoal speech bubble
     val bw = w * 0.48f
     val bh = h * 0.56f
     val bx = w * 0.38f
@@ -314,7 +312,7 @@ internal fun InviteChatBubblesArtwork(
 
     // Drop shadow behind back bubble
     drawRoundRect(
-      color = Color(0xFF5B3CE8).copy(alpha = 0.18f),
+      color = Color.Black.copy(alpha = 0.14f),
       topLeft = Offset(bx + bw * 0.04f, by + bh * 0.08f),
       size = Size(bw, bh),
       cornerRadius = CornerRadius(br, br)
@@ -326,18 +324,18 @@ internal fun InviteChatBubblesArtwork(
       lineTo(bx + bw * 0.88f, by + bh - br * 0.45f)
       close()
     }
-    drawPath(backBubbleTail, color = Color(0xFF6B46EE))
+    drawPath(backBubbleTail, color = Color(0xFF141414))
 
     drawRoundRect(
       brush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF9C7EFF), Color(0xFF6C47EE))
+        colors = listOf(Color(0xFF333338), Color(0xFF141414))
       ),
       topLeft = Offset(bx, by),
       size = Size(bw, bh),
       cornerRadius = CornerRadius(br, br)
     )
 
-    // 3 white horizontal lines inside purple bubble
+    // 3 crisp white horizontal lines inside black bubble
     val lineLeft = bx + bw * 0.22f
     val lineHeight = bh * 0.105f
     drawRoundRect(
@@ -359,7 +357,7 @@ internal fun InviteChatBubblesArtwork(
       cornerRadius = CornerRadius(lineHeight / 2f, lineHeight / 2f)
     )
 
-    // Front-left smaller dark plum 3D speech bubble
+    // Front-left smaller cool-grey 3D speech bubble
     val sw = w * 0.27f
     val sh = h * 0.36f
     val sx = w * 0.23f
@@ -367,7 +365,7 @@ internal fun InviteChatBubblesArtwork(
     val sr = sw * 0.24f
 
     drawRoundRect(
-      color = Color.Black.copy(alpha = 0.16f),
+      color = Color.Black.copy(alpha = 0.12f),
       topLeft = Offset(sx + sw * 0.06f, sy + sh * 0.09f),
       size = Size(sw, sh),
       cornerRadius = CornerRadius(sr, sr)
@@ -379,18 +377,18 @@ internal fun InviteChatBubblesArtwork(
       lineTo(sx + sw * 0.36f, sy + sh - sr * 0.1f)
       close()
     }
-    drawPath(frontBubbleTail, color = Color(0xFF3A2B41))
+    drawPath(frontBubbleTail, color = Color(0xFFD1D5DB))
 
     drawRoundRect(
       brush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF594462), Color(0xFF392A40))
+        colors = listOf(Color(0xFFF3F4F6), Color(0xFFD1D5DB))
       ),
       topLeft = Offset(sx, sy),
       size = Size(sw, sh),
       cornerRadius = CornerRadius(sr, sr)
     )
 
-    // Coral heart centered inside dark bubble
+    // Black heart centered inside grey bubble
     val hcx = sx + sw * 0.5f
     val hcy = sy + sh * 0.53f
     val hr = sw * 0.24f
@@ -411,7 +409,7 @@ internal fun InviteChatBubblesArtwork(
     drawPath(
       path = heartPath,
       brush = Brush.verticalGradient(
-        colors = listOf(Color(0xFFFF6B6B), Color(0xFFD93F48))
+        colors = listOf(Color(0xFF2E2E33), Color(0xFF141414))
       )
     )
   }
@@ -428,14 +426,14 @@ internal fun InviteFriendsBannerCard(
     shape = RoundedCornerShape(20.dp),
     color = SurfacePure,
     shadowElevation = 1.dp,
-    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+    border = BorderStroke(1.dp, SettingsCardBorder),
     modifier = modifier
       .fillMaxWidth()
       .height(62.dp)
       .testTag(testTag)
   ) {
     Box(modifier = Modifier.fillMaxSize()) {
-      // Soft purple gradient wash on right + 3D chat bubbles peeking in
+      // Sleek grey gradient wash on right + monochrome 3D chat bubbles peeking in
       Box(
         modifier = Modifier
           .align(Alignment.CenterEnd)
@@ -445,8 +443,8 @@ internal fun InviteFriendsBannerCard(
             brush = Brush.horizontalGradient(
               colors = listOf(
                 Color.Transparent,
-                Color(0xFFEBDFFF),
-                Color(0xFFC3A5FC)
+                Color(0xFFF3F4F6),
+                Color(0xFFE5E7EB)
               )
             )
           )
@@ -493,7 +491,7 @@ internal fun SettingsGroupedCard(
     shape = RoundedCornerShape(22.dp),
     color = SurfacePure,
     shadowElevation = 1.dp,
-    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+    border = BorderStroke(1.dp, SettingsCardBorder),
     modifier = modifier.fillMaxWidth()
   ) {
     Column(
@@ -534,7 +532,7 @@ internal fun SettingsNavRow(
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = CartInkPrimary.copy(alpha = 0.78f),
+        tint = CartInkPrimary,
         modifier = Modifier.size(20.dp)
       )
       Column(modifier = Modifier.weight(1f)) {
@@ -550,7 +548,7 @@ internal fun SettingsNavRow(
           Text(
             text = subtitle,
             fontSize = 11.5.sp,
-            color = CartMutedLabel,
+            color = SettingsSecondaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 1.dp)
@@ -566,13 +564,13 @@ internal fun SettingsNavRow(
       if (!badgeText.isNullOrBlank()) {
         Surface(
           shape = RoundedCornerShape(9999.dp),
-          color = if (badgeHighlight) Color(0xFFDCFCE7) else SettingsArrowCircleBg
+          color = if (badgeHighlight) CartInkPrimary else SettingsArrowCircleBg
         ) {
           Text(
             text = badgeText,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (badgeHighlight) Color(0xFF047857) else CartMutedLabel,
+            color = if (badgeHighlight) SurfacePure else SettingsSecondaryText,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
           )
         }
@@ -621,7 +619,7 @@ internal fun SettingsSwitchRow(
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = CartInkPrimary.copy(alpha = 0.78f),
+        tint = CartInkPrimary,
         modifier = Modifier.size(20.dp)
       )
       Text(
@@ -711,7 +709,7 @@ internal fun InviteFriendsFullPage(
           shape = CircleShape,
           color = SurfacePure,
           shadowElevation = 2.dp,
-          border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+          border = BorderStroke(1.dp, SettingsCardBorder),
           modifier = Modifier.size(38.dp)
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -768,14 +766,14 @@ internal fun InviteFriendsFullPage(
       Text(
         text = "Share the fresh flavor, and get",
         fontSize = 13.5.sp,
-        color = CartMutedLabel,
+        color = SettingsSecondaryText,
         textAlign = TextAlign.Center
       )
       Text(
         text = "rewards on your next order!",
         fontSize = 13.5.sp,
-        fontWeight = FontWeight.Medium,
-        color = SettingsRewardCoral,
+        fontWeight = FontWeight.SemiBold,
+        color = CartInkPrimary,
         textAlign = TextAlign.Center
       )
 
@@ -806,7 +804,7 @@ internal fun InviteFriendsFullPage(
           Text(
             text = presets[presetIndex].first,
             fontSize = 13.5.sp,
-            color = CartMutedLabel,
+            color = SettingsSecondaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -823,7 +821,7 @@ internal fun InviteFriendsFullPage(
             Icon(
               imageVector = Icons.Outlined.ContentCopy,
               contentDescription = "Copy invite message",
-              tint = CartMutedLabel,
+              tint = SettingsSecondaryText,
               modifier = Modifier.size(18.dp)
             )
           }
@@ -849,7 +847,7 @@ internal fun InviteFriendsFullPage(
           textStyle = TextStyle(
             fontSize = 14.sp,
             lineHeight = 21.sp,
-            color = CartMutedLabel
+            color = Color(0xFF374151)
           ),
           cursorBrush = SolidColor(CartInkPrimary),
           modifier = Modifier
@@ -932,7 +930,7 @@ internal fun ReportBugFullPage(
   Column(
     modifier = modifier
       .fillMaxSize()
-      .background(CartCanvasLight)
+      .background(SurfacePure)
       .then(if (applySystemBarsPadding) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
       .testTag("report_bug_page_root")
   ) {
@@ -954,7 +952,7 @@ internal fun ReportBugFullPage(
           shape = CircleShape,
           color = SurfacePure,
           shadowElevation = 2.dp,
-          border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+          border = BorderStroke(1.dp, SettingsCardBorder),
           modifier = Modifier.size(38.dp)
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -1017,7 +1015,7 @@ internal fun ReportBugFullPage(
             Text(
               text = "Send details directly to our support team.",
               fontSize = 12.5.sp,
-              color = CartMutedLabel
+              color = SettingsSecondaryText
             )
           }
         }
@@ -1025,8 +1023,8 @@ internal fun ReportBugFullPage(
 
       Surface(
         shape = RoundedCornerShape(18.dp),
-        color = SurfacePure,
-        border = BorderStroke(1.dp, CartDividerSubtle),
+        color = SettingsInputFill,
+        border = BorderStroke(1.dp, SettingsCardBorder),
         modifier = Modifier
           .fillMaxWidth()
           .heightIn(min = 140.dp)
@@ -1036,7 +1034,7 @@ internal fun ReportBugFullPage(
             Text(
               text = "Describe what happened and which screen you were on...",
               fontSize = 13.5.sp,
-              color = CartMutedLabel
+              color = SettingsSecondaryText
             )
           }
           BasicTextField(

@@ -73,10 +73,9 @@ import com.example.ui.components.PaymentNetworkIcon
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.DarkGreenButton
+import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -110,7 +109,7 @@ private fun SettingsSubPageScaffold(
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .background(BackgroundCream)
+      .background(SurfacePure)
       .then(if (applySystemBarsPadding) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
       .then(viewportModifier)
       .verticalScroll(subPageScrollState)
@@ -469,8 +468,8 @@ fun SavedPaymentMethodsFullPage(
           Text(
             text = formError!!,
             fontSize = 12.sp,
-            color = Color(0xFFDC2626),
-            fontWeight = FontWeight.Medium,
+            color = CartInkPrimary,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("saved_payment_form_error")
           )
         }
@@ -479,7 +478,7 @@ fun SavedPaymentMethodsFullPage(
           Text(
             text = statusFeedback!!,
             fontSize = 12.sp,
-            color = Color(0xFF15803D),
+            color = Color(0xFF4B5563),
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag("saved_payment_status_feedback")
           )
@@ -602,7 +601,7 @@ private fun SavedPaymentMethodCard(
           text = method.phoneNumber,
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
-          color = DarkGreenButton,
+          color = CartInkPrimary,
           modifier = Modifier.padding(top = 2.dp)
         )
         Text(
@@ -651,7 +650,7 @@ private fun SavedPaymentMethodCard(
         Icon(
           imageVector = Icons.Default.DeleteOutline,
           contentDescription = "Delete payment number",
-          tint = Color(0xFFE11D48),
+          tint = Color(0xFF4B5563),
           modifier = Modifier.size(20.dp)
         )
       }
@@ -781,7 +780,7 @@ fun EditProfileFullPage(
 
         Button(
           onClick = { onSaveProfile(editName, editPhone, editAddress) },
-          colors = ButtonDefaults.buttonColors(containerColor = DarkGreenButton),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
           shape = RoundedCornerShape(14.dp),
           modifier = Modifier
             .fillMaxWidth()
@@ -923,12 +922,12 @@ fun LoginSecurityFullPage(
             modifier = Modifier
               .size(44.dp)
               .clip(RoundedCornerShape(14.dp))
-              .background(if (isLoggedIn) Color(0xFFDCFCE7) else Color(0xFFF3F4F6))
+              .background(Color(0xFFF3F4F6))
           ) {
             Icon(
               imageVector = if (isLoggedIn) Icons.Default.VerifiedUser else Icons.Default.Lock,
               contentDescription = null,
-              tint = if (isLoggedIn) DarkGreenButton else TextSubdued,
+              tint = if (isLoggedIn) CartInkPrimary else TextSubdued,
               modifier = Modifier.size(22.dp)
             )
           }
@@ -970,7 +969,7 @@ fun LoginSecurityFullPage(
     ) {
       Button(
         onClick = onSwitchAccount,
-        colors = ButtonDefaults.buttonColors(containerColor = DarkGreenButton),
+        colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
           .fillMaxWidth()
@@ -1047,7 +1046,7 @@ fun HelpSupportFullPage(
             Icon(
               imageVector = icon,
               contentDescription = label,
-              tint = DarkGreenButton,
+              tint = CartInkPrimary,
               modifier = Modifier.size(21.dp)
             )
           }
@@ -1080,7 +1079,7 @@ fun HelpSupportFullPage(
     ) {
       Button(
         onClick = onBack,
-        colors = ButtonDefaults.buttonColors(containerColor = DarkGreenButton),
+        colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
           .fillMaxWidth()

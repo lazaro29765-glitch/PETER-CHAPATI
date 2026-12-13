@@ -68,7 +68,6 @@ import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.home.NavigationTab
-import com.example.ui.theme.CartCanvasLight
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
@@ -277,7 +276,7 @@ fun AccountScreen(
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(CartCanvasLight)
+        .background(SurfacePure)
         .testTag("account_screen_root")
     ) {
       Box(
@@ -321,11 +320,11 @@ fun AccountScreen(
             Column(
               modifier = Modifier
                 .fillMaxSize()
-                .background(SettingsHeaderLavenderBg)
+                .background(SurfacePure)
                 .statusBarsPadding()
                 .then(viewportModifier)
                 .verticalScroll(accountScrollState)
-                .background(CartCanvasLight)
+                .background(SurfacePure)
                 .padding(bottom = 24.dp)
             ) {
               // 1. Soft lavender geometric hero header with centered Avatar, Name & Email/Phone
@@ -447,7 +446,7 @@ fun AccountScreen(
                     onClick = { showLogoutDialog = true },
                     shape = RoundedCornerShape(18.dp),
                     color = SurfacePure,
-                    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+                    border = BorderStroke(1.dp, SettingsCardBorder),
                     modifier = Modifier
                       .fillMaxWidth()
                       .staggeredEntrance(index = 4)
@@ -463,12 +462,12 @@ fun AccountScreen(
                         modifier = Modifier
                           .size(34.dp)
                           .clip(RoundedCornerShape(10.dp))
-                          .background(Color(0xFFFFF1F2))
+                          .background(SettingsArrowCircleBg)
                       ) {
                         Icon(
                           imageVector = Icons.AutoMirrored.Filled.Logout,
                           contentDescription = "Log out",
-                          tint = Color(0xFFE11D48),
+                          tint = CartInkPrimary,
                           modifier = Modifier.size(17.dp)
                         )
                       }
@@ -476,7 +475,7 @@ fun AccountScreen(
                         text = "Log out",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFE11D48)
+                        color = CartInkPrimary
                       )
                     }
                   }
