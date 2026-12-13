@@ -23,18 +23,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DeliveryDining
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.RestaurantMenu
+import androidx.compose.material.icons.outlined.SentimentDissatisfied
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -53,13 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
@@ -68,13 +67,22 @@ import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.BusinessSettingsRepository
-import com.example.ui.components.RevolvingModeChangeButton
+import com.example.ui.account.HelpSupportFullPage
+import com.example.ui.account.InviteFriendsBannerCard
+import com.example.ui.account.InviteFriendsFullPage
+import com.example.ui.account.ReportBugFullPage
+import com.example.ui.account.SettingsGroupedCard
+import com.example.ui.account.SettingsHeroHeader
+import com.example.ui.account.SettingsNavRow
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.components.verifiedBadgeContentDescription
 import com.example.ui.components.verifiedBadgeForRole
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartCanvasLight
+import com.example.ui.theme.CartDividerSubtle
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
@@ -83,24 +91,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AdminSettingsSection {
+  INVITE_FRIENDS,
   PRODUCTS,
   BANNERS,
   TEAM_ROLES,
   NOTIFICATIONS,
   DELIVERY,
-  ORDER_DATABASE
+  ORDER_DATABASE,
+  FAQ,
+  REPORT_BUG
 }
 
 /**
  * Unified Admin Settings & Store Management Hub:
- * Combines account controls & mode switching (Admin / Customer) with
- * Menus & Products, Storefront Banners, Team & Roles, Customer Pop-up Notifications,
- * and Delivery Fee pricing.
+ * Matches the customer Settings visual design with hero profile, Invite Friends banner,
+ * grouped Store & Operations cards, and mode switching.
  */
 @Composable
 fun AdminSettingsTab(
   onSignOut: () -> Unit,
   onOpenModePicker: () -> Unit = {},
+  onBackToHome: () -> Unit = {},
   initialSection: AdminSettingsSection? = null,
   skipRepositoryInitForTest: Boolean = false
 ) {
@@ -125,6 +136,11 @@ fun AdminSettingsTab(
     UserSessionManager.getCustomerEmail(context, "")
       .takeIf { it.isNotBlank() }
       ?: currentUser?.email.orEmpty()
+  }
+
+  val adminPhotoUrl = remember(currentUser) {
+    UserSessionManager.getUserPhotoUrl(context)
+      ?: currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
   }
 
   var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
@@ -158,183 +174,175 @@ fun AdminSettingsTab(
     }
   }
 
+  when (activeSection) {
+    AdminSettingsSection.INVITE_FRIENDS -> {
+      Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
+        InviteFriendsFullPage(
+          senderName = adminName,
+          onBack = { activeSection = null },
+          applySystemBarsPadding = false
+        )
+      }
+      return
+    }
+    AdminSettingsSection.FAQ -> {
+      Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
+        HelpSupportFullPage(
+          onBack = { activeSection = null },
+          applySystemBarsPadding = false
+        )
+      }
+      return
+    }
+    AdminSettingsSection.REPORT_BUG -> {
+      Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
+        ReportBugFullPage(
+          onBack = { activeSection = null },
+          applySystemBarsPadding = false
+        )
+      }
+      return
+    }
+    else -> Unit
+  }
+
   val settingsScrollState = rememberScrollState()
   ScrollRevealContainer(scrollState = settingsScrollState) { viewportModifier ->
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .then(viewportModifier)
-        .verticalScroll(settingsScrollState)
-        .padding(horizontal = 20.dp, vertical = 14.dp)
-        .testTag("admin_settings_tab"),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-      when (activeSection) {
-        null -> {
-          Text(
-            text = "Admin Settings",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface,
-            modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "admin_settings_hub")
-          )
-          Text(
-            text = "Manage store menus, banners, team access, alerts, and delivery fees.",
-            fontSize = 12.5.sp,
-            color = TextSubdued,
-            modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "admin_settings_hub")
-          )
+    if (activeSection == null) {
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(CartCanvasLight)
+          .then(viewportModifier)
+          .verticalScroll(settingsScrollState)
+          .padding(bottom = 24.dp)
+          .testTag("admin_settings_tab")
+      ) {
+        val badgeRes = verifiedBadgeForRole(UserSessionManager.ROLE_ADMIN)
 
-          val badgeRes = verifiedBadgeForRole(UserSessionManager.ROLE_ADMIN)
-
-          Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = SurfacePure,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-            modifier = Modifier
-              .fillMaxWidth()
-              .staggeredEntrance(index = 1, triggerKey = "admin_settings_hub")
-              .testTag("admin_account_card")
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+        SettingsHeroHeader(
+          displayName = adminName,
+          subtitleText = adminEmail.ifBlank { "Peter Chapati Admin" },
+          photoUrl = adminPhotoUrl,
+          verifiedBadgeRes = badgeRes,
+          showVerifiedBadge = true,
+          showBackButton = true,
+          onBack = onBackToHome,
+          onOpenModePicker = onOpenModePicker,
+          trailingRolePill = {
+            Surface(
+              shape = RoundedCornerShape(9999.dp),
+              color = Color(0xFFFEF3C7),
+              modifier = Modifier.testTag("admin_settings_role_badge")
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Badge,
-                  contentDescription = null,
-                  tint = BrandBlue,
-                  modifier = Modifier.size(24.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                  ) {
-                    Text(
-                      text = adminName,
-                      fontSize = 15.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = TextOnSurface,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                      modifier = Modifier
-                        .weight(1f, fill = false)
-                        .testTag("admin_settings_username")
-                    )
-                    Image(
-                      painter = painterResource(id = badgeRes),
-                      contentDescription = verifiedBadgeContentDescription(badgeRes),
-                      contentScale = ContentScale.Fit,
-                      modifier = Modifier
-                        .size(17.dp)
-                        .testTag("admin_settings_verified_badge")
-                    )
-                    RevolvingModeChangeButton(
-                      onClick = onOpenModePicker
-                    )
-                  }
-                  if (adminEmail.isNotBlank()) {
-                    Text(
-                      text = adminEmail,
-                      fontSize = 12.sp,
-                      color = TextSubdued,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis
-                    )
-                  }
-                }
-              }
-
-              Spacer(modifier = Modifier.width(8.dp))
-
-              Surface(
-                shape = RoundedCornerShape(9999.dp),
-                color = Color(0xFFFEF3C7),
-                modifier = Modifier.testTag("admin_settings_role_badge")
-              ) {
-                Text(
-                  text = "Admin",
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = Color(0xFFB45309),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-              }
+              Text(
+                text = "Admin",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFB45309),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+              )
             }
+          },
+          heroCardTestTag = "admin_account_card",
+          backButtonTestTag = "admin_settings_hub_back_button",
+          avatarTestTag = "admin_settings_user_icon",
+          nameTestTag = "admin_settings_username",
+          subtitleTestTag = "admin_settings_email",
+          badgeTestTag = "admin_settings_verified_badge",
+          modifier = Modifier.staggeredEntrance(index = 0, triggerKey = "admin_settings_hub")
+        )
+
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          InviteFriendsBannerCard(
+            onClick = { activeSection = AdminSettingsSection.INVITE_FRIENDS },
+            testTag = "admin_settings_invite_friends",
+            modifier = Modifier.staggeredEntrance(index = 1, triggerKey = "admin_settings_hub")
+          )
+
+          // Group 1: Catalog, Banners & Delivery
+          SettingsGroupedCard(
+            modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "admin_settings_hub")
+          ) {
+            SettingsNavRow(
+              icon = Icons.Outlined.RestaurantMenu,
+              title = "Menus & Products",
+              subtitle = "Add or update items & prices",
+              badgeText = "${menuItems.size} items",
+              onClick = { activeSection = AdminSettingsSection.PRODUCTS },
+              testTag = "admin_settings_item_products"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.ViewCarousel,
+              title = "Storefront Banners",
+              subtitle = "Manage promo banners & imagery",
+              badgeText = "${banners.size} banners",
+              onClick = { activeSection = AdminSettingsSection.BANNERS },
+              testTag = "admin_settings_item_banners"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.DeliveryDining,
+              title = "Delivery Settings",
+              subtitle = "Set delivery fee prices",
+              badgeText = if (currentDeliveryFee == 0) "Free" else "TZS $currentDeliveryFee",
+              onClick = { activeSection = AdminSettingsSection.DELIVERY },
+              testTag = "admin_settings_item_delivery"
+            )
           }
 
-          AdminSettingsMenuRow(
-            icon = Icons.Default.RestaurantMenu,
-            title = "Menus & Products",
-            subtitle = "Add or update items, prices & product photos",
-            badgeText = "${menuItems.size} items",
-            onClick = { activeSection = AdminSettingsSection.PRODUCTS },
-            testTag = "admin_settings_item_products",
-            modifier = Modifier.staggeredEntrance(index = 2, triggerKey = "admin_settings_hub")
-          )
-
-          AdminSettingsMenuRow(
-            icon = Icons.Default.ViewCarousel,
-            title = "Storefront Banners",
-            subtitle = "Manage promo banners & featured imagery",
-            badgeText = "${banners.size} banners",
-            onClick = { activeSection = AdminSettingsSection.BANNERS },
-            testTag = "admin_settings_item_banners",
+          // Group 2: Team, Notifications, Database, FAQ & Bug Report
+          SettingsGroupedCard(
             modifier = Modifier.staggeredEntrance(index = 3, triggerKey = "admin_settings_hub")
-          )
-
-          AdminSettingsMenuRow(
-            icon = Icons.Default.ManageAccounts,
-            title = "Team & Roles",
-            subtitle = "Add or remove Admin accounts",
-            badgeText = "Manage",
-            onClick = { activeSection = AdminSettingsSection.TEAM_ROLES },
-            testTag = "admin_settings_item_roles",
-            modifier = Modifier.staggeredEntrance(index = 4, triggerKey = "admin_settings_hub")
-          )
-
-          AdminSettingsMenuRow(
-            icon = Icons.Default.NotificationsActive,
-            title = "Notification Settings",
-            subtitle = "Post pop-up notifications to customers",
-            badgeText = if (isAnnouncementLive) "Live" else "Ready",
-            badgeHighlight = isAnnouncementLive,
-            onClick = { activeSection = AdminSettingsSection.NOTIFICATIONS },
-            testTag = "admin_settings_item_notifications",
-            modifier = Modifier.staggeredEntrance(index = 5, triggerKey = "admin_settings_hub")
-          )
-
-          AdminSettingsMenuRow(
-            icon = Icons.Default.DeliveryDining,
-            title = "Delivery Settings",
-            subtitle = "Set prices for delivery fees",
-            badgeText = if (currentDeliveryFee == 0) "Free" else "TZS $currentDeliveryFee",
-            onClick = { activeSection = AdminSettingsSection.DELIVERY },
-            testTag = "admin_settings_item_delivery",
-            modifier = Modifier.staggeredEntrance(index = 6, triggerKey = "admin_settings_hub")
-          )
-
-          AdminSettingsMenuRow(
-            icon = Icons.Default.DeleteSweep,
-            title = "Order Database",
-            subtitle = "Clear old or legacy orders from database",
-            badgeText = "Reset",
-            onClick = { activeSection = AdminSettingsSection.ORDER_DATABASE },
-            testTag = "admin_settings_item_order_database",
-            modifier = Modifier.staggeredEntrance(index = 7, triggerKey = "admin_settings_hub")
-          )
-
-          Spacer(modifier = Modifier.height(6.dp))
+          ) {
+            SettingsNavRow(
+              icon = Icons.Outlined.ManageAccounts,
+              title = "Team & Roles",
+              subtitle = "Add or remove Admin accounts",
+              badgeText = "Manage",
+              onClick = { activeSection = AdminSettingsSection.TEAM_ROLES },
+              testTag = "admin_settings_item_roles"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.NotificationsActive,
+              title = "Notification Settings",
+              subtitle = "Post pop-up notifications to customers",
+              badgeText = if (isAnnouncementLive) "Live" else "Ready",
+              badgeHighlight = isAnnouncementLive,
+              onClick = { activeSection = AdminSettingsSection.NOTIFICATIONS },
+              testTag = "admin_settings_item_notifications"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.DeleteSweep,
+              title = "Order Database",
+              subtitle = "Clear old orders from database",
+              badgeText = "Reset",
+              onClick = { activeSection = AdminSettingsSection.ORDER_DATABASE },
+              testTag = "admin_settings_item_order_database"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.Lightbulb,
+              title = "FAQ",
+              onClick = { activeSection = AdminSettingsSection.FAQ },
+              testTag = "admin_settings_item_faq"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
+              icon = Icons.Outlined.SentimentDissatisfied,
+              title = "Report a bug",
+              onClick = { activeSection = AdminSettingsSection.REPORT_BUG },
+              testTag = "admin_settings_item_report_bug"
+            )
+          }
 
           Button(
             onClick = {
@@ -344,10 +352,10 @@ fun AdminSettingsTab(
             colors = ButtonDefaults.buttonColors(
               containerColor = Color(0xFFDC2626)
             ),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
               .fillMaxWidth()
-              .staggeredEntrance(index = 7, triggerKey = "admin_settings_hub")
+              .staggeredEntrance(index = 4, triggerKey = "admin_settings_hub")
               .height(48.dp)
               .testTag("admin_sign_out_button")
           ) {
@@ -369,166 +377,97 @@ fun AdminSettingsTab(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(top = 8.dp),
+              .padding(top = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
             Text(
               text = "Peter Chapati",
               fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
-              color = Color(0xFF047857),
-              letterSpacing = 1.sp
+              color = CartInkPrimary,
+              letterSpacing = 0.8.sp
             )
             Text(
               text = "Version 1.0.0",
               fontSize = 11.sp,
-              color = TextSubdued,
+              color = CartMutedLabel,
               modifier = Modifier.padding(top = 2.dp)
             )
           }
         }
-
-        AdminSettingsSection.PRODUCTS -> {
-          AdminSettingsSubHeader(
-            title = "Menus & Products",
-            subtitle = "Add or update menu items, pricing, descriptions, and product photos",
-            onBack = { activeSection = null }
-          )
-          AdminProductSettingsSection()
-        }
-
-        AdminSettingsSection.BANNERS -> {
-          AdminSettingsSubHeader(
-            title = "Storefront Banners",
-            subtitle = "Add or edit featured promotional banners and banner photos",
-            onBack = { activeSection = null }
-          )
-          AdminBannerSettingsSection()
-        }
-
-        AdminSettingsSection.TEAM_ROLES -> {
-          AdminSettingsSubHeader(
-            title = "Team & Roles",
-            subtitle = "Assign Admin access by verified email",
-            onBack = { activeSection = null }
-          )
-          DeveloperTeamRolesSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
-        }
-
-        AdminSettingsSection.NOTIFICATIONS -> {
-          AdminSettingsSubHeader(
-            title = "Notification Settings",
-            subtitle = "Post pop-up alerts that appear in front of customers",
-            onBack = { activeSection = null }
-          )
-          AdminNotificationSettingsSection()
-        }
-
-        AdminSettingsSection.DELIVERY -> {
-          AdminSettingsSubHeader(
-            title = "Delivery Settings",
-            subtitle = "Configure delivery fee prices for customer orders",
-            onBack = { activeSection = null }
-          )
-          AdminDeliverySettingsSection(
-            currentDeliveryFee = currentDeliveryFee,
-            onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
-          )
-        }
-
-        AdminSettingsSection.ORDER_DATABASE -> {
-          AdminSettingsSubHeader(
-            title = "Order Database",
-            subtitle = "Remove all existing orders from the database",
-            onBack = { activeSection = null }
-          )
-          AdminOrderDatabaseSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
-        }
       }
-    }
-  }
-}
-
-@Composable
-private fun AdminSettingsMenuRow(
-  icon: ImageVector,
-  title: String,
-  subtitle: String,
-  badgeText: String,
-  badgeHighlight: Boolean = false,
-  onClick: () -> Unit,
-  testTag: String,
-  modifier: Modifier = Modifier
-) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(18.dp),
-    color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-    modifier = modifier
-      .fillMaxWidth()
-      .heightIn(min = 68.dp)
-      .testTag(testTag)
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-          .size(44.dp)
-          .background(BrandBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-      ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = BrandBlue,
-          modifier = Modifier.size(22.dp)
-        )
-      }
-
+    } else {
       Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        modifier = Modifier
+          .fillMaxSize()
+          .background(CartCanvasLight)
+          .then(viewportModifier)
+          .verticalScroll(settingsScrollState)
+          .padding(horizontal = 20.dp, vertical = 14.dp)
+          .testTag("admin_settings_tab"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        Text(
-          text = title,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextOnSurface
-        )
-        Text(
-          text = subtitle,
-          fontSize = 12.sp,
-          color = TextSubdued,
-          lineHeight = 16.sp
-        )
-      }
+        when (activeSection) {
+          AdminSettingsSection.PRODUCTS -> {
+            AdminSettingsSubHeader(
+              title = "Menus & Products",
+              subtitle = "Add or update menu items, pricing, descriptions, and product photos",
+              onBack = { activeSection = null }
+            )
+            AdminProductSettingsSection()
+          }
 
-      Surface(
-        shape = RoundedCornerShape(9999.dp),
-        color = if (badgeHighlight) Color(0xFFDCFCE7) else SecondaryContainer
-      ) {
-        Text(
-          text = badgeText,
-          fontSize = 11.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = if (badgeHighlight) Color(0xFF047857) else TextSubdued,
-          modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-        )
-      }
+          AdminSettingsSection.BANNERS -> {
+            AdminSettingsSubHeader(
+              title = "Storefront Banners",
+              subtitle = "Add or edit featured promotional banners and banner photos",
+              onBack = { activeSection = null }
+            )
+            AdminBannerSettingsSection()
+          }
 
-      Icon(
-        imageVector = Icons.Default.ChevronRight,
-        contentDescription = "Open $title",
-        tint = TextSubdued,
-        modifier = Modifier.size(20.dp)
-      )
+          AdminSettingsSection.TEAM_ROLES -> {
+            AdminSettingsSubHeader(
+              title = "Team & Roles",
+              subtitle = "Assign Admin access by verified email",
+              onBack = { activeSection = null }
+            )
+            DeveloperTeamRolesSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
+          }
+
+          AdminSettingsSection.NOTIFICATIONS -> {
+            AdminSettingsSubHeader(
+              title = "Notification Settings",
+              subtitle = "Post pop-up alerts that appear in front of customers",
+              onBack = { activeSection = null }
+            )
+            AdminNotificationSettingsSection()
+          }
+
+          AdminSettingsSection.DELIVERY -> {
+            AdminSettingsSubHeader(
+              title = "Delivery Settings",
+              subtitle = "Configure delivery fee prices for customer orders",
+              onBack = { activeSection = null }
+            )
+            AdminDeliverySettingsSection(
+              currentDeliveryFee = currentDeliveryFee,
+              onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
+            )
+          }
+
+          AdminSettingsSection.ORDER_DATABASE -> {
+            AdminSettingsSubHeader(
+              title = "Order Database",
+              subtitle = "Remove all existing orders from the database",
+              onBack = { activeSection = null }
+            )
+            AdminOrderDatabaseSection(skipRepositoryInitForTest = skipRepositoryInitForTest)
+          }
+
+          else -> Unit
+        }
+      }
     }
   }
 }

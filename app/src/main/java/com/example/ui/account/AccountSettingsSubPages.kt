@@ -84,11 +84,13 @@ import java.util.UUID
 
 enum class AccountSubPage {
   NONE,
+  INVITE_FRIENDS,
   SAVED_PAYMENT_METHODS,
   EDIT_PROFILE,
   PRIVACY,
   LOGIN_AND_SECURITY,
-  HELP_SUPPORT
+  HELP_SUPPORT,
+  REPORT_BUG
 }
 
 @Composable
@@ -98,6 +100,7 @@ private fun SettingsSubPageScaffold(
   triggerKey: Any,
   onBack: () -> Unit,
   pageTestTag: String,
+  applySystemBarsPadding: Boolean = true,
   content: @Composable ColumnScope.() -> Unit
 ) {
   BackHandler(onBack = onBack)
@@ -108,8 +111,7 @@ private fun SettingsSubPageScaffold(
     modifier = Modifier
       .fillMaxSize()
       .background(BackgroundCream)
-      .statusBarsPadding()
-      .navigationBarsPadding()
+      .then(if (applySystemBarsPadding) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
       .then(viewportModifier)
       .verticalScroll(subPageScrollState)
       .padding(bottom = 28.dp)
@@ -999,14 +1001,16 @@ fun LoginSecurityFullPage(
 
 @Composable
 fun HelpSupportFullPage(
-  onBack: () -> Unit
+  onBack: () -> Unit,
+  applySystemBarsPadding: Boolean = true
 ) {
   SettingsSubPageScaffold(
     title = "Help & Customer Support",
     subtitle = "We're here to assist with your orders and inquiries",
     triggerKey = AccountSubPage.HELP_SUPPORT,
     onBack = onBack,
-    pageTestTag = "help_support_page_root"
+    pageTestTag = "help_support_page_root",
+    applySystemBarsPadding = applySystemBarsPadding
   ) {
     val channels = listOf(
       Triple(Icons.Default.Phone, "Customer Hotline", "+255 754 000 111"),

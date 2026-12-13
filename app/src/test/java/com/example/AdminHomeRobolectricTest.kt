@@ -289,6 +289,15 @@ class AdminHomeRobolectricTest {
     composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithText("Staff Permissions", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+
+    // Admin Settings also exposes the shared Invite Friends card and Invite Friends screen
+    composeTestRule.onNodeWithTag("admin_settings_invite_friends").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("invite_friends_page_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_send_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_friends_back_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_account_card").assertIsDisplayed()
   }
 
   @Test

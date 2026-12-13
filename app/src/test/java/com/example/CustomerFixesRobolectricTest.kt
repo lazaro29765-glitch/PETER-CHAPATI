@@ -204,10 +204,30 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Help & Support opens full page and navigates back
+    // Invite friends opens full page with hero illustration, editable message, copy preset, and navigates back
+    composeTestRule.onNodeWithTag("settings_invite_friends").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("invite_friends_page_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_friends_illustration").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_customize_row").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_message_input").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_send_button").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("invite_feedback_label").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("invite_friends_back_button").performClick()
+    composeTestRule.waitForIdle()
+
+    // Help & Support (FAQ) opens full page and navigates back
     composeTestRule.onNodeWithTag("settings_help_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("help_support_page_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
+    composeTestRule.waitForIdle()
+
+    // Report a bug opens full page and navigates back
+    composeTestRule.onNodeWithTag("settings_report_bug").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("report_bug_page_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
     composeTestRule.waitForIdle()
 

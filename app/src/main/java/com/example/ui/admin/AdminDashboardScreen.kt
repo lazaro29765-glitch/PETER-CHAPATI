@@ -300,15 +300,17 @@ fun AdminDashboardScreen(
         .padding(bottom = 80.dp) // Clearance for floating bottom navigation bar
     ) {
       Column(modifier = Modifier.fillMaxSize()) {
-        // 1. Branded Welcome Top Header (scrollable wrapper lets top-edge pull trigger refresh)
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-        ) {
-          AdminTopHeader(
-            onProfileClick = { selectedTab = AdminNavTab.SETTINGS }
-          )
+        // 1. Branded Welcome Top Header (hidden on Settings tab so Settings hero header fills top cleanly)
+        if (selectedTab != AdminNavTab.SETTINGS) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .verticalScroll(rememberScrollState())
+          ) {
+            AdminTopHeader(
+              onProfileClick = { selectedTab = AdminNavTab.SETTINGS }
+            )
+          }
         }
 
         if (actionError != null) {
@@ -407,6 +409,7 @@ fun AdminDashboardScreen(
                   AdminSettingsTab(
                     onSignOut = onSignOut,
                     onOpenModePicker = { showModePicker = true },
+                    onBackToHome = { selectedTab = AdminNavTab.HOME },
                     initialSection = initialSettingsSection,
                     skipRepositoryInitForTest = skipRepositoryInitForTest
                   )
