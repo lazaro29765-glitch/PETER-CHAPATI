@@ -301,37 +301,20 @@ fun LoginScreen(
         ) {
           if (!isInternetAvailable || generalError != null) {
             val showNetwork = !isInternetAvailable || isNetworkError
-            if (showNetwork) {
-              AppInlineErrorBanner(
-                title = "No Internet Connection",
-                message = generalError ?: "Connect to the internet to sign in to your account.",
-                isNetworkError = true,
-                onDismiss = if (generalError != null) {
-                  {
-                    generalError = null
-                    isNetworkError = false
-                  }
-                } else {
-                  null
-                },
-                testTag = "login_offline_banner"
-              )
-            } else {
-              Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = AuthLightBlueTokens.ErrorBg,
-                modifier = Modifier.fillMaxWidth()
-              ) {
-                Text(
-                  text = generalError!!,
-                  fontFamily = AuthLightBlueTokens.FontFamily,
-                  color = ErrorRed,
-                  fontSize = 12.5.sp,
-                  lineHeight = 18.sp,
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                )
-              }
-            }
+            AppInlineErrorBanner(
+              title = if (showNetwork) "No Internet Connection" else "Could not sign in",
+              message = generalError ?: "Connect to the internet to sign in to your account.",
+              isNetworkError = showNetwork,
+              onDismiss = if (generalError != null) {
+                {
+                  generalError = null
+                  isNetworkError = false
+                }
+              } else {
+                null
+              },
+              testTag = if (showNetwork) "login_offline_banner" else "login_error_banner"
+            )
           }
 
           AuthPillTextField(

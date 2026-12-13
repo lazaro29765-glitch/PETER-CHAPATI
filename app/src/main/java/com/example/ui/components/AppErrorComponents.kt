@@ -62,7 +62,9 @@ import com.example.data.firebase.AppError
 import com.example.data.firebase.ErrorCategory
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -100,12 +102,20 @@ fun NoConnectionLottie(
         modifier = Modifier.fillMaxSize()
       )
     } else {
-      Icon(
-        imageVector = Icons.Default.CloudOff,
-        contentDescription = null,
-        tint = Color(0xFFD97706),
-        modifier = Modifier.size(34.dp)
-      )
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(44.dp)
+          .clip(CircleShape)
+          .background(CartSoftControlBg)
+      ) {
+        Icon(
+          imageVector = Icons.Default.CloudOff,
+          contentDescription = null,
+          tint = CartInkPrimary,
+          modifier = Modifier.size(22.dp)
+        )
+      }
     }
   }
 }
@@ -127,13 +137,13 @@ fun AppErrorCard(
 
   val (icon, iconTint, iconBg) = remember(error.category) {
     when (error.category) {
-      ErrorCategory.NETWORK -> Triple(Icons.Default.CloudOff, Color(0xFFD97706), Color(0xFFFEF3C7))
+      ErrorCategory.NETWORK -> Triple(Icons.Default.CloudOff, CartInkPrimary, CartSoftControlBg)
       ErrorCategory.PERMISSION, ErrorCategory.AUTHENTICATION ->
-        Triple(Icons.Default.Lock, ErrorRed, Color(0xFFFEE2E2))
-      ErrorCategory.CAMERA -> Triple(Icons.Default.CameraAlt, BrandBlue, Color(0xFFF3F4F6))
-      ErrorCategory.QR_VERIFICATION -> Triple(Icons.Default.QrCode2, ErrorRed, Color(0xFFFEE2E2))
-      ErrorCategory.NOT_FOUND -> Triple(Icons.Default.SearchOff, Color(0xFFD97706), Color(0xFFFEF3C7))
-      else -> Triple(Icons.Default.ErrorOutline, ErrorRed, Color(0xFFFEE2E2))
+        Triple(Icons.Default.Lock, CartInkPrimary, CartSoftControlBg)
+      ErrorCategory.CAMERA -> Triple(Icons.Default.CameraAlt, CartInkPrimary, CartSoftControlBg)
+      ErrorCategory.QR_VERIFICATION -> Triple(Icons.Default.QrCode2, CartInkPrimary, CartSoftControlBg)
+      ErrorCategory.NOT_FOUND -> Triple(Icons.Default.SearchOff, CartInkPrimary, CartSoftControlBg)
+      else -> Triple(Icons.Default.ErrorOutline, CartInkPrimary, CartSoftControlBg)
     }
   }
 
@@ -306,15 +316,12 @@ fun AppInlineErrorBanner(
   modifier: Modifier = Modifier
 ) {
   val showLottie = isNetworkError && showOfflineAnimation
-  val containerColor = if (showLottie) Color(0xFFFFFBEB) else Color(0xFFFEF2F2)
-  val borderColor = if (showLottie) Color(0xFFFDE68A) else Color(0xFFFECACA)
-  val titleColor = if (showLottie) Color(0xFF92400E) else Color(0xFF991B1B)
-  val bodyColor = if (showLottie) Color(0xFFB45309) else Color(0xFFB91C1C)
 
   Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = containerColor,
-    border = BorderStroke(1.dp, borderColor),
+    shape = RoundedCornerShape(18.dp),
+    color = SurfacePure,
+    shadowElevation = 2.dp,
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
     modifier = modifier
       .fillMaxWidth()
       .testTag(testTag)
@@ -322,42 +329,48 @@ fun AppInlineErrorBanner(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 12.dp),
+        .padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
         if (showLottie) {
           NoConnectionLottie(
             contentDescriptionText = title ?: "No internet connection",
             testTag = lottieTestTag,
-            modifier = Modifier.size(64.dp)
+            modifier = Modifier.size(56.dp)
           )
         } else {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ErrorRed,
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-              .padding(top = 2.dp)
-              .size(18.dp)
-          )
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(CartSoftControlBg)
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint = CartInkPrimary,
+              modifier = Modifier.size(20.dp)
+            )
+          }
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
           if (!title.isNullOrBlank()) {
             Text(
               text = title,
-              fontSize = 13.5.sp,
+              fontSize = 14.sp,
               fontWeight = FontWeight.Bold,
-              color = titleColor
+              color = CartInkPrimary
             )
           }
           Text(
             text = message,
             fontSize = 12.5.sp,
-            color = bodyColor,
+            color = CartMutedLabel,
             lineHeight = 18.sp
           )
         }
@@ -372,17 +385,17 @@ fun AppInlineErrorBanner(
           if (onDismiss != null) {
             TextButton(
               onClick = onDismiss,
-              modifier = Modifier.heightIn(min = 40.dp)
+              modifier = Modifier.heightIn(min = 44.dp)
             ) {
-              Text("Dismiss", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSubdued)
+              Text("Dismiss", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CartMutedLabel)
             }
           }
           if (onRetry != null) {
             TextButton(
               onClick = onRetry,
-              modifier = Modifier.heightIn(min = 40.dp)
+              modifier = Modifier.heightIn(min = 44.dp)
             ) {
-              Text("Try Again", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = BrandBlue)
+              Text("Try Again", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartInkPrimary)
             }
           }
         }

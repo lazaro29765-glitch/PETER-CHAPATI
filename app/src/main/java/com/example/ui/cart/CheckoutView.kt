@@ -428,10 +428,10 @@ fun CheckoutView(
                 Surface(
                   onClick = onPickTime,
                   shape = RoundedCornerShape(12.dp),
-                  color = if (isReserveTimeValid) BackgroundCream else ErrorRed.copy(alpha = 0.08f),
+                  color = if (isReserveTimeValid) BackgroundCream else CartSoftControlBg,
                   border = BorderStroke(
                     width = if (isReserveTimeValid) 1.dp else 1.5.dp,
-                    color = if (isReserveTimeValid) BorderMuted else ErrorRed
+                    color = if (isReserveTimeValid) BorderMuted else CartInkPrimary
                   ),
                   modifier = Modifier
                     .weight(1f)
@@ -445,20 +445,20 @@ fun CheckoutView(
                     Icon(
                       Icons.Default.Schedule,
                       contentDescription = null,
-                      tint = if (isReserveTimeValid) CartInkPrimary else ErrorRed,
+                      tint = CartInkPrimary,
                       modifier = Modifier.size(15.dp)
                     )
                     Column {
                       Text(
                         text = "Time (From 6:00 PM)",
                         fontSize = 10.sp,
-                        color = if (isReserveTimeValid) TextSubdued else ErrorRed
+                        color = if (isReserveTimeValid) TextSubdued else CartInkPrimary
                       )
                       Text(
                         text = formatReservationDisplayTime(reservationTime),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isReserveTimeValid) TextOnSurface else ErrorRed
+                        color = TextOnSurface
                       )
                     }
                   }
@@ -466,13 +466,32 @@ fun CheckoutView(
               }
 
               if (!isReserveTimeValid) {
-                Text(
-                  text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Medium,
-                  color = ErrorRed,
-                  modifier = Modifier.testTag("reservation_time_error")
-                )
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = CartSoftControlBg,
+                  border = BorderStroke(1.dp, BorderMuted),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.Schedule,
+                      contentDescription = null,
+                      tint = CartInkPrimary,
+                      modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                      text = "Reserve mode starts from 6:00 PM in the evening. Times earlier than 6:00 PM cannot proceed.",
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.Medium,
+                      color = CartInkPrimary,
+                      modifier = Modifier.testTag("reservation_time_error")
+                    )
+                  }
+                }
               }
 
               OutlinedTextField(

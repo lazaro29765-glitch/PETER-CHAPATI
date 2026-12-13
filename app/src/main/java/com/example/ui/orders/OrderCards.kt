@@ -1,5 +1,10 @@
 package com.example.ui.orders
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -32,13 +37,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -1039,15 +1047,145 @@ internal fun CompletedOrderCardView(
   }
 }
 
+internal const val KITCHEN_PHONE_DISPLAY = "+255 754 000 111"
+internal const val KITCHEN_PHONE_RAW = "255754000111"
+
+internal fun launchKitchenCall(context: Context) {
+  runCatching {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    context.startActivity(
+      Intent(Intent.ACTION_DIAL, Uri.parse("tel:+$KITCHEN_PHONE_RAW")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  }
+}
+
+internal fun launchKitchenMessage(context: Context, orderNumber: String) {
+  runCatching {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    val body = "Hello Peter Chapati, I am checking on my order $orderNumber."
+    val smsUri = Uri.parse("smsto:+$KITCHEN_PHONE_RAW")
+    context.startActivity(
+      Intent(Intent.ACTION_SENDTO, smsUri)
+        .putExtra("sms_body", body)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  }
+}
+
+internal fun launchKitchenWhatsApp(context: Context, orderNumber: String) {
+  runCatching {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    val message = "Hello Peter Chapati, I am checking on my order $orderNumber."
+    val whatsappUri = Uri.parse("https://wa.me/$KITCHEN_PHONE_RAW?text=${Uri.encode(message)}")
+    context.startActivity(
+      Intent(Intent.ACTION_VIEW, whatsappUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  }
+}
+
+@Composable
+internal fun DeclinedOrderContactIcons(
+  orderNumber: String,
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  Row(
+    modifier = modifier,
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .clickable(
+          role = Role.Button,
+          onClickLabel = "Call kitchen"
+        ) { launchKitchenCall(context) }
+        .testTag("cancelled_order_call_$orderNumber")
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = CartSoftControlBg,
+        modifier = Modifier.size(32.dp)
+      ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Icon(
+            imageVector = Icons.Outlined.Call,
+            contentDescription = "Call kitchen about order $orderNumber",
+            tint = CartInkPrimary,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+      }
+    }
+
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .clickable(
+          role = Role.Button,
+          onClickLabel = "Message kitchen"
+        ) { launchKitchenMessage(context, orderNumber) }
+        .testTag("cancelled_order_message_$orderNumber")
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = CartSoftControlBg,
+        modifier = Modifier.size(32.dp)
+      ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Icon(
+            imageVector = Icons.Outlined.Sms,
+            contentDescription = "Message kitchen about order $orderNumber",
+            tint = CartInkPrimary,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+      }
+    }
+
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .clickable(
+          role = Role.Button,
+          onClickLabel = "WhatsApp kitchen"
+        ) { launchKitchenWhatsApp(context, orderNumber) }
+        .testTag("cancelled_order_whatsapp_$orderNumber")
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = CartSoftControlBg,
+        modifier = Modifier.size(32.dp)
+      ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Icon(
+            painter = painterResource(id = R.drawable.ic_whatsapp),
+            contentDescription = "WhatsApp kitchen about order $orderNumber",
+            tint = CartInkPrimary,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+      }
+    }
+  }
+}
+
 @Composable
 internal fun CancelledOrderCardView(
   order: ActiveOrder,
   onViewDetails: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val statusStyle = remember(order.status, order.paymentStatus) {
-    resolveOrderStatusStyle(order)
-  }
   val dateLabel = remember(order.createdAtMillis, order.orderedTime) {
     formatOrderDateTime(order.createdAtMillis, order.orderedTime)
   }
@@ -1055,22 +1193,12 @@ internal fun CancelledOrderCardView(
     val count = order.items.sumOf { it.quantity.coerceAtLeast(1) }
     if (count > 0) count else 1
   }
-  val reasonText = remember(order.rejectionReason, order.status, order.paymentStatus) {
-    order.rejectionReason?.takeIf { it.isNotBlank() }
-      ?: if (order.paymentStatus.equals("REJECTED", ignoreCase = true) ||
-        order.status.equals("REJECTED", ignoreCase = true)
-      ) {
-        "Payment verification could not be confirmed."
-      } else {
-        "Order was cancelled."
-      }
-  }
 
   Surface(
     onClick = onViewDetails,
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = SurfacePure,
-    shadowElevation = 3.dp,
+    shadowElevation = 2.dp,
     border = CardBorderStroke,
     modifier = modifier
       .fillMaxWidth()
@@ -1080,19 +1208,21 @@ internal fun CancelledOrderCardView(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
+        .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-      // 1. Minimal Header: Order Number on left, Date & subtle status label on right
+      // 1. Minimal Header: Order Number on left, Date on right
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(end = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
           text = "Order ${order.orderNumber}",
-          fontSize = 16.5.sp,
-          fontWeight = FontWeight.ExtraBold,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
           color = CartInkPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -1100,56 +1230,47 @@ internal fun CancelledOrderCardView(
             .weight(1f)
             .padding(end = 8.dp)
         )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Text(
-            text = dateLabel,
-            fontSize = 11.5.sp,
-            color = CartMutedLabel,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-          Text(
-            text = statusStyle.label,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = ErrorRed,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.testTag("cancelled_order_status_${order.orderNumber}")
-          )
-        }
+        Text(
+          text = dateLabel,
+          fontSize = 11.sp,
+          color = CartMutedLabel,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
 
-      // 2. Overlapping Horizontal Food Thumbnails + Compact Total
+      // 2. Overlapping Food Thumbnails + Compact Total
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(end = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         OverlappingOrderFoodThumbnails(
           items = order.items,
           orderNumber = order.orderNumber,
+          thumbSize = 38.dp,
+          overlapOffset = 22.dp,
+          maxVisible = 3,
           modifier = Modifier.testTag("cancelled_order_thumbnail_${order.orderNumber}")
         )
 
         Column(
           horizontalAlignment = Alignment.End,
-          verticalArrangement = Arrangement.spacedBy(2.dp)
+          verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
           Row(verticalAlignment = Alignment.Top) {
             Text(
               text = "Tzs",
-              fontSize = 11.sp,
+              fontSize = 10.sp,
               fontWeight = FontWeight.Bold,
               color = CartCurrencyAccent,
-              modifier = Modifier.padding(top = 2.dp, end = 3.dp)
+              modifier = Modifier.padding(top = 2.dp, end = 2.dp)
             )
             Text(
               text = FormatUtils.formatNumber(order.totalSpent),
-              fontSize = 16.5.sp,
+              fontSize = 15.sp,
               fontWeight = FontWeight.ExtraBold,
               color = CartInkPrimary,
               maxLines = 1,
@@ -1158,32 +1279,37 @@ internal fun CancelledOrderCardView(
           }
           Text(
             text = if (totalPieces == 1) "1 item" else "$totalPieces items",
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
             color = CartMutedLabel,
             maxLines = 1
           )
         }
       }
 
-      // 3. Minimal single-line cancellation reason (tap card for full details)
+      HorizontalDivider(
+        color = CartDividerSubtle,
+        modifier = Modifier.padding(end = 4.dp)
+      )
+
+      // 3. Minimal status words ("Order declined") followed by Call, Message, and WhatsApp icons
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
       ) {
-        Icon(
-          imageVector = Icons.Default.Cancel,
-          contentDescription = null,
-          tint = ErrorRed.copy(alpha = 0.85f),
-          modifier = Modifier.size(14.dp)
-        )
         Text(
-          text = reasonText,
-          fontSize = 12.sp,
-          color = TextSubdued,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis
+          text = "Order declined",
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = CartInkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f, fill = false)
+            .testTag("cancelled_order_status_${order.orderNumber}")
         )
+
+        DeclinedOrderContactIcons(orderNumber = order.orderNumber)
       }
     }
   }
@@ -1194,47 +1320,49 @@ internal fun OrderPaymentStatusBanner(
   order: ActiveOrder,
   modifier: Modifier = Modifier
 ) {
+  val upperPayment = order.paymentStatus.uppercase(Locale.US)
+  val isRejected = upperPayment == "REJECTED" ||
+    order.status.uppercase(Locale.US) in listOf("REJECTED", "CANCELLED")
+  val isVerified = upperPayment == "VERIFIED"
+
   Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = when (order.paymentStatus.uppercase(Locale.US)) {
-      "VERIFIED" -> StatusGreenContainer
-      "REJECTED" -> StatusRedContainer
-      else -> StatusAmberContainer
+    shape = RoundedCornerShape(14.dp),
+    color = when {
+      isVerified -> StatusGreenContainer
+      isRejected -> CartSoftControlBg
+      else -> CartSoftControlBg
     },
+    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
     modifier = modifier.fillMaxWidth()
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       Icon(
-        imageVector = when (order.paymentStatus.uppercase(Locale.US)) {
-          "VERIFIED" -> Icons.Default.CheckCircle
-          "REJECTED" -> Icons.Default.Cancel
+        imageVector = when {
+          isVerified -> Icons.Default.CheckCircle
+          isRejected -> Icons.Default.Info
           else -> Icons.Default.AccessTime
         },
         contentDescription = null,
-        tint = when (order.paymentStatus.uppercase(Locale.US)) {
-          "VERIFIED" -> StatusGreenContent
-          "REJECTED" -> ErrorRed
-          else -> Color(0xFFD97706)
+        tint = when {
+          isVerified -> StatusGreenContent
+          isRejected -> CartInkPrimary
+          else -> TextSubdued
         },
-        modifier = Modifier.size(17.dp)
+        modifier = Modifier.size(16.dp)
       )
       Text(
-        text = when (order.paymentStatus.uppercase(Locale.US)) {
-          "VERIFIED" -> "Payment verified"
-          "REJECTED" -> order.rejectionReason?.takeIf { it.isNotBlank() }?.let { "Rejected: $it" } ?: "Payment rejected"
+        text = when {
+          isVerified -> "Payment verified"
+          isRejected -> "Order declined"
           else -> "Payment pending verification (${order.paymentProvider ?: "Mobile Money"})"
         },
         fontSize = 12.5.sp,
         fontWeight = FontWeight.SemiBold,
-        color = when (order.paymentStatus.uppercase(Locale.US)) {
-          "VERIFIED" -> StatusGreenContent
-          "REJECTED" -> ErrorRed
-          else -> StatusAmberContent
-        }
+        color = if (isVerified) StatusGreenContent else CartInkPrimary
       )
     }
   }

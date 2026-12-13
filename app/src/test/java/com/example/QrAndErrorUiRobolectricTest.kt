@@ -318,8 +318,8 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Ready", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_qr_image").assertIsDisplayed()
     val qrContainerBounds = composeTestRule.onNodeWithTag("order_qr_container").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-    val maxCompactPx = with(composeTestRule.density) { 172.dp.toPx() }
-    assertTrue("QR code container must be reduced to compact size, got ${qrContainerBounds.width}px", qrContainerBounds.width <= maxCompactPx)
+    val maxCompactPx = with(composeTestRule.density) { 120.dp.toPx() }
+    assertTrue("QR code container must be small and frameless, got ${qrContainerBounds.width}px", qrContainerBounds.width <= maxCompactPx)
     composeTestRule.onNodeWithText("Show this QR code to the staff for verification.").assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("order_qr_scan_count_badge").fetchSemanticsNodes().isEmpty())
 
@@ -1717,7 +1717,7 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("reorder_button_doc_completed_0004").performScrollTo().performClick()
     assertEquals("doc_completed_0004", reorderedId)
 
-    // Switch to Cancelled tab: shows minimalist Order #0003 with thumbnails, subtle status, cancellation reason, and NO View Details button
+    // Switch to Cancelled tab: shows minimalist Order #0003 with "Order declined" + Call/Message/WhatsApp icons and NO rejection reason / red X
     composeTestRule.onNodeWithTag("tab_cancelled_orders").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("cancelled_orders_view").performScrollTo().assertIsDisplayed()
@@ -1725,9 +1725,23 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithTag("cancelled_order_thumbnail_#0003", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithTag("cancelled_order_status_#0003", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithText("Order #0003", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Customer requested cancellation", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Order declined", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Customer requested cancellation", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Rejected", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    composeTestRule.onNodeWithTag("cancelled_order_call_#0003", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_order_message_#0003", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("cancelled_order_whatsapp_#0003", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(composeTestRule.onAllNodesWithTag("cancelled_view_details_button_#0003", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     assertTrue(composeTestRule.onAllNodesWithTag("show_order_qr_button_#0003").fetchSemanticsNodes().isEmpty())
+
+    // Clicking the cancelled card opens the minimalist pull-up sheet without Accepted/Rejected top-corner pills
+    composeTestRule.onNodeWithTag("cancelled_order_card_#0003").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("active_order_detail_sheet").assertIsDisplayed()
+    assertTrue(composeTestRule.onAllNodesWithText("Accepted", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Rejected", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    composeTestRule.onNodeWithTag("active_order_detail_close_button").performClick()
+    composeTestRule.waitForIdle()
   }
 
   @Test

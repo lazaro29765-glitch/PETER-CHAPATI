@@ -133,7 +133,7 @@ fun OrderQrScreen(
   Column(
     modifier = modifier
       .fillMaxSize()
-      .background(BackgroundCream)
+      .background(com.example.ui.theme.CartCanvasLight)
       .statusBarsPadding()
       .navigationBarsPadding()
       .testTag("order_qr_screen_root")
@@ -358,60 +358,39 @@ fun OrderQrScreen(
           }
 
           qrBitmap != null -> {
-            Surface(
-              shape = RoundedCornerShape(26.dp),
-              color = SurfacePure,
-              shadowElevation = 4.dp,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .staggeredEntrance(index = 2, triggerKey = tokenDoc?.token ?: "qr_ready")
+                .padding(vertical = 12.dp)
+                .staggeredEntrance(index = 2, triggerKey = tokenDoc?.token ?: "qr_ready"),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-              Column(
+              Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                  .size(104.dp)
+                  .testTag("order_qr_container")
               ) {
-                // Crisp white quiet-zone container sized cleanly for scanning
-                Surface(
-                  shape = RoundedCornerShape(16.dp),
-                  color = Color.White,
-                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f)),
+                Image(
+                  bitmap = qrBitmap,
+                  contentDescription = "Order verification QR code for ${order.orderNumber}",
+                  contentScale = ContentScale.Fit,
                   modifier = Modifier
-                    .size(164.dp)
-                    .testTag("order_qr_container")
-                ) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .padding(10.dp)
-                  ) {
-                    Image(
-                      bitmap = qrBitmap,
-                      contentDescription = "Order verification QR code for ${order.orderNumber}",
-                      contentScale = ContentScale.Fit,
-                      modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("order_qr_image")
-                    )
-                  }
-                }
-
-                HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
-
-                Text(
-                  text = "Show this QR code to the staff for verification.",
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.Medium,
-                  color = TextOnSurface,
-                  textAlign = TextAlign.Center,
-                  lineHeight = 20.sp,
-                  modifier = Modifier.testTag("order_qr_instruction")
+                    .fillMaxSize()
+                    .testTag("order_qr_image")
                 )
               }
+
+              Text(
+                text = "Show this QR code to the staff for verification.",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextSubdued,
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
+                modifier = Modifier.testTag("order_qr_instruction")
+              )
             }
           }
 

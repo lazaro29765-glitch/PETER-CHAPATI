@@ -411,37 +411,20 @@ fun SignUpScreen(
             ) {
           if (!isInternetAvailable || generalError != null) {
             val showNetwork = !isInternetAvailable || isNetworkError
-            if (showNetwork) {
-              AppInlineErrorBanner(
-                title = "No Internet Connection",
-                message = generalError ?: "Connect to the internet to create an account.",
-                isNetworkError = true,
-                onDismiss = if (generalError != null) {
-                  {
-                    generalError = null
-                    isNetworkError = false
-                  }
-                } else {
-                  null
-                },
-                testTag = "signup_offline_banner"
-              )
-            } else {
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = AuthLightBlueTokens.ErrorBg,
-                modifier = Modifier.fillMaxWidth()
-              ) {
-                Text(
-                  text = generalError!!,
-                  fontFamily = AuthLightBlueTokens.FontFamily,
-                  color = ErrorRed,
-                  fontSize = 12.sp,
-                  lineHeight = 16.sp,
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-              }
-            }
+            AppInlineErrorBanner(
+              title = if (showNetwork) "No Internet Connection" else "Could not create account",
+              message = generalError ?: "Connect to the internet to create an account.",
+              isNetworkError = showNetwork,
+              onDismiss = if (generalError != null) {
+                {
+                  generalError = null
+                  isNetworkError = false
+                }
+              } else {
+                null
+              },
+              testTag = if (showNetwork) "signup_offline_banner" else "signup_error_banner"
+            )
           }
 
           AuthPillTextField(
@@ -589,13 +572,22 @@ fun SignUpScreen(
             }
 
             if (termsError != null) {
-              Text(
-                text = termsError!!,
-                fontFamily = AuthLightBlueTokens.FontFamily,
-                color = ErrorRed,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(start = 8.dp, top = 2.dp)
-              )
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = AuthLightBlueTokens.InputFill,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(top = 4.dp)
+              ) {
+                Text(
+                  text = termsError!!,
+                  fontFamily = AuthLightBlueTokens.FontFamily,
+                  color = AuthLightBlueTokens.TitleSlate,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Medium,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+              }
             }
           }
 

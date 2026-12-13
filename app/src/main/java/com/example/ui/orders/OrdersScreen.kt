@@ -604,7 +604,7 @@ private fun OrdersThreeTabBar(
         label = "Cancelled",
         count = cancelledCount,
         selected = selectedMode == OrdersTabMode.CANCELLED,
-        accentBadge = ErrorRed,
+        accentBadge = CartInkPrimary,
         onClick = { onSelectMode(OrdersTabMode.CANCELLED) },
         testTag = "tab_cancelled_orders",
         modifier = Modifier.weight(1f)

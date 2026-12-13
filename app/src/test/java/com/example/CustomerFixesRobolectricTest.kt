@@ -555,9 +555,11 @@ class CustomerFixesRobolectricTest {
       .assertIsDisplayed()
       .fetchSemanticsNode().boundsInRoot
     composeTestRule.onNodeWithTag("recent_order_detail_qr_image").performScrollTo().assertIsDisplayed()
-    val maxCompactQrPx = with(composeTestRule.density) { 120.dp.toPx() }
-    assertTrue("Opened order QR must be compact (got ${qrContainerBounds.width}px)", qrContainerBounds.width <= maxCompactQrPx)
+    val maxCompactQrPx = with(composeTestRule.density) { 88.dp.toPx() }
+    assertTrue("Opened order QR must be small and frameless (got ${qrContainerBounds.width}px)", qrContainerBounds.width <= maxCompactQrPx)
     assertTrue("QR code must appear at the bottom below Total Cost", qrContainerBounds.top >= totalBounds.bottom)
+    assertTrue(composeTestRule.onAllNodesWithText("Accepted", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    assertTrue(composeTestRule.onAllNodesWithText("Rejected", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
 
     // Close pull-up sheet
     composeTestRule.onNodeWithTag("close_recent_order_sheet_button").performClick()

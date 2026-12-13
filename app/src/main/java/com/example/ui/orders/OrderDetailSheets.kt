@@ -94,9 +94,6 @@ internal fun ActiveOrderDetailPullUpSheet(
 ) {
   BackHandler(onBack = onDismiss)
 
-  val statusStyle = remember(order.status, order.paymentStatus) {
-    resolveOrderStatusStyle(order)
-  }
   val dateTimeLabel = remember(order.createdAtMillis, order.orderedTime) {
     formatOrderDateTime(order.createdAtMillis, order.orderedTime)
   }
@@ -120,7 +117,7 @@ internal fun ActiveOrderDetailPullUpSheet(
 
     Surface(
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-      color = BackgroundCream,
+      color = com.example.ui.theme.CartCanvasLight,
       shadowElevation = 18.dp,
       modifier = Modifier
         .align(Alignment.BottomCenter)
@@ -157,7 +154,7 @@ internal fun ActiveOrderDetailPullUpSheet(
         Box(
           modifier = Modifier
             .align(Alignment.CenterHorizontally)
-            .width(42.dp)
+            .width(40.dp)
             .height(4.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(BorderMuted)
@@ -165,6 +162,7 @@ internal fun ActiveOrderDetailPullUpSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // Minimalist Header (no Accepted/Rejected status pill in corner)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,17 +175,10 @@ internal fun ActiveOrderDetailPullUpSheet(
             verticalArrangement = Arrangement.spacedBy(2.dp)
           ) {
             Text(
-              text = "PETER CHAPATI",
-              fontSize = 10.5.sp,
+              text = "Order ${order.orderNumber}",
+              fontSize = 19.sp,
               fontWeight = FontWeight.Bold,
-              letterSpacing = 1.sp,
-              color = BrandBlue
-            )
-            Text(
-              text = order.orderNumber,
-              fontSize = 20.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = TextOnSurface,
+              color = com.example.ui.theme.CartInkPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.testTag("active_order_detail_order_number")
@@ -195,49 +186,30 @@ internal fun ActiveOrderDetailPullUpSheet(
             Text(
               text = dateTimeLabel,
               fontSize = 12.sp,
-              color = TextSubdued
+              color = com.example.ui.theme.CartMutedLabel,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
             )
           }
 
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          Surface(
+            shape = CircleShape,
+            color = SurfacePure,
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
+            modifier = Modifier.size(48.dp)
           ) {
-            Surface(
-              shape = RoundedCornerShape(9999.dp),
-              color = statusStyle.containerColor,
-              border = BorderStroke(1.dp, statusStyle.borderColor)
+            IconButton(
+              onClick = onDismiss,
+              modifier = Modifier
+                .fillMaxSize()
+                .testTag("close_active_order_sheet_button")
             ) {
-              Text(
-                text = statusStyle.label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = statusStyle.contentColor,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Close order details",
+                tint = com.example.ui.theme.CartInkPrimary,
+                modifier = Modifier.size(19.dp)
               )
-            }
-
-            Surface(
-              shape = CircleShape,
-              color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-              modifier = Modifier.size(48.dp)
-            ) {
-              IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .testTag("close_active_order_sheet_button")
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Close,
-                  contentDescription = "Close order details",
-                  tint = TextOnSurface,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
             }
           }
         }
@@ -251,189 +223,175 @@ internal fun ActiveOrderDetailPullUpSheet(
             .verticalScroll(rememberScrollState()),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          if (!isNegativeOrder) {
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                Text(
-                  text = "ORDER PROGRESS",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.9.sp,
-                  color = TextSubdued
-                )
-                TimelineTracker(
-                  status = order.status,
-                  paymentStatus = order.paymentStatus,
-                  isDineIn = order.isDineIn
-                )
-              }
-            }
-          }
-
-          OrderPaymentStatusBanner(order = order)
-
-          if (order.isDineIn) {
-            Surface(
-              shape = RoundedCornerShape(16.dp),
-              color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Text(
-                  text = "DINE-IN RESERVATION",
-                  fontSize = 10.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.8.sp,
-                  color = BrandBlue
-                )
-                val partyLabel = order.partySize?.let { " · $it guests" }.orEmpty()
-                Text(
-                  text = "${order.reservationDate ?: "Today"} at ${order.reservationTime ?: "Scheduled"}$partyLabel",
-                  fontSize = 13.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = TextOnSurface
-                )
-              }
-            }
-          }
-
           Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("active_order_detail_items")
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+            modifier = Modifier.fillMaxWidth()
           ) {
             Column(
-              modifier = Modifier.padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = "ITEMS (${order.items.size})",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.9.sp,
-                  color = TextSubdued
-                )
-                Text(
-                  text = "${order.items.sumOf { it.quantity }} total",
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = BrandBlue
-                )
-              }
-
-              HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-              order.items.forEachIndexed { idx, item ->
+              if (isNegativeOrder) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  verticalAlignment = Alignment.CenterVertically
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                  Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = BackgroundCream,
-                    modifier = Modifier.size(42.dp)
-                  ) {
-                    MenuFoodImage(
-                      imageRes = item.imageRes,
-                      imageUrl = item.imageUrl ?: com.example.data.MenuRepository.getImageUrlForCode(item.menuItemCode),
-                      contentDescription = item.name,
-                      contentScale = ContentScale.Crop,
-                      modifier = Modifier.fillMaxSize()
-                    )
-                  }
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = "${item.quantity}x ${item.name}",
-                      fontSize = 13.5.sp,
-                      fontWeight = FontWeight.SemiBold,
-                      color = TextOnSurface
-                    )
-                    if (!item.selectedOption.isNullOrBlank()) {
-                      Text(
-                        text = "Option: ${item.selectedOption}",
-                        fontSize = 11.5.sp,
-                        color = BrandBlue
-                      )
-                    }
-                  }
                   Text(
-                    text = "TZS ${FormatUtils.formatNumber(item.totalPrice)}",
+                    text = "Order declined",
                     fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextOnSurface
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.example.ui.theme.CartInkPrimary,
+                    modifier = Modifier.weight(1f, fill = false)
                   )
+                  DeclinedOrderContactIcons(orderNumber = order.orderNumber)
                 }
-                if (idx < order.items.lastIndex) {
-                  HorizontalDivider(color = Color.Black.copy(alpha = 0.04f))
-                }
+                HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
+              } else {
+                MinimalistOrderProgressBar(
+                  status = order.status,
+                  paymentStatus = order.paymentStatus
+                )
+                HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
               }
 
-              HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
+              if (order.isDineIn) {
+                val partyLabel = order.partySize?.let { " · $it guests" }.orEmpty()
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Dine-in",
+                    fontSize = 12.sp,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                  Text(
+                    text = "${order.reservationDate ?: "Today"}, ${order.reservationTime ?: "Scheduled"}$partyLabel",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.example.ui.theme.CartInkPrimary
+                  )
+                }
+                HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
+              }
+
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("active_order_detail_items"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Items",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                  Text(
+                    text = "${order.items.sumOf { it.quantity.coerceAtLeast(1) }} total",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                }
+
+                order.items.forEachIndexed { idx, item ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                  ) {
+                    Column(
+                      modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                      verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                      Text(
+                        text = "${item.quantity}x ${item.name}",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = com.example.ui.theme.CartInkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                      if (!item.selectedOption.isNullOrBlank()) {
+                        Text(
+                          text = item.selectedOption,
+                          fontSize = 11.5.sp,
+                          color = com.example.ui.theme.CartMutedLabel,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis
+                        )
+                      }
+                    }
+                    Text(
+                      text = "TZS ${FormatUtils.formatNumber(item.totalPrice)}",
+                      fontSize = 13.5.sp,
+                      fontWeight = FontWeight.SemiBold,
+                      color = com.example.ui.theme.CartInkPrimary,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                  }
+                  if (idx < order.items.lastIndex) {
+                    HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle.copy(alpha = 0.7f))
+                  }
+                }
+              }
 
               val resolvedSubtotal = if (order.itemsSubtotal > 0) {
                 order.itemsSubtotal
               } else {
                 order.items.sumOf { it.totalPrice }
               }
-              if (resolvedSubtotal > 0) {
-                FeeSummaryRow(label = "Subtotal", amountTzs = resolvedSubtotal)
+              if (resolvedSubtotal > 0 || order.deliveryFee > 0 || order.serviceFee > 0) {
+                HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  if (resolvedSubtotal > 0) {
+                    FeeSummaryRow(label = "Subtotal", amountTzs = resolvedSubtotal)
+                  }
+                  if (order.deliveryFee > 0) {
+                    FeeSummaryRow(label = "Delivery Fee", amountTzs = order.deliveryFee)
+                  }
+                  if (order.serviceFee > 0) {
+                    FeeSummaryRow(label = "Service Fee", amountTzs = order.serviceFee)
+                  }
+                }
               }
-              if (order.deliveryFee > 0) {
-                FeeSummaryRow(label = "Delivery Fee", amountTzs = order.deliveryFee)
-              }
-              if (order.serviceFee > 0) {
-                FeeSummaryRow(label = "Service Fee", amountTzs = order.serviceFee)
-              }
-            }
-          }
 
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = BrandBlue.copy(alpha = 0.09f),
-            border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "Total Amount",
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface
-              )
-              Text(
-                text = "TZS ${FormatUtils.formatNumber(order.totalSpent)}",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = BrandBlue,
-                modifier = Modifier.testTag("active_order_detail_total")
-              )
+              HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Total",
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = com.example.ui.theme.CartInkPrimary
+                )
+                Text(
+                  text = "TZS ${FormatUtils.formatNumber(order.totalSpent)}",
+                  fontSize = 17.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = com.example.ui.theme.CartInkPrimary,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.testTag("active_order_detail_total")
+                )
+              }
             }
           }
         }
@@ -458,28 +416,23 @@ internal fun ActiveOrderDetailPullUpSheet(
               text = "Close",
               fontSize = 14.sp,
               fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface
+              color = com.example.ui.theme.CartInkPrimary
             )
           }
 
           if (OrderQrEligibility.isEligibleForCustomerQr(order) && onShowOrderQr != null) {
-            Surface(
+            IconButton(
               onClick = onShowOrderQr,
-              shape = CircleShape,
-              color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted),
               modifier = Modifier
                 .size(48.dp)
                 .testTag("active_order_detail_qr_button")
             ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(
-                  imageVector = Icons.Default.QrCode2,
-                  contentDescription = "Order QR code",
-                  tint = Color.Black,
-                  modifier = Modifier.size(22.dp)
-                )
-              }
+              Icon(
+                imageVector = Icons.Default.QrCode2,
+                contentDescription = "Order QR code",
+                tint = Color.Black,
+                modifier = Modifier.size(22.dp)
+              )
             }
           }
         }
@@ -494,12 +447,12 @@ private fun FeeSummaryRow(label: String, amountTzs: Int) {
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween
   ) {
-    Text(text = label, fontSize = 12.5.sp, color = TextSubdued)
+    Text(text = label, fontSize = 12.5.sp, color = com.example.ui.theme.CartMutedLabel)
     Text(
       text = "TZS ${FormatUtils.formatNumber(amountTzs)}",
       fontSize = 12.5.sp,
       fontWeight = FontWeight.SemiBold,
-      color = TextOnSurface
+      color = com.example.ui.theme.CartInkPrimary
     )
   }
 }
@@ -565,7 +518,7 @@ internal fun RecentOrderDetailPullUpSheet(
       order.items.map { item ->
         Triple(
           "${item.quantity}x ${item.name}",
-          item.selectedOption?.takeIf { it.isNotBlank() }?.let { "Option: $it" },
+          item.selectedOption?.takeIf { it.isNotBlank() },
           "TZS ${FormatUtils.formatNumber(item.totalPrice)}"
         )
       }
@@ -594,7 +547,7 @@ internal fun RecentOrderDetailPullUpSheet(
 
     Surface(
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-      color = BackgroundCream,
+      color = com.example.ui.theme.CartCanvasLight,
       shadowElevation = 18.dp,
       modifier = Modifier
         .align(Alignment.BottomCenter)
@@ -631,7 +584,7 @@ internal fun RecentOrderDetailPullUpSheet(
         Box(
           modifier = Modifier
             .align(Alignment.CenterHorizontally)
-            .width(42.dp)
+            .width(40.dp)
             .height(4.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(BorderMuted)
@@ -639,39 +592,29 @@ internal fun RecentOrderDetailPullUpSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // Minimalist Header (no Accepted/Rejected status labels in corners)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Column(
+          Text(
+            text = "Order ${order.orderNumber}",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            color = com.example.ui.theme.CartInkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
               .weight(1f)
-              .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-          ) {
-            Text(
-              text = "PETER CHAPATI",
-              fontSize = 10.5.sp,
-              fontWeight = FontWeight.Bold,
-              letterSpacing = 1.sp,
-              color = BrandBlue
-            )
-            Text(
-              text = order.orderNumber,
-              fontSize = 19.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = TextOnSurface,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("recent_order_detail_order_number")
-            )
-          }
+              .padding(end = 10.dp)
+              .testTag("recent_order_detail_order_number")
+          )
 
           Surface(
             shape = CircleShape,
             color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
             modifier = Modifier.size(48.dp)
           ) {
             IconButton(
@@ -683,8 +626,8 @@ internal fun RecentOrderDetailPullUpSheet(
               Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Close order details",
-                tint = TextOnSurface,
-                modifier = Modifier.size(20.dp)
+                tint = com.example.ui.theme.CartInkPrimary,
+                modifier = Modifier.size(19.dp)
               )
             }
           }
@@ -697,110 +640,19 @@ internal fun RecentOrderDetailPullUpSheet(
             .fillMaxWidth()
             .weight(1f, fill = false)
             .verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(12.dp)
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
+          // Single Minimalist Receipt Card
           Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(
-              modifier = Modifier.padding(16.dp),
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
               verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                Surface(
-                  shape = CircleShape,
-                  color = BrandBlue.copy(alpha = 0.10f),
-                  modifier = Modifier.size(36.dp)
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      imageVector = Icons.Default.Person,
-                      contentDescription = null,
-                      tint = BrandBlue,
-                      modifier = Modifier.size(18.dp)
-                    )
-                  }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = "Owner",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextSubdued
-                  )
-                  Text(
-                    text = resolvedOwnerName,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextOnSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("recent_order_detail_owner")
-                  )
-                }
-              }
-
-              HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                Surface(
-                  shape = CircleShape,
-                  color = BrandBlue.copy(alpha = 0.10f),
-                  modifier = Modifier.size(36.dp)
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      imageVector = Icons.Default.CalendarToday,
-                      contentDescription = null,
-                      tint = BrandBlue,
-                      modifier = Modifier.size(18.dp)
-                    )
-                  }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = "Date of Order",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextSubdued
-                  )
-                  Text(
-                    text = formattedOrderDate,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextOnSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("recent_order_detail_date")
-                  )
-                }
-              }
-            }
-          }
-
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("recent_order_detail_items")
-          ) {
-            Column(
-              modifier = Modifier.padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -808,156 +660,166 @@ internal fun RecentOrderDetailPullUpSheet(
                 verticalAlignment = Alignment.CenterVertically
               ) {
                 Text(
-                  text = "WHAT WAS ORDERED",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  letterSpacing = 0.9.sp,
-                  color = TextSubdued
+                  text = "Owner",
+                  fontSize = 12.sp,
+                  color = com.example.ui.theme.CartMutedLabel
                 )
                 Text(
-                  text = "${orderedItemsList.size} items",
-                  fontSize = 11.5.sp,
+                  text = resolvedOwnerName,
+                  fontSize = 13.5.sp,
                   fontWeight = FontWeight.SemiBold,
-                  color = BrandBlue
+                  color = com.example.ui.theme.CartInkPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.testTag("recent_order_detail_owner")
                 )
               }
 
-              HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-              if (orderedItemsList.isEmpty()) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 Text(
-                  text = "Order items recorded under ${order.orderNumber}",
-                  fontSize = 13.sp,
-                  color = TextSubdued
+                  text = "Date",
+                  fontSize = 12.sp,
+                  color = com.example.ui.theme.CartMutedLabel
                 )
-              } else {
-                orderedItemsList.forEachIndexed { itemIdx, (title, subtitle, priceLabel) ->
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                  ) {
-                    Column(
-                      modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp),
-                      verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                      Text(
-                        text = title,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextOnSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                      )
-                      if (!subtitle.isNullOrBlank()) {
-                        Text(
-                          text = subtitle,
-                          fontSize = 11.5.sp,
-                          color = BrandBlue,
-                          maxLines = 1,
-                          overflow = TextOverflow.Ellipsis
-                        )
-                      }
-                    }
-
-                    if (priceLabel.isNotBlank()) {
-                      Text(
-                        text = priceLabel,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextOnSurface,
-                        maxLines = 1,
-                        softWrap = false
-                      )
-                    }
-                  }
-                  if (itemIdx < orderedItemsList.lastIndex) {
-                    HorizontalDivider(color = Color.Black.copy(alpha = 0.04f))
-                  }
-                }
+                Text(
+                  text = formattedOrderDate,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  color = com.example.ui.theme.CartInkPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.testTag("recent_order_detail_date")
+                )
               }
-            }
-          }
 
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = BrandBlue.copy(alpha = 0.09f),
-            border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth()
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "Total Cost",
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextOnSurface
-              )
-              Text(
-                text = "TZS ${FormatUtils.formatNumber(order.resolvedTotalAmountTzs)}",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = BrandBlue,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.testTag("recent_order_detail_total")
-              )
-            }
-          }
+              HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
 
-          if (qrBitmap != null) {
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = Color.White,
-              shadowElevation = 1.dp,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f)),
-              modifier = Modifier.fillMaxWidth()
-            ) {
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(vertical = 14.dp, horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                  .testTag("recent_order_detail_items"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
               ) {
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = Color.White,
-                  border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                  modifier = Modifier
-                    .size(108.dp)
-                    .testTag("recent_order_detail_qr_container")
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .padding(8.dp)
-                  ) {
-                    Image(
-                      bitmap = qrBitmap,
-                      contentDescription = "Order QR code for ${order.orderNumber}",
-                      contentScale = ContentScale.Fit,
-                      modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("recent_order_detail_qr_image")
-                    )
+                  Text(
+                    text = "Items",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                  Text(
+                    text = if (orderedItemsList.size == 1) "1 item" else "${orderedItemsList.size} items",
+                    fontSize = 12.sp,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                }
+
+                if (orderedItemsList.isEmpty()) {
+                  Text(
+                    text = "Order items recorded under ${order.orderNumber}",
+                    fontSize = 13.sp,
+                    color = com.example.ui.theme.CartMutedLabel
+                  )
+                } else {
+                  orderedItemsList.forEachIndexed { itemIdx, (title, subtitle, priceLabel) ->
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.Top
+                    ) {
+                      Column(
+                        modifier = Modifier
+                          .weight(1f)
+                          .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                      ) {
+                        Text(
+                          text = title,
+                          fontSize = 13.5.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = com.example.ui.theme.CartInkPrimary,
+                          maxLines = 2,
+                          overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                          Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            color = com.example.ui.theme.CartMutedLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                          )
+                        }
+                      }
+
+                      if (priceLabel.isNotBlank()) {
+                        Text(
+                          text = priceLabel,
+                          fontSize = 13.5.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = com.example.ui.theme.CartInkPrimary,
+                          maxLines = 1,
+                          softWrap = false
+                        )
+                      }
+                    }
+                    if (itemIdx < orderedItemsList.lastIndex) {
+                      HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle.copy(alpha = 0.7f))
+                    }
                   }
                 }
+              }
+
+              HorizontalDivider(color = com.example.ui.theme.CartDividerSubtle)
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 Text(
-                  text = "Order QR Code • ${order.orderNumber}",
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = TextSubdued
+                  text = "Total",
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = com.example.ui.theme.CartInkPrimary
+                )
+                Text(
+                  text = "TZS ${FormatUtils.formatNumber(order.resolvedTotalAmountTzs)}",
+                  fontSize = 17.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = com.example.ui.theme.CartInkPrimary,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.testTag("recent_order_detail_total")
                 )
               }
+            }
+          }
+
+          // Small frameless QR Code at bottom of pull-up
+          if (qrBitmap != null) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(72.dp)
+                .testTag("recent_order_detail_qr_container")
+            ) {
+              Image(
+                bitmap = qrBitmap,
+                contentDescription = "Order QR code for ${order.orderNumber}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                  .fillMaxSize()
+                  .testTag("recent_order_detail_qr_image")
+              )
             }
           }
         }
@@ -981,7 +843,7 @@ internal fun RecentOrderDetailPullUpSheet(
               text = "Close",
               fontSize = 14.sp,
               fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface
+              color = com.example.ui.theme.CartInkPrimary
             )
           }
 
