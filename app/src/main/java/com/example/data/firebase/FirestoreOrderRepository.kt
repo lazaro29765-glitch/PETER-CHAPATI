@@ -247,6 +247,25 @@ class FirestoreOrderRepository(
     }
   }
 
+  suspend fun deleteOrder(orderIdentifier: String): Result<Unit> {
+    if (auth.currentUser == null) {
+      return Result.failure(IllegalStateException("Authentication required to delete order."))
+    }
+    return try {
+      val docId = resolveOrderDocId(orderIdentifier)
+      db.collection(COLLECTION_ORDERS)
+        .document(docId)
+        .delete()
+        .awaitResult()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, "$COLLECTION_ORDERS/$orderIdentifier")
+      Result.failure(e)
+    }
+  }
+
   /**
    * Deletes every existing order document (and associated QR/verification records) from Firestore
    * in safe transaction batches. Preserves counters/orders so sequential numbering never resets

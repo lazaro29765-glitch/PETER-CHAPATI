@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DeliveryDining
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.RestaurantMenu
@@ -67,7 +66,6 @@ import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.BusinessSettingsRepository
-import com.example.ui.account.HelpSupportFullPage
 import com.example.ui.account.InviteFriendsBannerCard
 import com.example.ui.account.InviteFriendsFullPage
 import com.example.ui.account.ReportBugFullPage
@@ -82,6 +80,7 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
@@ -97,7 +96,6 @@ enum class AdminSettingsSection {
   NOTIFICATIONS,
   DELIVERY,
   ORDER_DATABASE,
-  FAQ,
   REPORT_BUG
 }
 
@@ -178,15 +176,6 @@ fun AdminSettingsTab(
       Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
         InviteFriendsFullPage(
           senderName = adminName,
-          onBack = { activeSection = null },
-          applySystemBarsPadding = false
-        )
-      }
-      return
-    }
-    AdminSettingsSection.FAQ -> {
-      Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
-        HelpSupportFullPage(
           onBack = { activeSection = null },
           applySystemBarsPadding = false
         )
@@ -329,13 +318,6 @@ fun AdminSettingsTab(
             )
             HorizontalDivider(color = CartDividerSubtle)
             SettingsNavRow(
-              icon = Icons.Outlined.Lightbulb,
-              title = "FAQ",
-              onClick = { activeSection = AdminSettingsSection.FAQ },
-              testTag = "admin_settings_item_faq"
-            )
-            HorizontalDivider(color = CartDividerSubtle)
-            SettingsNavRow(
               icon = Icons.Outlined.SentimentDissatisfied,
               title = "Report a bug",
               onClick = { activeSection = AdminSettingsSection.REPORT_BUG },
@@ -343,14 +325,16 @@ fun AdminSettingsTab(
             )
           }
 
-          Button(
+          OutlinedButton(
             onClick = {
               AuthRepository.signOut(context)
               onSignOut()
             },
-            colors = ButtonDefaults.buttonColors(
-              containerColor = CartInkPrimary
+            colors = ButtonDefaults.outlinedButtonColors(
+              containerColor = SurfacePure,
+              contentColor = ErrorRed
             ),
+            border = BorderStroke(1.dp, CartDividerSubtle),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
               .fillMaxWidth()
@@ -361,7 +345,7 @@ fun AdminSettingsTab(
             Icon(
               imageVector = Icons.AutoMirrored.Filled.Logout,
               contentDescription = "Sign Out",
-              tint = Color.White,
+              tint = ErrorRed,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -369,7 +353,7 @@ fun AdminSettingsTab(
               text = "Sign Out",
               fontSize = 13.5.sp,
               fontWeight = FontWeight.Bold,
-              color = Color.White
+              color = ErrorRed
             )
           }
 

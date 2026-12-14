@@ -27,12 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,6 +132,7 @@ fun OrdersScreen(
   onCompleteActiveOrder: (ActiveOrder) -> Unit = {},
   cartItemCount: Int = 0,
   tokenFlowProvider: ((String) -> Flow<Result<OrderQrTokenDoc?>>)? = null,
+  skipFirestoreForTest: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -138,6 +142,11 @@ fun OrdersScreen(
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
   var selectedQrOrder by remember { mutableStateOf<ActiveOrder?>(null) }
   var selectedReadyContactOrder by remember { mutableStateOf<ActiveOrder?>(null) }
+  var orderPendingDelete by remember { mutableStateOf<ActiveOrder?>(null) }
+  var isDeletingOrder by remember { mutableStateOf(false) }
+  var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
+  var locallyDeletedOrderKeys by remember { mutableStateOf(setOf<String>()) }
+  var currentNowMillis by remember { mutableLongStateOf(OrderRepository.currentTimeMillis()) }
   var isRefreshing by remember { mutableStateOf(false) }
 
   val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
@@ -152,11 +161,13 @@ fun OrdersScreen(
     OrderRepository.initIfNeeded(context)
     OrderRepository.checkAndExpireReadyOrders(context)
     localActiveOrders = OrderRepository.syncFromStorage(context)
+    currentNowMillis = OrderRepository.currentTimeMillis()
   }
 
   LaunchedEffect(Unit) {
     while (true) {
       delay(10_000L)
+      currentNowMillis = OrderRepository.currentTimeMillis()
       OrderRepository.checkAndExpireReadyOrders(context)
       val latest = OrderRepository.getActiveOrders(context)
       if (latest != localActiveOrders) {
@@ -178,7 +189,7 @@ fun OrdersScreen(
     else emptyList()
   }
 
-  val currentActiveOrders = remember(localActiveOrders, liveOrders, passedOrders) {
+  val currentActiveOrders = remember(localActiveOrders, liveOrders, passedOrders, locallyDeletedOrderKeys) {
     val source = when {
       liveOrders.isNotEmpty() -> liveOrders
       localActiveOrders.isNotEmpty() -> localActiveOrders
@@ -186,7 +197,11 @@ fun OrdersScreen(
       else -> OrderRepository.getActiveOrders(context)
     }
     source.filterNot { order ->
-      order.status.equals("COMPLETED", ignoreCase = true) || isCancelledOrRejected(order)
+      val key = order.orderId.ifBlank { order.orderNumber }
+      order.status.equals("COMPLETED", ignoreCase = true) ||
+        isCancelledOrRejected(order) ||
+        key in locallyDeletedOrderKeys ||
+        order.orderNumber in locallyDeletedOrderKeys
     }
   }
 
@@ -422,6 +437,16 @@ fun OrdersScreen(
                             .testTag("active_orders_view"),
                           verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                          if (deleteErrorMessage != null) {
+                            AppInlineErrorBanner(
+                              title = "Cannot Delete Order",
+                              message = deleteErrorMessage!!,
+                              isNetworkError = false,
+                              onDismiss = { deleteErrorMessage = null },
+                              testTag = "orders_delete_error_banner",
+                              modifier = Modifier.padding(horizontal = 20.dp)
+                            )
+                          }
                           if (ordersUiState is UiState.Error || !isInternetAvailable) {
                             val isNetworkIssue = !isInternetAvailable || ordersAppError?.category == ErrorCategory.NETWORK
                             AppInlineErrorBanner(
@@ -444,8 +469,16 @@ fun OrdersScreen(
                           }
                           currentActiveOrders.forEachIndexed { idx, order ->
                             key(order.orderId.ifBlank { order.orderNumber }) {
+                              val canDeleteThisOrder = remember(order, currentNowMillis) {
+                                OrderRepository.canDeletePlacedOrder(order, currentNowMillis)
+                              }
                               ActiveOrderCardView(
                                 activeOrder = order,
+                                canDeleteOrder = canDeleteThisOrder,
+                                onDeleteOrder = {
+                                  deleteErrorMessage = null
+                                  orderPendingDelete = order
+                                },
                                 onShowOrderQr = if (com.example.data.firebase.OrderQrEligibility.isEligibleForCustomerQr(order)) {
                                   { selectedQrOrder = order }
                                 } else {
@@ -554,6 +587,72 @@ fun OrdersScreen(
               onDismiss = { selectedReadyContactOrder = null }
             )
           }
+        }
+
+        orderPendingDelete?.let { pendingOrder ->
+          AlertDialog(
+            onDismissRequest = { if (!isDeletingOrder) orderPendingDelete = null },
+            title = {
+              Text(
+                text = "Delete Order ${pendingOrder.orderNumber}?",
+                fontWeight = FontWeight.Bold,
+                color = TextOnSurface
+              )
+            },
+            text = {
+              Text(
+                text = "Placed orders can be deleted anytime up to 1 hour before the 6:00 PM cooking time.",
+                fontSize = 13.5.sp,
+                color = TextSubdued
+              )
+            },
+            confirmButton = {
+              Button(
+                onClick = {
+                  if (isDeletingOrder) return@Button
+                  isDeletingOrder = true
+                  val latestNow = OrderRepository.currentTimeMillis()
+                  coroutineScope.launch {
+                    val result = OrderRepository.deletePlacedOrder(
+                      context = context,
+                      order = pendingOrder,
+                      skipFirestoreForTest = skipFirestoreForTest,
+                      nowMillis = latestNow
+                    )
+                    isDeletingOrder = false
+                    result.onSuccess {
+                      val key = pendingOrder.orderId.ifBlank { pendingOrder.orderNumber }
+                      locallyDeletedOrderKeys = locallyDeletedOrderKeys + key + pendingOrder.orderNumber
+                      orderPendingDelete = null
+                      deleteErrorMessage = null
+                      localActiveOrders = OrderRepository.getActiveOrders(context)
+                    }.onFailure { err ->
+                      orderPendingDelete = null
+                      deleteErrorMessage = err.message ?: "Unable to delete this order right now."
+                    }
+                  }
+                },
+                enabled = !isDeletingOrder,
+                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                modifier = Modifier.testTag("confirm_delete_order_button")
+              ) {
+                Text(
+                  text = if (isDeletingOrder) "Deleting..." else "Delete",
+                  color = SurfacePure,
+                  fontWeight = FontWeight.Bold
+                )
+              }
+            },
+            dismissButton = {
+              OutlinedButton(
+                onClick = { if (!isDeletingOrder) orderPendingDelete = null },
+                modifier = Modifier.testTag("cancel_delete_order_button")
+              ) {
+                Text("Keep Order", color = TextOnSurface)
+              }
+            },
+            modifier = Modifier.testTag("delete_order_confirm_dialog")
+          )
         }
       }
     }

@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.SentimentDissatisfied
 import androidx.compose.material.icons.outlined.Settings
@@ -71,6 +69,7 @@ import com.example.ui.home.NavigationTab
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SurfacePure
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.delay
@@ -249,22 +248,6 @@ fun AccountScreen(
         AccountSubPage.PRIVACY -> {
           PrivacyPolicyFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
         }
-        AccountSubPage.LOGIN_AND_SECURITY -> {
-          LoginSecurityFullPage(
-            isLoggedIn = isLoggedIn,
-            profileName = profileName,
-            userEmail = userEmail,
-            profilePhone = profilePhone,
-            onSwitchAccount = {
-              activeSubPage = AccountSubPage.NONE
-              onOpenLogin()
-            },
-            onBack = { activeSubPage = AccountSubPage.NONE }
-          )
-        }
-        AccountSubPage.HELP_SUPPORT -> {
-          HelpSupportFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
-        }
         AccountSubPage.REPORT_BUG -> {
           ReportBugFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
         }
@@ -386,7 +369,7 @@ fun AccountScreen(
                   HorizontalDivider(color = CartDividerSubtle)
                   SettingsNavRow(
                     icon = Icons.Outlined.Tune,
-                    title = "Saved mobile payments",
+                    title = "Payment method",
                     subtitle = savedPaymentSubtitle,
                     onClick = { activeSubPage = AccountSubPage.SAVED_PAYMENT_METHODS },
                     testTag = "settings_saved_payment"
@@ -416,20 +399,6 @@ fun AccountScreen(
                     title = "Privacy",
                     onClick = { activeSubPage = AccountSubPage.PRIVACY },
                     testTag = "settings_privacy"
-                  )
-                  HorizontalDivider(color = CartDividerSubtle)
-                  SettingsNavRow(
-                    icon = Icons.Outlined.Lock,
-                    title = "Login & security",
-                    onClick = { activeSubPage = AccountSubPage.LOGIN_AND_SECURITY },
-                    testTag = "settings_security"
-                  )
-                  HorizontalDivider(color = CartDividerSubtle)
-                  SettingsNavRow(
-                    icon = Icons.Outlined.Lightbulb,
-                    title = "FAQ",
-                    onClick = { activeSubPage = AccountSubPage.HELP_SUPPORT },
-                    testTag = "settings_help_button"
                   )
                   HorizontalDivider(color = CartDividerSubtle)
                   SettingsNavRow(
@@ -467,7 +436,7 @@ fun AccountScreen(
                         Icon(
                           imageVector = Icons.AutoMirrored.Filled.Logout,
                           contentDescription = "Log out",
-                          tint = CartInkPrimary,
+                          tint = ErrorRed,
                           modifier = Modifier.size(17.dp)
                         )
                       }
@@ -475,7 +444,7 @@ fun AccountScreen(
                         text = "Log out",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = CartInkPrimary
+                        color = ErrorRed
                       )
                     }
                   }
@@ -517,7 +486,7 @@ fun AccountScreen(
                   showLogoutDialog = false
                   onLogout()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
                 modifier = Modifier.testTag("confirm_logout_button")
               ) {
                 Text("Log out", color = SurfacePure)

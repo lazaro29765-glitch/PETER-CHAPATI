@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
@@ -17,10 +18,14 @@ import com.example.data.firebase.awaitResult
 import com.example.data.firebase.handleFirestoreError
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
+import com.example.util.NetworkConnectivityObserver
 import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +43,19 @@ import kotlinx.coroutines.launch
  */
 object OrderRepository {
   private const val TAG = "OrderRepository"
+  const val COOKING_TIME_HOUR_24 = 18
+  const val DELETE_CUTOFF_HOUR_24 = 17
   private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+  @Volatile
+  private var currentTimeMillisProvider: () -> Long = { System.currentTimeMillis() }
+
+  fun currentTimeMillis(): Long = currentTimeMillisProvider()
+
+  @VisibleForTesting
+  fun setCurrentTimeMillisProviderForTest(provider: (() -> Long)?) {
+    currentTimeMillisProvider = provider ?: { System.currentTimeMillis() }
+  }
 
   private val _activeOrdersFlow = MutableStateFlow<List<ActiveOrder>>(emptyList())
   val activeOrdersFlow: StateFlow<List<ActiveOrder>> = _activeOrdersFlow.asStateFlow()
@@ -749,7 +766,88 @@ object OrderRepository {
     }
   }
 
+  fun canDeletePlacedOrder(
+    order: ActiveOrder,
+    nowMillis: Long = currentTimeMillisProvider()
+  ): Boolean {
+    val upperStatus = order.status.trim().uppercase(Locale.US)
+    val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
+    if (upperStatus in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED", "REJECTED") ||
+      upperPayment == "REJECTED"
+    ) {
+      return false
+    }
+
+    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val scheduledDateStr = order.reservationDate?.trim().orEmpty()
+    if (scheduledDateStr.isNotEmpty()) {
+      val parsedTarget = runCatching {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(scheduledDateStr)
+      }.getOrNull()
+      if (parsedTarget != null) {
+        val todayStart = (nowCal.clone() as Calendar).apply {
+          set(Calendar.HOUR_OF_DAY, 0)
+          set(Calendar.MINUTE, 0)
+          set(Calendar.SECOND, 0)
+          set(Calendar.MILLISECOND, 0)
+        }
+        val targetStart = Calendar.getInstance().apply {
+          time = parsedTarget
+          set(Calendar.HOUR_OF_DAY, 0)
+          set(Calendar.MINUTE, 0)
+          set(Calendar.SECOND, 0)
+          set(Calendar.MILLISECOND, 0)
+        }
+        if (targetStart.after(todayStart)) {
+          return true
+        }
+      }
+    }
+
+    return nowCal.get(Calendar.HOUR_OF_DAY) < DELETE_CUTOFF_HOUR_24
+  }
+
+  suspend fun deletePlacedOrder(
+    context: Context,
+    order: ActiveOrder,
+    skipFirestoreForTest: Boolean = false,
+    nowMillis: Long = currentTimeMillisProvider()
+  ): Result<Unit> {
+    if (!canDeletePlacedOrder(order, nowMillis)) {
+      return Result.failure(
+        IllegalStateException("Orders cannot be deleted within 1 hour of the 6:00 PM cooking time.")
+      )
+    }
+    if (!skipFirestoreForTest && !NetworkConnectivityObserver.isNetworkAvailable(context)) {
+      return Result.failure(
+        IllegalStateException("Connect to the internet to delete this order.")
+      )
+    }
+
+    val resolvedDocId = order.orderId.ifBlank { order.orderNumber }
+    if (!skipFirestoreForTest) {
+      val remoteResult = FirestoreOrderRepository(context).deleteOrder(resolvedDocId)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Unable to delete order.")
+        )
+      }
+    }
+
+    knownOrderStatuses.remove(order.orderNumber)
+    val updated = _activeOrdersFlow.value.toMutableList().apply {
+      removeAll {
+        (resolvedDocId.isNotBlank() && it.orderId == resolvedDocId) ||
+          it.orderNumber == order.orderNumber
+      }
+    }
+    _activeOrdersFlow.value = updated
+    _ordersUiState.value = if (updated.isEmpty()) UiState.Empty else UiState.Success(updated)
+    return Result.success(Unit)
+  }
+
   fun clearInMemoryOrdersForTest() {
+    currentTimeMillisProvider = { System.currentTimeMillis() }
     authListener?.let { listener ->
       try {
         FirebaseClient.getAuth().removeAuthStateListener(listener)

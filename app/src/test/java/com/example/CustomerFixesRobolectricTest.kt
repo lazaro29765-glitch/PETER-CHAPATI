@@ -183,29 +183,31 @@ class CustomerFixesRobolectricTest {
     }
     composeTestRule.waitForIdle()
 
+    // Login & security and FAQ rows must be removed; Payment method replaces Saved mobile payments
+    assertEquals(0, composeTestRule.onAllNodesWithTag("settings_security").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Login & security").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("settings_help_button").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("FAQ").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Saved mobile payments").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithText("Payment method", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("logout_button").performScrollTo().assertIsDisplayed()
+
     // Privacy opens full page (not dialog) and navigates back
-    composeTestRule.onNodeWithTag("settings_privacy").performClick()
+    composeTestRule.onNodeWithTag("settings_privacy").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("privacy_page_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Login & Security opens full page and navigates back
-    composeTestRule.onNodeWithTag("settings_security").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("security_page_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
-    composeTestRule.waitForIdle()
-
     // Edit Profile opens full page and navigates back
-    composeTestRule.onNodeWithTag("edit_profile_button").performClick()
+    composeTestRule.onNodeWithTag("edit_profile_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("edit_profile_page_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
     composeTestRule.waitForIdle()
 
     // Invite friends opens full page with hero illustration, editable message, copy preset, and navigates back
-    composeTestRule.onNodeWithTag("settings_invite_friends").performClick()
+    composeTestRule.onNodeWithTag("settings_invite_friends").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("invite_friends_page_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("invite_friends_illustration").assertIsDisplayed()
@@ -217,24 +219,18 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("invite_friends_back_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Help & Support (FAQ) opens full page and navigates back
-    composeTestRule.onNodeWithTag("settings_help_button").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("help_support_page_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
-    composeTestRule.waitForIdle()
-
     // Report a bug opens full page and navigates back
-    composeTestRule.onNodeWithTag("settings_report_bug").performClick()
+    composeTestRule.onNodeWithTag("settings_report_bug").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("report_bug_page_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Saved Mobile Payment opens full page supporting all 4 networks and multiple numbers
-    composeTestRule.onNodeWithTag("settings_saved_payment").performClick()
+    // Payment method opens full page supporting all 4 networks and multiple numbers
+    composeTestRule.onNodeWithTag("settings_saved_payment").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("saved_payments_page_root").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Payment method").assertIsDisplayed()
 
     composeTestRule.onNodeWithTag("network_option_mixx_by_yas").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("network_option_halopesa").performScrollTo().assertIsDisplayed()
@@ -988,5 +984,95 @@ class CustomerFixesRobolectricTest {
       com.example.ui.components.BannerBrandFullBlue,
       com.example.ui.components.resolveBannerBackgroundColor(isFullBlue = false, backgroundColorHex = "#0F172A")
     )
+  }
+
+  @Test
+  fun ordersScreen_allowsDeleteBefore5Pm_andBlocksWithin1HourOf6PmCookingTime() {
+    fun localMillisAt(hour: Int, minute: Int): Long {
+      return java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, hour)
+        set(java.util.Calendar.MINUTE, minute)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+      }.timeInMillis
+    }
+
+    val placedOrder = ActiveOrder(
+      orderId = "doc_del_0001",
+      orderNumber = "#0001",
+      refNumber = "#0001",
+      orderedTime = "02:00 PM",
+      status = "PAYMENT_SUBMITTED",
+      items = listOf(
+        CartItem(
+          id = "chapati",
+          menuItemCode = "chapati",
+          name = "Chapati",
+          description = "Fresh flatbread",
+          unitPrice = 1000,
+          quantity = 2,
+          imageRes = R.drawable.food_chapati
+        )
+      ),
+      totalSpent = 2000,
+      paymentStatus = "PENDING_VERIFICATION",
+      fulfillmentType = "DELIVERY",
+      createdAtMillis = localMillisAt(14, 0)
+    )
+
+    // Repository cutoff rules: allowed strictly before 5:00 PM (17:00), blocked at/after 5:00 PM (1 hr before 6:00 PM cooking time)
+    assertTrue(OrderRepository.canDeletePlacedOrder(placedOrder, localMillisAt(16, 59)))
+    assertFalse(OrderRepository.canDeletePlacedOrder(placedOrder, localMillisAt(17, 0)))
+    assertFalse(OrderRepository.canDeletePlacedOrder(placedOrder, localMillisAt(18, 0)))
+    assertFalse(OrderRepository.canDeletePlacedOrder(placedOrder.copy(status = "READY"), localMillisAt(12, 0)))
+
+    val blockedResult = runBlocking {
+      OrderRepository.deletePlacedOrder(
+        context = context,
+        order = placedOrder,
+        skipFirestoreForTest = true,
+        nowMillis = localMillisAt(17, 0)
+      )
+    }
+    assertTrue(blockedResult.isFailure)
+
+    // UI Part 1: At 5:05 PM (within 1 hour of 6:00 PM cooking time), delete button is hidden/locked
+    OrderRepository.setCurrentTimeMillisProviderForTest { localMillisAt(17, 5) }
+    OrderRepository.setInMemoryOrdersForTest(listOf(placedOrder))
+
+    var showOrders by mutableStateOf(true)
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (showOrders) {
+          OrdersScreen(
+            onNavigateTab = {},
+            onBack = {},
+            skipFirestoreForTest = true
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("active_order_card_#0001").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("delete_order_button_#0001").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("order_delete_locked_#0001", useUnmergedTree = true).assertIsDisplayed()
+
+    // UI Part 2: Before 5:00 PM (e.g., 3:30 PM), delete button is available and confirmation removes the order
+    OrderRepository.setCurrentTimeMillisProviderForTest { localMillisAt(15, 30) }
+    showOrders = false
+    composeTestRule.waitForIdle()
+    showOrders = true
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, composeTestRule.onAllNodesWithTag("order_delete_locked_#0001", useUnmergedTree = true).fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("delete_order_button_#0001", useUnmergedTree = true).assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("delete_order_confirm_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("confirm_delete_order_button").performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, composeTestRule.onAllNodesWithTag("active_order_card_#0001").fetchSemanticsNodes().size)
+    assertTrue(OrderRepository.getActiveOrders(context).isEmpty())
   }
 }

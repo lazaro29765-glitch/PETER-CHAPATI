@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -563,6 +564,8 @@ internal fun MinimalistOrderProgressBar(
 @Composable
 internal fun ActiveOrderCardView(
   activeOrder: ActiveOrder,
+  canDeleteOrder: Boolean = false,
+  onDeleteOrder: (() -> Unit)? = null,
   onShowOrderQr: (() -> Unit)? = null,
   onReadyClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier
@@ -572,6 +575,9 @@ internal fun ActiveOrderCardView(
   }
   val totalPieces = remember(activeOrder.items) {
     activeOrder.items.sumOf { it.quantity.coerceAtLeast(1) }.coerceAtLeast(1)
+  }
+  val isReadyStage = remember(activeOrder.status) {
+    activeOrder.status.trim().uppercase(Locale.US) in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
   }
 
   Surface(
@@ -630,7 +636,7 @@ internal fun ActiveOrderCardView(
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+          horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
           Text(
             text = dateTimeLabel,
@@ -655,6 +661,28 @@ internal fun ActiveOrderCardView(
                 contentDescription = "Show order QR code",
                 tint = Color.Black,
                 modifier = Modifier.size(22.dp)
+              )
+            }
+          }
+
+          if (canDeleteOrder && onDeleteOrder != null) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(
+                  role = Role.Button,
+                  onClickLabel = "Delete order",
+                  onClick = onDeleteOrder
+                )
+                .testTag("delete_order_button_${activeOrder.orderNumber}")
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = "Delete order ${activeOrder.orderNumber}",
+                tint = ErrorRed,
+                modifier = Modifier.size(20.dp)
               )
             }
           }
@@ -715,6 +743,15 @@ internal fun ActiveOrderCardView(
           .fillMaxWidth()
           .testTag("active_order_progress_bar_${activeOrder.orderNumber}")
       )
+
+      if (!isReadyStage && !canDeleteOrder) {
+        Text(
+          text = "Deletion closes 1 hr before 6:00 PM cooking",
+          fontSize = 11.sp,
+          color = CartMutedLabel,
+          modifier = Modifier.testTag("order_delete_locked_${activeOrder.orderNumber}")
+        )
+      }
     }
   }
 }
