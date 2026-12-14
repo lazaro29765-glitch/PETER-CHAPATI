@@ -95,7 +95,7 @@ enum class AccountSubPage {
 @Composable
 private fun SettingsSubPageScaffold(
   title: String,
-  subtitle: String,
+  subtitle: String = "",
   triggerKey: Any,
   onBack: () -> Unit,
   pageTestTag: String,
@@ -149,17 +149,19 @@ private fun SettingsSubPageScaffold(
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = title,
-          fontSize = 22.sp,
+          fontSize = 21.sp,
           fontWeight = FontWeight.Bold,
-          color = Color(0xFF191D19),
+          color = CartInkPrimary,
           letterSpacing = (-0.4).sp
         )
-        Text(
-          text = subtitle,
-          fontSize = 12.5.sp,
-          color = TextSubdued,
-          modifier = Modifier.padding(top = 2.dp)
-        )
+        if (subtitle.isNotBlank()) {
+          Text(
+            text = subtitle,
+            fontSize = 12.5.sp,
+            color = TextSubdued,
+            modifier = Modifier.padding(top = 2.dp)
+          )
+        }
       }
     }
 
@@ -194,8 +196,7 @@ fun SavedPaymentMethodsFullPage(
   }
 
   SettingsSubPageScaffold(
-    title = "Saved Mobile Payments",
-    subtitle = "Manage multiple mobile money numbers, names & networks",
+    title = "Mobile Payments",
     triggerKey = AccountSubPage.SAVED_PAYMENT_METHODS,
     onBack = onBack,
     pageTestTag = "saved_payments_page_root"
@@ -208,62 +209,44 @@ fun SavedPaymentMethodsFullPage(
         .staggeredEntrance(index = 1, triggerKey = AccountSubPage.SAVED_PAYMENT_METHODS),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Your Saved Numbers (${savedMethods.size})",
-          fontSize = 16.sp,
-          fontWeight = FontWeight.Bold,
-          color = Color(0xFF191D19)
-        )
-      }
-
       if (savedMethods.isEmpty()) {
         Surface(
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(18.dp),
           color = SurfacePure,
-          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
+          border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
           modifier = Modifier
             .fillMaxWidth()
             .testTag("saved_payments_empty_state")
         ) {
-          Column(
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .fillMaxWidth()
-              .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+              .padding(vertical = 18.dp, horizontal = 16.dp)
           ) {
-            Icon(
-              imageVector = Icons.Default.Phone,
-              contentDescription = null,
-              tint = BrandBlue,
-              modifier = Modifier.size(30.dp)
-            )
             Text(
-              text = "No mobile numbers saved yet",
-              fontSize = 14.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface
-            )
-            Text(
-              text = "Add one or more numbers below (Mixx by Yas, Halopesa, Mpesa, or Airtel Money) for 1-tap checkout.",
-              fontSize = 12.sp,
+              text = "No saved numbers",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Medium,
               color = TextSubdued
             )
           }
         }
       } else {
+        Text(
+          text = "Saved (${savedMethods.size})",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = CartInkPrimary
+        )
+
         savedMethods.forEachIndexed { index, method ->
           SavedPaymentMethodCard(
             method = method,
             index = index,
             onSetDefault = {
               onSetDefaultMethod(method.id)
-              statusFeedback = "${method.network.displayName} (${method.phoneNumber}) set as default."
+              statusFeedback = "Default updated."
             },
             onEdit = {
               editingMethodId = method.id
@@ -279,21 +262,21 @@ fun SavedPaymentMethodsFullPage(
               if (editingMethodId == method.id) {
                 resetForm()
               }
-              statusFeedback = "Removed ${method.phoneNumber}."
+              statusFeedback = "Removed."
             }
           )
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(18.dp))
+    Spacer(modifier = Modifier.height(16.dp))
 
-    // Section 2: Add / Edit number form
+    // Section 2: Minimal Add / Edit number form (logo-only network selector)
     Surface(
-      shape = RoundedCornerShape(24.dp),
+      shape = RoundedCornerShape(22.dp),
       color = SurfacePure,
-      shadowElevation = 2.dp,
-      border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
+      shadowElevation = 1.dp,
+      border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp)
@@ -311,72 +294,43 @@ fun SavedPaymentMethodsFullPage(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = if (editingMethodId != null) "Edit Saved Number" else "Add New Payment Number",
-            fontSize = 16.5.sp,
+            text = if (editingMethodId != null) "Edit number" else "Add number",
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            color = CartInkPrimary
           )
           if (editingMethodId != null) {
             TextButton(onClick = { resetForm() }) {
-              Text("Cancel Edit", color = TextSubdued, fontSize = 12.sp)
+              Text("Cancel", color = TextSubdued, fontSize = 12.sp)
             }
           }
         }
 
-        Text(
-          text = "Choose Mobile Network",
-          fontSize = 12.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = TextSubdued
-        )
-
-        val networks = MobilePaymentNetwork.entries
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          networks.chunked(2).forEach { rowItems ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Logo-only network chips in a single clean row (no network names)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          MobilePaymentNetwork.entries.forEach { network ->
+            val isSelected = selectedNetwork == network
+            Surface(
+              onClick = { selectedNetwork = network },
+              shape = RoundedCornerShape(14.dp),
+              color = if (isSelected) Color(0xFFF3F4F6) else SurfacePure,
+              border = BorderStroke(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) CartInkPrimary else Color(0xFFE5E7EB)
+              ),
+              modifier = Modifier
+                .weight(1f)
+                .height(54.dp)
+                .testTag("network_option_${network.id}")
             ) {
-              rowItems.forEach { network ->
-                val isSelected = selectedNetwork == network
-                Surface(
-                  onClick = { selectedNetwork = network },
-                  shape = RoundedCornerShape(14.dp),
-                  color = if (isSelected) BrandBlue.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
-                  border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) BrandBlue else BorderMuted.copy(alpha = 0.65f)
-                  ),
-                  modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 54.dp)
-                    .testTag("network_option_${network.id}")
-                ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                  ) {
-                    PaymentNetworkIcon(network = network, size = 34.dp)
-                    Text(
-                      text = network.displayName,
-                      fontSize = 12.5.sp,
-                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                      color = if (isSelected) BrandBlue else TextOnSurface,
-                      modifier = Modifier.weight(1f)
-                    )
-                    if (isSelected) {
-                      Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Selected",
-                        tint = BrandBlue,
-                        modifier = Modifier.size(16.dp)
-                      )
-                    }
-                  }
-                }
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+              ) {
+                PaymentNetworkIcon(network = network, size = 36.dp)
               }
             }
           }
@@ -388,17 +342,17 @@ fun SavedPaymentMethodsFullPage(
             phoneInput = it
             formError = null
           },
-          label = { Text("Mobile Number (e.g. 07XXXXXXXX)") },
+          label = { Text("Phone number") },
           placeholder = { Text("07XXXXXXXX") },
           leadingIcon = {
-            PaymentNetworkIcon(network = selectedNetwork, size = 28.dp)
+            PaymentNetworkIcon(network = selectedNetwork, size = 26.dp)
           },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BrandBlue,
-            unfocusedBorderColor = BorderMuted
+            focusedBorderColor = CartInkPrimary,
+            unfocusedBorderColor = Color(0xFFE5E7EB)
           ),
           modifier = Modifier
             .fillMaxWidth()
@@ -411,8 +365,8 @@ fun SavedPaymentMethodsFullPage(
             nameInput = it
             formError = null
           },
-          label = { Text("Registered Full Name (as on SIM)") },
-          placeholder = { Text("e.g. Juma Hamisi") },
+          label = { Text("Account name") },
+          placeholder = { Text("Full name") },
           leadingIcon = {
             Icon(
               imageVector = Icons.Default.Person,
@@ -423,8 +377,8 @@ fun SavedPaymentMethodsFullPage(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BrandBlue,
-            unfocusedBorderColor = BorderMuted
+            focusedBorderColor = CartInkPrimary,
+            unfocusedBorderColor = Color(0xFFE5E7EB)
           ),
           modifier = Modifier
             .fillMaxWidth()
@@ -436,14 +390,14 @@ fun SavedPaymentMethodsFullPage(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable { makeDefault = !makeDefault }
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 4.dp, horizontal = 2.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           Surface(
             shape = CircleShape,
-            color = if (makeDefault) BrandBlue else Color(0xFFE5E7EB),
-            modifier = Modifier.size(22.dp)
+            color = if (makeDefault) CartInkPrimary else Color(0xFFE5E7EB),
+            modifier = Modifier.size(20.dp)
           ) {
             Box(contentAlignment = Alignment.Center) {
               if (makeDefault) {
@@ -451,15 +405,15 @@ fun SavedPaymentMethodsFullPage(
                   imageVector = Icons.Default.Check,
                   contentDescription = null,
                   tint = SurfacePure,
-                  modifier = Modifier.size(14.dp)
+                  modifier = Modifier.size(13.dp)
                 )
               }
             }
           }
           Text(
-            text = "Use as default payment number at checkout",
+            text = "Set as default",
             fontSize = 13.sp,
-            color = TextOnSurface,
+            color = CartInkPrimary,
             fontWeight = FontWeight.Medium
           )
         }
@@ -489,11 +443,11 @@ fun SavedPaymentMethodsFullPage(
             val cleanPhone = phoneInput.trim()
             val cleanName = nameInput.trim()
             if (cleanPhone.length < 7) {
-              formError = "Please enter a valid mobile number (at least 7 digits)."
+              formError = "Enter a valid mobile number."
               return@Button
             }
             if (cleanName.length < 2) {
-              formError = "Please enter the registered name on this SIM card."
+              formError = "Enter the registered name."
               return@Button
             }
             val method = SavedPaymentMethod(
@@ -504,15 +458,11 @@ fun SavedPaymentMethodsFullPage(
               isDefault = makeDefault || savedMethods.isEmpty()
             )
             onAddOrUpdateMethod(method)
-            statusFeedback = if (editingMethodId != null) {
-              "Updated ${selectedNetwork.displayName} ($cleanPhone)."
-            } else {
-              "Added ${selectedNetwork.displayName} ($cleanPhone)."
-            }
+            statusFeedback = if (editingMethodId != null) "Updated." else "Saved."
             resetForm()
           },
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-          shape = RoundedCornerShape(14.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
+          shape = RoundedCornerShape(9999.dp),
           contentPadding = PaddingValues(vertical = 14.dp),
           modifier = Modifier
             .fillMaxWidth()
@@ -525,9 +475,9 @@ fun SavedPaymentMethodsFullPage(
             tint = Color.White,
             modifier = Modifier.size(18.dp)
           )
-          Spacer(modifier = Modifier.size(8.dp))
+          Spacer(modifier = Modifier.size(6.dp))
           Text(
-            text = if (editingMethodId != null) "Save Changes" else "Add Payment Number",
+            text = if (editingMethodId != null) "Save" else "Add",
             fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White
@@ -549,10 +499,10 @@ private fun SavedPaymentMethodCard(
   Surface(
     shape = RoundedCornerShape(18.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
+    shadowElevation = 1.dp,
     border = BorderStroke(
       width = if (method.isDefault) 1.5.dp else 1.dp,
-      color = if (method.isDefault) BrandBlue else BorderMuted.copy(alpha = 0.55f)
+      color = if (method.isDefault) CartInkPrimary else Color(0xFFE5E7EB)
     ),
     modifier = Modifier
       .fillMaxWidth()
@@ -565,11 +515,11 @@ private fun SavedPaymentMethodCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(14.dp),
+        .padding(horizontal = 14.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      PaymentNetworkIcon(network = method.network, size = 42.dp)
+      PaymentNetworkIcon(network = method.network, size = 38.dp)
 
       Column(modifier = Modifier.weight(1f)) {
         Row(
@@ -577,21 +527,21 @@ private fun SavedPaymentMethodCard(
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           Text(
-            text = method.accountName.ifBlank { "Saved Account" },
-            fontSize = 14.5.sp,
+            text = method.accountName.ifBlank { "Account" },
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            color = CartInkPrimary
           )
           if (method.isDefault) {
             Surface(
               shape = RoundedCornerShape(6.dp),
-              color = BrandBlue.copy(alpha = 0.12f)
+              color = Color(0xFFF3F4F6)
             ) {
               Text(
                 text = "Default",
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = BrandBlue,
+                fontWeight = FontWeight.SemiBold,
+                color = CartInkPrimary,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
               )
             }
@@ -600,14 +550,9 @@ private fun SavedPaymentMethodCard(
         Text(
           text = method.phoneNumber,
           fontSize = 13.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = CartInkPrimary,
+          fontWeight = FontWeight.Medium,
+          color = TextSubdued,
           modifier = Modifier.padding(top = 2.dp)
-        )
-        Text(
-          text = method.network.displayName,
-          fontSize = 11.5.sp,
-          color = TextSubdued
         )
       }
 
@@ -622,7 +567,7 @@ private fun SavedPaymentMethodCard(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = "Set as default",
             tint = TextSubdued,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
           )
         }
       }
@@ -636,8 +581,8 @@ private fun SavedPaymentMethodCard(
         Icon(
           imageVector = Icons.Default.Edit,
           contentDescription = "Edit payment number",
-          tint = BrandBlue,
-          modifier = Modifier.size(19.dp)
+          tint = CartInkPrimary,
+          modifier = Modifier.size(18.dp)
         )
       }
 
@@ -651,7 +596,7 @@ private fun SavedPaymentMethodCard(
           imageVector = Icons.Default.DeleteOutline,
           contentDescription = "Delete payment number",
           tint = Color(0xFF4B5563),
-          modifier = Modifier.size(20.dp)
+          modifier = Modifier.size(19.dp)
         )
       }
     }

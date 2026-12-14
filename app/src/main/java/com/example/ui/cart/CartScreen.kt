@@ -290,18 +290,19 @@ fun EmptyCartView(
       .verticalScroll(emptyCartScrollState)
       .padding(bottom = 100.dp)
   ) {
-    Row(
+    Box(
       modifier = Modifier
         .fillMaxWidth()
         .staggeredEntrance(index = 0)
-        .padding(horizontal = 24.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically
+        .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
       Surface(
         shape = CircleShape,
         color = SurfacePure,
         border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-        modifier = Modifier.size(44.dp)
+        modifier = Modifier
+          .align(Alignment.CenterStart)
+          .size(44.dp)
       ) {
         IconButton(
           onClick = onBack,
@@ -316,14 +317,15 @@ fun EmptyCartView(
         }
       }
 
-      Spacer(modifier = Modifier.width(16.dp))
-
       Text(
         text = "Your Cart",
         fontSize = 21.sp,
         fontWeight = FontWeight.Bold,
         color = TextOnSurface,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.5).sp,
+        modifier = Modifier
+          .align(Alignment.Center)
+          .testTag("cart_empty_title")
       )
     }
 

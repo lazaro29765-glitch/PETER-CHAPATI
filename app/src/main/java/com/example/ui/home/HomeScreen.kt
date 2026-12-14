@@ -541,9 +541,10 @@ fun HomeTopHeader(
             append("Order now.")
           }
         },
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
-        maxLines = 1,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("home_hungry_prompt")
       )

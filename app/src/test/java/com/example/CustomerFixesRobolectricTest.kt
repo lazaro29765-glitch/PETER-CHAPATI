@@ -243,6 +243,10 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithContentDescription("Halopesa logo", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("Airtel Money logo", useUnmergedTree = true).assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("Mpesa logo", useUnmergedTree = true).assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Mixx by Yas").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Halopesa").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Mpesa").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Airtel Money").fetchSemanticsNodes().size)
     assertTrue(
       com.example.ui.components.paymentBrandVisuals(MobilePaymentNetwork.HALOPESA).logoRes == R.drawable.ic_payment_halopesa
     )
@@ -277,6 +281,8 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("saved_payment_card_1").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Juma Mpesa").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithText("Juma Airtel").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithText("Mpesa").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Airtel Money").fetchSemanticsNodes().size)
   }
 
   @Test

@@ -1982,6 +1982,12 @@ class QrAndErrorUiRobolectricTest {
       // Empty Cart state
       showCart = true
       composeTestRule.mainClock.advanceTimeBy(900L)
+      val titleBounds = composeTestRule.onNodeWithTag("cart_empty_title").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+      val backBounds = composeTestRule.onNodeWithTag("cart_empty_back_button").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+      assertTrue(
+        "Expected 'Your Cart' title to be centered rather than next to the left back button",
+        titleBounds.center.x > backBounds.right + 100f
+      )
       composeTestRule.onNodeWithTag("cart_empty_lottie", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
       composeTestRule.onNodeWithText("Your cart is empty").performScrollTo().assertIsDisplayed()
       composeTestRule.onNodeWithTag("browse_menus_button").performScrollTo().assertIsDisplayed()

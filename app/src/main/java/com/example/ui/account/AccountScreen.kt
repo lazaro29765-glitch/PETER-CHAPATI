@@ -365,9 +365,9 @@ fun AccountScreen(
                     val primary = savedPaymentMethods.firstOrNull { it.isDefault } ?: savedPaymentMethods.first()
                     val extraCount = savedPaymentMethods.size - 1
                     if (extraCount > 0) {
-                      "${primary.phoneNumber} (${primary.network.displayName}) • +$extraCount"
+                      "${primary.phoneNumber} • +$extraCount"
                     } else {
-                      "${primary.phoneNumber} (${primary.network.displayName})"
+                      primary.phoneNumber
                     }
                   }
                   savedPaymentPhone.isNotBlank() -> savedPaymentPhone
