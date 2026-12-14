@@ -946,7 +946,7 @@ private fun AdminPendingStageList(
             onReject = { onReject(order) },
             onMarkReady = { onMarkReady(order) },
             modifier = Modifier.staggeredEntrance(
-              index = if (idx < 5) idx else 1,
+              index = idx,
               triggerKey = "pending_${order.orderNumber}"
             )
           )
@@ -1344,7 +1344,7 @@ private fun AdminReadyStageList(
           modifier = Modifier
             .fillMaxWidth()
             .staggeredEntrance(
-              index = if (idx < 5) idx else 1,
+              index = idx,
               triggerKey = "ready_${order.orderNumber}"
             )
             .testTag("ready_card_${order.orderNumber}")
@@ -1622,7 +1622,7 @@ private fun AdminScanCustomerTab(
             onMarkReady = { onMarkReady(order) },
             onMarkCompleted = { onMarkCompleted(order) },
             modifier = Modifier.staggeredEntrance(
-              index = if (idx < 5) idx else 1,
+              index = 4 + idx,
               triggerKey = "lookup_${order.orderNumber}"
             )
           )

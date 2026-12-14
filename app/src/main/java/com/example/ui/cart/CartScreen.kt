@@ -847,7 +847,7 @@ fun FilledCartView(
                   androidx.compose.runtime.key(item.id) {
                     Box(
                       modifier = Modifier.staggeredEntrance(
-                        index = (1 + index).coerceAtMost(3),
+                        index = 1 + index,
                         triggerKey = item.id
                       )
                     ) {
@@ -870,7 +870,7 @@ fun FilledCartView(
           modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 14.dp)
-            .staggeredEntrance(index = 2)
+            .staggeredEntrance(index = 1 + cartItems.size.coerceIn(1, 4))
             .testTag("checkout_bar"),
           verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {

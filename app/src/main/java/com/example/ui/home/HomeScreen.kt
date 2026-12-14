@@ -895,8 +895,8 @@ fun MenuSection(
                     .weight(1f)
                     .fillMaxHeight()
                     .staggeredEntrance(
-                      index = if (flatIdx < 4) 4 + flatIdx else 2,
-                      maxStaggerIndex = 7,
+                      index = 5 + flatIdx,
+                      maxStaggerIndex = 12,
                       triggerKey = item.id
                     )
                 )

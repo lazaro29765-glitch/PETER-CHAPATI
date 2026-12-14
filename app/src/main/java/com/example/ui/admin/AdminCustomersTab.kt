@@ -504,7 +504,7 @@ fun AdminCustomersTab(
               RegisteredCustomerRowCard(
                 summary = summary,
                 modifier = Modifier.staggeredEntrance(
-                  index = if (idx < 5) 1 + idx else 1,
+                  index = 1 + idx,
                   triggerKey = rowKey
                 )
               )

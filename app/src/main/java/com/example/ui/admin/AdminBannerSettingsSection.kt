@@ -181,7 +181,7 @@ fun AdminBannerSettingsSection(
           border = BorderStroke(1.dp, primaryText.copy(alpha = 0.14f)),
           modifier = Modifier
             .fillMaxWidth()
-            .staggeredEntrance(index = (1 + idx).coerceAtMost(5), triggerKey = banner.id)
+            .staggeredEntrance(index = 2 + idx, triggerKey = banner.id)
             .testTag("admin_banner_card_${banner.id}")
         ) {
           Column(
@@ -459,7 +459,7 @@ fun AdminBannerSettingsSection(
         color = BrandBlue.copy(alpha = 0.05f),
         modifier = Modifier
           .fillMaxWidth()
-          .staggeredEntrance(index = (1 + banners.size).coerceAtMost(5), triggerKey = "add_banner_frame")
+          .staggeredEntrance(index = 2 + banners.size, triggerKey = "add_banner_frame")
           .heightIn(min = 64.dp)
           .drawBehind {
             drawRoundRect(

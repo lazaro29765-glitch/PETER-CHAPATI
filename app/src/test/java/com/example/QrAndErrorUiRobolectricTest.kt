@@ -1018,6 +1018,17 @@ class QrAndErrorUiRobolectricTest {
   }
 
   @Test
+  fun staggeredEntrance_scrollRevealControllerSpacesBatchSequentially() {
+    val controller = ScrollRevealViewportController(
+      initialEnterThresholdPx = 36f,
+      scrollEnterThresholdPx = 84f,
+      maxExitThresholdPx = 48f
+    )
+    val delays = (0 until 5).map { controller.claimScrollStaggerDelayMs() }
+    assertEquals(listOf(0, 120, 240, 360, 480), delays)
+  }
+
+  @Test
   fun scrollReveal_scrollState_revealsOnScrollDown_hidesOnScrollUp_andReReveals() {
     lateinit var scrollState: androidx.compose.foundation.ScrollState
     lateinit var coroutineScope: kotlinx.coroutines.CoroutineScope

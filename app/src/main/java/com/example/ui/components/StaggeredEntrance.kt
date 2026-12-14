@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 
-private val SmoothStaggerEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private val SmoothStaggerEaseOut = CubicBezierEasing(0.22f, 0.68f, 0.34f, 1f)
 private val SmoothScrollExitEase = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
 
 internal class ScrollRevealChildRef(
@@ -132,11 +132,11 @@ class ScrollRevealViewportController(
   }
 
   internal fun claimScrollStaggerDelayMs(
-    stepMs: Long = 45L,
-    maxDelayMs: Long = 135L
+    stepMs: Long = 120L,
+    maxDelayMs: Long = 720L
   ): Int {
     val now = SystemClock.uptimeMillis()
-    if (now - batchStartMs > 110L) {
+    if (now - batchStartMs > 150L) {
       batchStartMs = now
       batchCount = 0
     }
@@ -360,10 +360,10 @@ fun rememberReducedMotionEnabled(): Boolean {
  */
 fun Modifier.staggeredEntrance(
   index: Int,
-  stepDelayMs: Long = 80L,
-  durationMs: Int = 380,
-  offsetY: Dp = 22.dp,
-  maxStaggerIndex: Int = 5,
+  stepDelayMs: Long = 140L,
+  durationMs: Int = 340,
+  offsetY: Dp = 26.dp,
+  maxStaggerIndex: Int = 12,
   triggerKey: Any? = Unit
 ): Modifier = composed {
   val isInspection = LocalInspectionMode.current

@@ -638,7 +638,7 @@ private fun AdminPreviousDaysIncomeCard(
             modifier = Modifier
               .fillMaxWidth()
               .staggeredEntrance(
-                index = idx.coerceAtMost(5),
+                index = 3 + idx,
                 triggerKey = "prev_day_${day.dateKey}"
               )
               .padding(vertical = 6.dp)

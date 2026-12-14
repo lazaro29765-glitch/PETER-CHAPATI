@@ -456,7 +456,7 @@ fun ProductDetailScreen(
               ),
               modifier = Modifier
                 .fillMaxWidth()
-                .staggeredEntrance(index = 2 + flavorIdx, maxStaggerIndex = 6)
+                .staggeredEntrance(index = 3 + flavorIdx)
                 .testTag("flavor_${flavor.id}")
             ) {
               Row(
@@ -524,7 +524,7 @@ fun ProductDetailScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
             modifier = Modifier
               .fillMaxWidth()
-              .staggeredEntrance(index = 5, maxStaggerIndex = 6)
+              .staggeredEntrance(index = 3 + juiceFlavors.size)
           ) {
             Row(
               modifier = Modifier
@@ -834,7 +834,7 @@ fun ProductDetailScreen(
         .navigationBarsPadding()
         .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
         .fillMaxWidth()
-        .staggeredEntrance(index = 3)
+        .staggeredEntrance(index = if (isJuice) 4 + juiceFlavors.size else 4)
         .testTag("product_bottom_bar")
     ) {
       Row(

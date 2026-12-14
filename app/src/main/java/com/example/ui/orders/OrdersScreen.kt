@@ -340,7 +340,7 @@ fun OrdersScreen(
                 fontSize = 13.sp,
                 color = CartMutedLabel,
                 modifier = Modifier
-                  .staggeredEntrance(index = 0)
+                  .staggeredEntrance(index = 1)
                   .padding(horizontal = 20.dp, vertical = 4.dp)
                   .testTag("orders_count_subtitle")
               )
@@ -355,7 +355,7 @@ fun OrdersScreen(
                 cancelledCount = cancelledOrders.size,
                 onSelectMode = { selectedMode = it },
                 modifier = Modifier
-                  .staggeredEntrance(index = 1)
+                  .staggeredEntrance(index = 2)
                   .padding(horizontal = 20.dp)
               )
 
@@ -453,7 +453,7 @@ fun OrdersScreen(
                                 },
                                 onReadyClick = { selectedReadyContactOrder = order },
                                 modifier = Modifier.staggeredEntrance(
-                                  index = if (idx < 4) idx else 1,
+                                  index = 3 + idx,
                                   triggerKey = order.orderNumber
                                 )
                               )
@@ -850,12 +850,14 @@ private fun CompletedOrdersView(
       )
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var revealIdx = 0
         groupedOrders.forEach { (dateHeader, ordersInGroup) ->
+          val headerIndex = revealIdx++
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .staggeredEntrance(index = 0, triggerKey = dateHeader)
+                .staggeredEntrance(index = headerIndex, triggerKey = dateHeader)
                 .padding(vertical = 2.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -874,14 +876,15 @@ private fun CompletedOrdersView(
               )
             }
 
-            ordersInGroup.forEachIndexed { idx, order ->
+            ordersInGroup.forEach { order ->
+              val itemIndex = revealIdx++
               key(order.id) {
                 CompletedOrderCardView(
                   order = order,
                   onViewDetails = { onViewDetails(order) },
                   onReorder = { onReorder(order.id) },
                   modifier = Modifier.staggeredEntrance(
-                    index = if (idx < 4) 1 + idx else 1,
+                    index = itemIndex,
                     triggerKey = order.id
                   )
                 )
@@ -938,7 +941,7 @@ private fun CancelledOrdersView(
             order = order,
             onViewDetails = { onViewDetails(order) },
             modifier = Modifier.staggeredEntrance(
-              index = if (idx < 4) idx else 1,
+              index = idx,
               triggerKey = order.orderNumber
             )
           )

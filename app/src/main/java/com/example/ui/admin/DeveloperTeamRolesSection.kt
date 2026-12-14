@@ -464,7 +464,7 @@ fun DeveloperTeamRolesSection(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .staggeredEntrance(index = index.coerceAtMost(5), triggerKey = cleanEmail)
+                .staggeredEntrance(index = 3 + index, triggerKey = cleanEmail)
                 .padding(vertical = 4.dp)
                 .testTag("developer_role_row_$cleanEmail"),
               verticalAlignment = Alignment.CenterVertically,

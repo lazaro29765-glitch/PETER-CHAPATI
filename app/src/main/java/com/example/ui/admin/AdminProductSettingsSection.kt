@@ -185,7 +185,7 @@ fun AdminProductSettingsSection(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .staggeredEntrance(index = (1 + rowIdx).coerceAtMost(5), triggerKey = "product_row_$rowIdx"),
+              .staggeredEntrance(index = 2 + rowIdx, triggerKey = "product_row_$rowIdx"),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
             rowSlots.forEach { slot ->

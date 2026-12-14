@@ -327,7 +327,7 @@ fun GlassSearchOverlay(
                   modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(
-                      index = idx.coerceAtMost(5),
+                      index = 1 + idx,
                       triggerKey = item.id
                     )
                     .clickable { onSelectItem(item.id) }
