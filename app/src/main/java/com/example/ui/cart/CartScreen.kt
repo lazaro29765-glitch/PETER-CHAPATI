@@ -638,7 +638,7 @@ fun FilledCartView(
         serviceFee = serviceFee.toInt(),
         totalSpent = total.toInt(),
         fulfillmentType = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "DELIVERY" else "DINE_IN",
-        deliveryAddress = if (fulfillmentType == OrderFulfillmentType.DELIVERY) defaultAddress.trim().ifBlank { null } else null,
+        deliveryAddress = null,
         deliveryDirections = null,
         reservationDate = reservationDate.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
         reservationTime = reservationTime.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
@@ -1007,7 +1007,6 @@ fun FilledCartView(
             submissionError
           }
         },
-        defaultAddress = defaultAddress,
         reservationDate = reservationDate,
         reservationTime = reservationTime,
         specialInstructions = specialInstructions,

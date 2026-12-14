@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,15 +69,12 @@ import com.example.ui.components.CartPaymentOptionLogo
 import com.example.ui.components.MenuFoodImage
 import com.example.ui.components.PaymentNetworkIcon
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CartDividerSubtle
 import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.CartSurfaceCanvas
-import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -93,7 +90,6 @@ fun CheckoutView(
   total: Long,
   fulfillmentType: OrderFulfillmentType,
   onFulfillmentTypeChange: (OrderFulfillmentType) -> Unit,
-  defaultAddress: String,
   reservationDate: String,
   reservationTime: String,
   specialInstructions: String,
@@ -121,16 +117,7 @@ fun CheckoutView(
   val context = LocalContext.current
   val savedMethods = remember { UserSessionManager.getSavedPaymentMethods(context) }
   val totalItemCount = remember(cartItems) { cartItems.sumOf { it.quantity } }
-
-  val addressParts = remember(defaultAddress) {
-    val trimmed = defaultAddress.trim()
-    val commaIdx = trimmed.indexOf(',')
-    if (commaIdx > 0 && commaIdx < trimmed.length - 1) {
-      trimmed.substring(0, commaIdx).trim() to trimmed.substring(commaIdx + 1).trim()
-    } else {
-      trimmed.ifBlank { "Home" } to "Dar es Salaam"
-    }
-  }
+  val subtleCardBorder = BorderStroke(1.dp, Color.Black.copy(alpha = 0.07f))
 
   Column(
     modifier = modifier
@@ -140,7 +127,7 @@ fun CheckoutView(
       .navigationBarsPadding()
       .testTag("checkout_screen_root")
   ) {
-    // Top Header: White Circular Back Button + Centered "Checkout"
+    // Minimalist Top Header: Circular Back Button + Centered "Checkout"
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -159,16 +146,16 @@ fun CheckoutView(
         Surface(
           shape = CircleShape,
           color = SurfacePure,
-          shadowElevation = 2.dp,
-          border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
-          modifier = Modifier.size(42.dp)
+          shadowElevation = 0.dp,
+          border = subtleCardBorder,
+          modifier = Modifier.size(40.dp)
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
               contentDescription = "Back to cart",
               tint = CartInkPrimary,
-              modifier = Modifier.size(22.dp)
+              modifier = Modifier.size(20.dp)
             )
           }
         }
@@ -184,7 +171,7 @@ fun CheckoutView(
       )
     }
 
-    // Main Scrollable Body
+    // Main Scrollable Body (No delivery location clutter — crisp monochrome cards)
     Column(
       modifier = Modifier
         .weight(1f)
@@ -204,7 +191,7 @@ fun CheckoutView(
         )
       }
 
-      // SECTION 1: Deliver to
+      // SECTION 1: Delivery time (Minimalist Express vs Schedule selector)
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -212,97 +199,23 @@ fun CheckoutView(
         verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         Text(
-          text = "Deliver to",
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.Medium,
-          color = CartMutedLabel
-        )
-
-        Surface(
-          onClick = { onFulfillmentTypeChange(OrderFulfillmentType.DELIVERY) },
-          shape = RoundedCornerShape(20.dp),
-          color = SurfacePure,
-          shadowElevation = 2.dp,
-          border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("fulfillment_card")
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-          ) {
-            Surface(
-              shape = CircleShape,
-              color = CartSoftControlBg,
-              modifier = Modifier.size(40.dp)
-            ) {
-              Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                  imageVector = Icons.Outlined.LocationOn,
-                  contentDescription = "Delivery address",
-                  tint = CartInkPrimary,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = addressParts.first,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = CartInkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-              Text(
-                text = addressParts.second,
-                fontSize = 12.5.sp,
-                color = CartMutedLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-              contentDescription = null,
-              tint = CartMutedLabel,
-              modifier = Modifier.size(20.dp)
-            )
-          }
-        }
-      }
-
-      // SECTION 2: Delivery time (2 side-by-side cards: Express vs Schedule)
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .staggeredEntrance(index = 2),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Text(
           text = "Delivery time",
-          fontSize = 13.5.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.Medium,
           color = CartMutedLabel
         )
 
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp)
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           val isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY
           Surface(
             onClick = { onFulfillmentTypeChange(OrderFulfillmentType.DELIVERY) },
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = if (isDelivery) CartInkPrimary else SurfacePure,
-            shadowElevation = if (isDelivery) 3.dp else 1.5.dp,
-            border = if (isDelivery) null else BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+            shadowElevation = 0.dp,
+            border = if (isDelivery) null else subtleCardBorder,
             modifier = Modifier
               .weight(1f)
               .testTag("fulfillment_delivery_option")
@@ -310,40 +223,43 @@ fun CheckoutView(
             Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Icon(
-                imageVector = Icons.Outlined.Schedule,
-                contentDescription = null,
-                tint = if (isDelivery) SurfacePure else CartInkPrimary,
-                modifier = Modifier.size(22.dp)
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Schedule,
+                  contentDescription = null,
+                  tint = if (isDelivery) SurfacePure else CartInkPrimary,
+                  modifier = Modifier.size(17.dp)
+                )
                 Text(
                   text = "Express",
-                  fontSize = 15.5.sp,
+                  fontSize = 15.sp,
                   fontWeight = FontWeight.Bold,
                   color = if (isDelivery) SurfacePure else CartInkPrimary
                 )
-                Text(
-                  text = "15-20 mins · Tzs ${FormatUtils.formatNumber(deliveryFee.toInt())}",
-                  fontSize = 12.sp,
-                  color = if (isDelivery) SurfacePure.copy(alpha = 0.72f) else CartMutedLabel,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
               }
+              Text(
+                text = "15-20 mins · Tzs ${FormatUtils.formatNumber(deliveryFee.toInt())}",
+                fontSize = 11.5.sp,
+                color = if (isDelivery) SurfacePure.copy(alpha = 0.72f) else CartMutedLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
             }
           }
 
           val isDineIn = fulfillmentType == OrderFulfillmentType.DINE_IN
           Surface(
             onClick = { onFulfillmentTypeChange(OrderFulfillmentType.DINE_IN) },
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = if (isDineIn) CartInkPrimary else SurfacePure,
-            shadowElevation = if (isDineIn) 3.dp else 1.5.dp,
-            border = if (isDineIn) null else BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+            shadowElevation = 0.dp,
+            border = if (isDineIn) null else subtleCardBorder,
             modifier = Modifier
               .weight(1f)
               .testTag("fulfillment_dine_in_option")
@@ -351,30 +267,33 @@ fun CheckoutView(
             Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Icon(
-                imageVector = Icons.Outlined.Schedule,
-                contentDescription = null,
-                tint = if (isDineIn) SurfacePure else CartInkPrimary,
-                modifier = Modifier.size(22.dp)
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Schedule,
+                  contentDescription = null,
+                  tint = if (isDineIn) SurfacePure else CartInkPrimary,
+                  modifier = Modifier.size(17.dp)
+                )
                 Text(
                   text = "Schedule",
-                  fontSize = 15.5.sp,
+                  fontSize = 15.sp,
                   fontWeight = FontWeight.Bold,
                   color = if (isDineIn) SurfacePure else CartInkPrimary
                 )
-                Text(
-                  text = "From 6:00 PM",
-                  fontSize = 12.sp,
-                  color = if (isDineIn) SurfacePure.copy(alpha = 0.72f) else CartMutedLabel,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
               }
+              Text(
+                text = "From 6:00 PM",
+                fontSize = 11.5.sp,
+                color = if (isDineIn) SurfacePure.copy(alpha = 0.72f) else CartMutedLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
             }
           }
         }
@@ -382,10 +301,10 @@ fun CheckoutView(
         if (fulfillmentType == OrderFulfillmentType.DINE_IN) {
           val isReserveTimeValid = isValidEveningReservationTime(reservationTime)
           Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = SurfacePure,
-            shadowElevation = 2.dp,
-            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
+            shadowElevation = 0.dp,
+            border = subtleCardBorder,
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(
@@ -401,8 +320,8 @@ fun CheckoutView(
                 Surface(
                   onClick = onPickDate,
                   shape = RoundedCornerShape(12.dp),
-                  color = BackgroundCream,
-                  border = BorderStroke(1.dp, BorderMuted),
+                  color = CartSoftControlBg,
+                  border = subtleCardBorder,
                   modifier = Modifier
                     .weight(1f)
                     .testTag("reservation_date_picker")
@@ -420,7 +339,7 @@ fun CheckoutView(
                     )
                     Column {
                       Text("Date", fontSize = 10.sp, color = TextSubdued)
-                      Text(reservationDate, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                      Text(reservationDate, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = CartInkPrimary)
                     }
                   }
                 }
@@ -428,10 +347,10 @@ fun CheckoutView(
                 Surface(
                   onClick = onPickTime,
                   shape = RoundedCornerShape(12.dp),
-                  color = if (isReserveTimeValid) BackgroundCream else CartSoftControlBg,
+                  color = CartSoftControlBg,
                   border = BorderStroke(
                     width = if (isReserveTimeValid) 1.dp else 1.5.dp,
-                    color = if (isReserveTimeValid) BorderMuted else CartInkPrimary
+                    color = if (isReserveTimeValid) Color.Black.copy(alpha = 0.07f) else CartInkPrimary
                   ),
                   modifier = Modifier
                     .weight(1f)
@@ -469,7 +388,7 @@ fun CheckoutView(
                 Surface(
                   shape = RoundedCornerShape(12.dp),
                   color = CartSoftControlBg,
-                  border = BorderStroke(1.dp, BorderMuted),
+                  border = subtleCardBorder,
                   modifier = Modifier.fillMaxWidth()
                 ) {
                   Row(
@@ -497,7 +416,7 @@ fun CheckoutView(
               OutlinedTextField(
                 value = specialInstructions,
                 onValueChange = onSpecialInstructionsChange,
-                label = { Text("Special seating requests (Optional)", fontSize = 12.sp) },
+                label = { Text("Seating note (Optional)", fontSize = 12.sp) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -511,25 +430,25 @@ fun CheckoutView(
         }
       }
 
-      // SECTION 3: Payment method (2 horizontal logos only; clicking reveals company number + copy below)
+      // SECTION 2: Payment method (2 horizontal logos + minimalist number reveal & sender inputs)
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .staggeredEntrance(index = 3),
+          .staggeredEntrance(index = 2),
         verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         Text(
           text = "Payment method",
-          fontSize = 13.5.sp,
+          fontSize = 13.sp,
           fontWeight = FontWeight.Medium,
           color = CartMutedLabel
         )
 
         Surface(
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(18.dp),
           color = SurfacePure,
-          shadowElevation = 2.dp,
-          border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.03f)),
+          shadowElevation = 0.dp,
+          border = subtleCardBorder,
           modifier = Modifier
             .fillMaxWidth()
             .testTag("checkout_payment_methods_card")
@@ -542,7 +461,7 @@ fun CheckoutView(
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               MobilePaymentProvider.entries.forEach { provider ->
                 val isSelected = selectedProvider == provider
@@ -561,7 +480,7 @@ fun CheckoutView(
                   onClick = { onSelectProvider(provider) },
                   shape = RoundedCornerShape(14.dp),
                   color = SurfacePure,
-                  shadowElevation = if (isSelected) 3.dp else 0.dp,
+                  shadowElevation = 0.dp,
                   border = BorderStroke(
                     width = if (isSelected) 2.dp else 1.dp,
                     color = if (isSelected) CartInkPrimary else Color.Black.copy(alpha = 0.08f)
@@ -596,9 +515,9 @@ fun CheckoutView(
                 }
 
                 Surface(
-                  shape = RoundedCornerShape(14.dp),
+                  shape = RoundedCornerShape(12.dp),
                   color = CartSoftControlBg,
-                  border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.05f)),
+                  border = subtleCardBorder,
                   modifier = Modifier
                     .fillMaxWidth()
                     .testTag("selected_payment_number_box_${chosen.code}")
@@ -626,10 +545,10 @@ fun CheckoutView(
                         copied = true
                       },
                       shape = RoundedCornerShape(9999.dp),
-                      color = if (copied) Color(0xFFECFDF5) else SurfacePure,
+                      color = if (copied) CartInkPrimary else SurfacePure,
                       border = BorderStroke(
                         width = 1.dp,
-                        color = if (copied) Color(0xFF047857).copy(alpha = 0.35f) else BorderMuted
+                        color = if (copied) CartInkPrimary else BorderMuted
                       ),
                       modifier = Modifier.testTag("copy_pay_number_button_${chosen.code}")
                     ) {
@@ -641,14 +560,14 @@ fun CheckoutView(
                         Icon(
                           imageVector = Icons.Default.ContentCopy,
                           contentDescription = if (copied) "Copied payment number" else "Copy payment number",
-                          tint = if (copied) Color(0xFF047857) else CartInkPrimary,
-                          modifier = Modifier.size(14.dp)
+                          tint = if (copied) SurfacePure else CartInkPrimary,
+                          modifier = Modifier.size(13.dp)
                         )
                         Text(
                           text = if (copied) "Copied" else "Copy",
-                          fontSize = 12.5.sp,
-                          fontWeight = FontWeight.Bold,
-                          color = if (copied) Color(0xFF047857) else CartInkPrimary,
+                          fontSize = 12.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = if (copied) SurfacePure else CartInkPrimary,
                           modifier = Modifier.testTag("copy_pay_number_label_${chosen.code}")
                         )
                       }
@@ -659,20 +578,18 @@ fun CheckoutView(
             }
 
             if (savedMethods.isNotEmpty()) {
-              savedMethods.forEachIndexed { index, method ->
-                val isUsingSaved = senderPhoneInput == method.phoneNumber &&
-                  (method.accountName.isBlank() || senderNameInput == method.accountName)
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                savedMethods.forEachIndexed { index, method ->
+                  val isUsingSaved = senderPhoneInput == method.phoneNumber &&
+                    (method.accountName.isBlank() || senderNameInput == method.accountName)
 
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = if (isUsingSaved) BrandBlue.copy(alpha = 0.08f) else CartSoftControlBg,
-                  border = BorderStroke(
-                    1.5.dp,
-                    if (isUsingSaved) BrandBlue else BorderMuted
-                  ),
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
+                  Surface(
+                    onClick = {
                       onSenderPhoneChange(method.phoneNumber)
                       if (method.accountName.isNotBlank()) {
                         onSenderNameChange(method.accountName)
@@ -682,41 +599,38 @@ fun CheckoutView(
                       } else if (method.network == MobilePaymentNetwork.MIXX_BY_YAS) {
                         onSelectProvider(MobilePaymentProvider.MIXX_BY_YAS)
                       }
-                    }
-                    .testTag(if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index")
-                ) {
-                  Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                  ) {
-                    PaymentNetworkIcon(
-                      network = method.network,
-                      size = 30.dp
+                    },
+                    shape = RoundedCornerShape(9999.dp),
+                    color = if (isUsingSaved) CartInkPrimary else CartSoftControlBg,
+                    border = if (isUsingSaved) null else subtleCardBorder,
+                    modifier = Modifier.testTag(
+                      if (index == 0) "saved_payment_option_card" else "saved_payment_option_card_$index"
                     )
-
-                    Column(modifier = Modifier.weight(1f)) {
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                      PaymentNetworkIcon(
+                        network = method.network,
+                        size = 20.dp
+                      )
                       Text(
                         text = method.phoneNumber,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isUsingSaved) BrandBlue else TextOnSurface
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isUsingSaved) SurfacePure else CartInkPrimary
                       )
-                      if (method.accountName.isNotBlank()) {
-                        Text(
-                          text = method.accountName,
-                          fontSize = 11.5.sp,
-                          color = TextSubdued
+                      if (isUsingSaved) {
+                        Icon(
+                          imageVector = Icons.Default.Check,
+                          contentDescription = "Selected saved number",
+                          tint = SurfacePure,
+                          modifier = Modifier.size(14.dp)
                         )
                       }
                     }
-
-                    Text(
-                      text = if (isUsingSaved) "Applied" else "Use this",
-                      fontSize = 11.5.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = BrandBlue
-                    )
                   }
                 }
               }
@@ -727,8 +641,8 @@ fun CheckoutView(
             OutlinedTextField(
               value = senderPhoneInput,
               onValueChange = onSenderPhoneChange,
-              label = { Text("Sender Mobile Number (e.g. 07XXXXXXXX)", fontSize = 12.sp) },
-              placeholder = { Text("Enter Sender Phone", fontSize = 12.sp) },
+              label = { Text("Mobile number", fontSize = 12.sp) },
+              placeholder = { Text("07XXXXXXXX", fontSize = 12.sp) },
               singleLine = true,
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier
@@ -743,8 +657,8 @@ fun CheckoutView(
             OutlinedTextField(
               value = senderNameInput,
               onValueChange = onSenderNameChange,
-              label = { Text("Sender Full Name (as registered on SIM)", fontSize = 12.sp) },
-              placeholder = { Text("e.g. Juma Hamisi", fontSize = 12.sp) },
+              label = { Text("Account name", fontSize = 12.sp) },
+              placeholder = { Text("Full name on SIM", fontSize = 12.sp) },
               singleLine = true,
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier
@@ -762,117 +676,116 @@ fun CheckoutView(
       Spacer(modifier = Modifier.height(6.dp))
     }
 
-    // Bottom Pinned Item Thumbnails + Total + Lime/Dark Swipe-to-Pay Pill
+    // Minimalist Bottom Pinned Summary & Pay CTA
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 20.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+        .staggeredEntrance(index = 3)
+        .background(CartSurfaceCanvas)
     ) {
-      Row(
+      HorizontalDivider(color = CartDividerSubtle)
+      Column(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("checkout_order_summary_card"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+          .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
         Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("checkout_order_summary_card"),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          cartItems.take(3).forEach { item ->
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = SurfacePure,
-              shadowElevation = 1.dp,
-              border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.04f)),
-              modifier = Modifier.size(38.dp)
-            ) {
-              MenuFoodImage(
-                imageRes = item.imageRes,
-                imageUrl = item.imageUrl,
-                contentDescription = item.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .clip(RoundedCornerShape(10.dp))
-              )
-            }
-          }
-          if (cartItems.size > 3) {
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = CartSoftControlBg,
-              modifier = Modifier.size(38.dp)
-            ) {
-              Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                  text = "+${cartItems.size - 3}",
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = CartInkPrimary
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            cartItems.take(3).forEach { item ->
+              Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = SurfacePure,
+                shadowElevation = 0.dp,
+                border = subtleCardBorder,
+                modifier = Modifier.size(34.dp)
+              ) {
+                MenuFoodImage(
+                  imageRes = item.imageRes,
+                  imageUrl = item.imageUrl,
+                  contentDescription = item.name,
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(9.dp))
                 )
               }
             }
+            if (cartItems.size > 3) {
+              Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = CartSoftControlBg,
+                border = subtleCardBorder,
+                modifier = Modifier.size(34.dp)
+              ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                  Text(
+                    text = "+${cartItems.size - 3}",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CartInkPrimary
+                  )
+                }
+              }
+            }
+          }
+
+          Column(horizontalAlignment = Alignment.End) {
+            Text(
+              text = "Total · $totalItemCount ${if (totalItemCount == 1) "item" else "items"}",
+              fontSize = 12.sp,
+              color = CartMutedLabel
+            )
+            val serviceSuffix = if (serviceFee > 0L) " (incl. fees)" else ""
+            Text(
+              text = "Tzs ${FormatUtils.formatNumber(total.toInt())}$serviceSuffix",
+              fontSize = 19.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = CartInkPrimary,
+              modifier = Modifier.testTag("checkout_total_amount")
+            )
           }
         }
 
-        Column(horizontalAlignment = Alignment.End) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = "Total",
-              fontSize = 12.5.sp,
-              color = CartMutedLabel
+        Button(
+          onClick = onSubmitOrder,
+          enabled = !isSubmitting,
+          shape = RoundedCornerShape(9999.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = CartInkPrimary,
+            contentColor = SurfacePure
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .testTag("submit_order_button")
+        ) {
+          if (isSubmitting) {
+            CircularProgressIndicator(
+              color = SurfacePure,
+              strokeWidth = 2.5.dp,
+              modifier = Modifier
+                .size(22.dp)
+                .semantics { contentDescription = "Submitting order" }
+                .testTag("submit_order_loading_loader")
             )
+          } else {
             Text(
-              text = "$totalItemCount ${if (totalItemCount == 1) "item" else "items"}",
-              fontSize = 12.5.sp,
-              color = CartMutedLabel
+              text = "Pay now",
+              fontSize = 15.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = SurfacePure
             )
           }
-          val serviceSuffix = if (serviceFee > 0L) " (incl. fees)" else ""
-          Text(
-            text = "Tzs ${FormatUtils.formatNumber(total.toInt())}$serviceSuffix",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = CartInkPrimary,
-            modifier = Modifier.testTag("checkout_total_amount")
-          )
-        }
-      }
-
-      Button(
-        onClick = onSubmitOrder,
-        enabled = !isSubmitting,
-        shape = RoundedCornerShape(9999.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = CartInkPrimary,
-          contentColor = SurfacePure
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(58.dp)
-          .testTag("submit_order_button")
-      ) {
-        if (isSubmitting) {
-          CircularProgressIndicator(
-            color = SurfacePure,
-            strokeWidth = 2.5.dp,
-            modifier = Modifier
-              .size(22.dp)
-              .semantics { contentDescription = "Submitting order" }
-              .testTag("submit_order_loading_loader")
-          )
-        } else {
-          Text(
-            text = "Pay now",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SurfacePure
-          )
         }
       }
     }
