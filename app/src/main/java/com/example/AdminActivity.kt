@@ -11,15 +11,25 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.AuthRepository
 import com.example.data.UserSessionManager
 import com.example.data.firebase.FirebaseClient
 import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.components.LocalStaggerReplayEpoch
 import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
@@ -100,6 +110,29 @@ class AdminActivity : ComponentActivity() {
           }
         }
 
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var appRefreshEpoch by remember { mutableIntStateOf(0) }
+        var hasStoppedOnce by remember { mutableStateOf(false) }
+
+        DisposableEffect(lifecycleOwner) {
+          val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+              Lifecycle.Event.ON_STOP -> hasStoppedOnce = true
+              Lifecycle.Event.ON_START -> {
+                if (hasStoppedOnce) {
+                  hasStoppedOnce = false
+                  appRefreshEpoch++
+                }
+              }
+              else -> Unit
+            }
+          }
+          lifecycleOwner.lifecycle.addObserver(observer)
+          onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+          }
+        }
+
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = BackgroundCream
@@ -112,10 +145,12 @@ class AdminActivity : ComponentActivity() {
             UserSessionManager.setActiveViewModeOverride(context, UserSessionManager.ROLE_CUSTOMER)
             redirectToMain(signOutRequested = false)
           }
-          AdminDashboardScreen(
-            onSignOut = handleSignOut,
-            onSwitchToCustomer = handleSwitchToCustomer
-          )
+          CompositionLocalProvider(LocalStaggerReplayEpoch provides appRefreshEpoch) {
+            AdminDashboardScreen(
+              onSignOut = handleSignOut,
+              onSwitchToCustomer = handleSwitchToCustomer
+            )
+          }
         }
       }
     }

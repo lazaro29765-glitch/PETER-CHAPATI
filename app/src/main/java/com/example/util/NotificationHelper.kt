@@ -182,6 +182,16 @@ object NotificationHelper {
     )
   }
 
+  fun notifyAdminOrderDeleted(context: Context, orderNumber: String) {
+    showNotification(
+      context = context,
+      title = "Order Deleted",
+      message = "Customer deleted order $orderNumber before cooking time.",
+      notificationId = orderNotificationId("admin_deleted_$orderNumber"),
+      audience = NotificationAudience.ADMIN
+    )
+  }
+
   @Suppress("UNUSED_PARAMETER")
   fun notifyNewOrder(context: Context, orderNumber: String, customerName: String = "") {
     notifyAdminNewOrder(context = context, orderNumber = orderNumber)

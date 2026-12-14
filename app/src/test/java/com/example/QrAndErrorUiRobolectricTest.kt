@@ -1572,11 +1572,16 @@ class QrAndErrorUiRobolectricTest {
     composeTestRule.onNodeWithText("Order placed").assertIsDisplayed()
     composeTestRule.onNodeWithText("ORD-PC-9090").assertIsDisplayed()
 
+    val rootNode = composeTestRule.onNodeWithTag("order_placed_screen_root").fetchSemanticsNode()
     val buttonNode = composeTestRule.onNodeWithTag("order_placed_check_progress_button").assertIsDisplayed().fetchSemanticsNode()
     val titleNode = composeTestRule.onNodeWithTag("order_placed_title").fetchSemanticsNode()
     val animNode = composeTestRule.onNodeWithTag("order_placed_lottie_animation").fetchSemanticsNode()
     assertTrue("Title must appear below animation", titleNode.boundsInRoot.top >= animNode.boundsInRoot.bottom - 1f)
     assertTrue("Button must appear below title", buttonNode.boundsInRoot.top >= titleNode.boundsInRoot.bottom - 1f)
+    assertTrue(
+      "Check Progress button must be compact rather than spanning wide sideways",
+      buttonNode.boundsInRoot.width < rootNode.boundsInRoot.width * 0.7f
+    )
 
     composeTestRule.onNodeWithText("Check Progress").assertIsDisplayed()
     composeTestRule.onNodeWithTag("order_placed_check_progress_button").performClick()

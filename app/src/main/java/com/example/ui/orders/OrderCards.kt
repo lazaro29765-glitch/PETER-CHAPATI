@@ -664,28 +664,6 @@ internal fun ActiveOrderCardView(
               )
             }
           }
-
-          if (canDeleteOrder && onDeleteOrder != null) {
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(
-                  role = Role.Button,
-                  onClickLabel = "Delete order",
-                  onClick = onDeleteOrder
-                )
-                .testTag("delete_order_button_${activeOrder.orderNumber}")
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.DeleteOutline,
-                contentDescription = "Delete order ${activeOrder.orderNumber}",
-                tint = ErrorRed,
-                modifier = Modifier.size(20.dp)
-              )
-            }
-          }
         }
       }
 
@@ -744,13 +722,48 @@ internal fun ActiveOrderCardView(
           .testTag("active_order_progress_bar_${activeOrder.orderNumber}")
       )
 
-      if (!isReadyStage && !canDeleteOrder) {
-        Text(
-          text = "Deletion closes 1 hr before 6:00 PM cooking",
-          fontSize = 11.sp,
-          color = CartMutedLabel,
-          modifier = Modifier.testTag("order_delete_locked_${activeOrder.orderNumber}")
-        )
+      val showDeleteLockedNote = !isReadyStage && !canDeleteOrder
+      val showDeleteAction = canDeleteOrder && onDeleteOrder != null
+      if (showDeleteLockedNote || showDeleteAction) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          if (showDeleteLockedNote) {
+            Text(
+              text = "Deletion closes 1 hr before 6:00 PM cooking",
+              fontSize = 11.sp,
+              color = CartMutedLabel,
+              modifier = Modifier
+                .weight(1f)
+                .testTag("order_delete_locked_${activeOrder.orderNumber}")
+            )
+          } else {
+            Spacer(modifier = Modifier.weight(1f))
+          }
+
+          if (showDeleteAction) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(48.dp)
+                .clickable(
+                  role = Role.Button,
+                  onClickLabel = "Delete order",
+                  onClick = onDeleteOrder!!
+                )
+                .testTag("delete_order_button_${activeOrder.orderNumber}")
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = "Delete order ${activeOrder.orderNumber}",
+                tint = ErrorRed,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+          }
+        }
       }
     }
   }

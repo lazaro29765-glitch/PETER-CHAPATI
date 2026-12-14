@@ -2,12 +2,19 @@ package com.example
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.location.Address
 import android.location.Location
 import android.location.LocationManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -46,10 +54,14 @@ import com.example.model.PastOrder
 import com.example.ui.account.AccountScreen
 import com.example.ui.cart.CartScreen
 import com.example.ui.cart.isValidEveningReservationTime
+import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.CartFlyController
 import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.LocalStaggerReplayEpoch
+import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.rememberCartFlyController
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.MenuItem
 import com.example.ui.home.NavigationTab
@@ -58,6 +70,7 @@ import com.example.ui.orders.OrdersScreen
 import com.example.ui.product.ProductDetailScreen
 import com.example.ui.theme.PeterChapatiTheme
 import com.example.util.LocationHelper
+import com.example.util.NotificationHelper
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -1066,7 +1079,18 @@ class CustomerFixesRobolectricTest {
     composeTestRule.waitForIdle()
 
     assertEquals(0, composeTestRule.onAllNodesWithTag("order_delete_locked_#0001", useUnmergedTree = true).fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("delete_order_button_#0001", useUnmergedTree = true).assertIsDisplayed().performClick()
+    val cardBounds = composeTestRule.onNodeWithTag("active_order_card_#0001").fetchSemanticsNode().boundsInRoot
+    val progressBounds = composeTestRule.onNodeWithTag("active_order_progress_bar_#0001", useUnmergedTree = true)
+      .fetchSemanticsNode().boundsInRoot
+    val deleteBounds = composeTestRule.onNodeWithTag("delete_order_button_#0001", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Delete bin icon must sit below the progress bar at the bottom-right corner",
+      deleteBounds.top >= progressBounds.bottom - 1f &&
+        (cardBounds.right - deleteBounds.right) <= with(composeTestRule.density) { 40.dp.toPx() }
+    )
+    composeTestRule.onNodeWithTag("delete_order_button_#0001", useUnmergedTree = true).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("delete_order_confirm_dialog").assertIsDisplayed()
     composeTestRule.onNodeWithTag("confirm_delete_order_button").performClick()
@@ -1074,5 +1098,236 @@ class CustomerFixesRobolectricTest {
 
     assertEquals(0, composeTestRule.onAllNodesWithTag("active_order_card_#0001").fetchSemanticsNodes().size)
     assertTrue(OrderRepository.getActiveOrders(context).isEmpty())
+  }
+
+  @Test
+  fun notifications_adminNotifiedOnOrderDelete_customerOnlyOnAcceptedAndReady() {
+    OrderRepository.clearInMemoryOrdersForTest()
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val shadowManager = Shadows.shadowOf(notificationManager)
+    notificationManager.cancelAll()
+
+    val placedOrder = ActiveOrder(
+      orderId = "doc_notif_del_1",
+      orderNumber = "#DEL-1",
+      refNumber = "#DEL-1",
+      orderedTime = "02:00 PM",
+      status = "PAYMENT_SUBMITTED",
+      items = emptyList(),
+      totalSpent = 2000,
+      paymentStatus = "PENDING_VERIFICATION",
+      userId = "cust-notif-1"
+    )
+
+    // 1. Admin gets notified when a customer's placed order is deleted
+    UserSessionManager.saveSession(
+      context = context,
+      email = "lazarobenitho.dev@gmail.com",
+      fullName = "Admin",
+      userId = "admin-uid-1",
+      role = UserSessionManager.ROLE_ADMIN
+    )
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "admin-uid-1",
+      listenerAsAdmin = true,
+      activeList = listOf(placedOrder),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(0, shadowManager.allNotifications.size)
+
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "admin-uid-1",
+      listenerAsAdmin = true,
+      activeList = emptyList(),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(1, shadowManager.allNotifications.size)
+    val adminTitle = shadowManager.allNotifications.first().extras
+      .getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+    assertEquals("Order Deleted", adminTitle)
+
+    // 2. Customer gets notified ONLY on Accepted and Ready (and only when notifications enabled)
+    OrderRepository.clearInMemoryOrdersForTest()
+    notificationManager.cancelAll()
+    UserSessionManager.saveSession(
+      context = context,
+      email = "customer@chapati.tz",
+      fullName = "Customer",
+      userId = "cust-notif-1",
+      role = UserSessionManager.ROLE_CUSTOMER
+    )
+    UserSessionManager.setNotificationsEnabled(context, true)
+
+    val customerOrder = placedOrder.copy(orderNumber = "#CUST-1", orderId = "doc_cust_1")
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(customerOrder),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals("Initial placed baseline should not notify customer", 0, shadowManager.allNotifications.size)
+
+    // Transition to ACCEPTED -> notifies customer
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(customerOrder.copy(status = "ACCEPTED", paymentStatus = "VERIFIED")),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(1, shadowManager.allNotifications.size)
+    assertEquals(
+      "Order Accepted",
+      shadowManager.allNotifications.first().extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+    )
+
+    // Transition ACCEPTED -> PREPARING does NOT emit extra notification
+    notificationManager.cancelAll()
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(customerOrder.copy(status = "PREPARING", paymentStatus = "VERIFIED")),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(0, shadowManager.allNotifications.size)
+
+    // Transition PREPARING -> READY notifies customer
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(customerOrder.copy(status = "READY", paymentStatus = "VERIFIED")),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(1, shadowManager.allNotifications.size)
+    assertEquals(
+      "Order Ready",
+      shadowManager.allNotifications.first().extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+    )
+
+    // Notifications disabled -> blocks Accepted & Ready alerts
+    notificationManager.cancelAll()
+    UserSessionManager.setNotificationsEnabled(context, false)
+    val secondOrder = customerOrder.copy(orderNumber = "#CUST-2", orderId = "doc_cust_2")
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(secondOrder),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    OrderRepository.dispatchRoleScopedOrderNotifications(
+      context = context,
+      listenerUid = "cust-notif-1",
+      listenerAsAdmin = false,
+      activeList = listOf(secondOrder.copy(status = "ACCEPTED", paymentStatus = "VERIFIED")),
+      pastList = emptyList(),
+      bypassAuthGuardForTest = true
+    )
+    assertEquals(0, shadowManager.allNotifications.size)
+    UserSessionManager.setNotificationsEnabled(context, true)
+  }
+
+  @Test
+  fun accountSettings_paymentMethodHidesSavedPhoneNumber() {
+    UserSessionManager.clearSession(context)
+    UserSessionManager.saveSession(
+      context = context,
+      email = "customer@chapati.tz",
+      fullName = "Asha Juma",
+      phone = "+255712345678",
+      userId = "cust_settings_pay"
+    )
+    UserSessionManager.savePaymentMethod(
+      context = context,
+      phone = "+255799887766",
+      name = "Asha Juma",
+      provider = MobilePaymentNetwork.MIXX_BY_YAS.displayName
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AccountScreen(
+          onNavigateTab = {},
+          onBack = {},
+          isLoggedIn = true,
+          userName = "Asha Juma",
+          userEmail = "customer@chapati.tz",
+          userPhone = "+255712345678"
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("settings_saved_payment").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Payment method", useUnmergedTree = true).assertIsDisplayed()
+    assertEquals(
+      0,
+      composeTestRule.onAllNodesWithText("+255799887766", substring = true, useUnmergedTree = true)
+        .fetchSemanticsNodes().size
+    )
+  }
+
+  @Test
+  fun staggeredEntrance_replaysWhenPullToRefreshCompletes() {
+    Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    var isRefreshing by mutableStateOf(false)
+    var observedEpoch by mutableIntStateOf(-1)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AppPullToRefreshBox(
+          isRefreshing = isRefreshing,
+          onRefresh = {}
+        ) {
+          observedEpoch = LocalStaggerReplayEpoch.current
+          val scrollState = rememberScrollState()
+          ScrollRevealContainer(scrollState = scrollState) { viewportModifier ->
+            Column(
+              modifier = Modifier
+                .fillMaxSize()
+                .then(viewportModifier)
+                .verticalScroll(scrollState)
+            ) {
+              Box(
+                modifier = Modifier
+                  .staggeredEntrance(index = 0)
+                  .testTag("replay_stagger_item")
+              ) {
+                Text("Epoch=${LocalStaggerReplayEpoch.current}", modifier = Modifier.testTag("epoch_readout"))
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    assertEquals(0, observedEpoch)
+    composeTestRule.onNodeWithTag("epoch_readout", useUnmergedTree = true).assertTextEquals("Epoch=0")
+
+    // Pull-to-refresh cycle: true -> false replays epoch
+    isRefreshing = true
+    composeTestRule.mainClock.advanceTimeByFrame()
+    composeTestRule.waitForIdle()
+    assertEquals(0, observedEpoch)
+
+    isRefreshing = false
+    composeTestRule.mainClock.advanceTimeByFrame()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("epoch_readout", useUnmergedTree = true).assertTextEquals("Epoch=1")
+    assertEquals(1, observedEpoch)
+    composeTestRule.onNodeWithTag("replay_stagger_item").assertIsDisplayed()
   }
 }

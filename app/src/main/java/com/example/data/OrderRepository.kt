@@ -128,6 +128,8 @@ object OrderRepository {
   private var listeningAsAdmin: Boolean = false
   private var hasBaselineSnapshot: Boolean = false
   private val knownOrderStatuses = mutableMapOf<String, String>()
+  @Volatile
+  private var suppressAdminDeleteNotifications: Boolean = false
 
   private fun startFirestoreSync(context: Context, uid: String, asAdmin: Boolean = false) {
     if (listeningUid == uid && listeningAsAdmin == asAdmin && firestoreListener != null) return
@@ -213,20 +215,26 @@ object OrderRepository {
       }
   }
 
-  private fun dispatchRoleScopedOrderNotifications(
+  @VisibleForTesting
+  internal fun dispatchRoleScopedOrderNotifications(
     context: Context,
     listenerUid: String,
     listenerAsAdmin: Boolean,
     activeList: List<ActiveOrder>,
     pastList: List<PastOrder>,
-    cancelledList: List<ActiveOrder> = emptyList()
+    cancelledList: List<ActiveOrder> = emptyList(),
+    bypassAuthGuardForTest: Boolean = false
   ) {
-    val currentUser = AuthRepository.getCurrentUser() ?: return
-    if (currentUser.uid != listenerUid) return
-    val isCurrentlyOps = AuthRepository.isOperatingInAdminMode(context, currentUser)
-    if (isCurrentlyOps != listenerAsAdmin) return
-    val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
-    val effectiveRole = UserSessionManager.resolveEffectivePortalRole(context, currentRole)
+    val effectiveRole = if (bypassAuthGuardForTest) {
+      if (listenerAsAdmin) UserSessionManager.ROLE_ADMIN else UserSessionManager.ROLE_CUSTOMER
+    } else {
+      val currentUser = AuthRepository.getCurrentUser() ?: return
+      if (currentUser.uid != listenerUid) return
+      val isCurrentlyOps = AuthRepository.isOperatingInAdminMode(context, currentUser)
+      if (isCurrentlyOps != listenerAsAdmin) return
+      val currentRole = AuthRepository.resolveRoleForUser(context, currentUser)
+      UserSessionManager.resolveEffectivePortalRole(context, currentRole)
+    }
 
     val currentStatuses = LinkedHashMap<String, String>(activeList.size + pastList.size + cancelledList.size)
     for (order in activeList) {
@@ -247,7 +255,7 @@ object OrderRepository {
     }
 
     if (listenerAsAdmin) {
-      // Admin mode receives incoming new-order notifications; Customer progress alerts stay isolated
+      // Admin mode receives incoming new-order and customer-deletion notifications
       if (effectiveRole == UserSessionManager.ROLE_ADMIN) {
         for (order in activeList) {
           if (!knownOrderStatuses.containsKey(order.orderNumber) &&
@@ -256,38 +264,32 @@ object OrderRepository {
             NotificationHelper.notifyAdminNewOrder(context, order.orderNumber)
           }
         }
-      }
-    } else {
-      // Customer receives ONLY status updates for their own orders, never admin alerts
-      for (order in activeList) {
-        if (order.userId.isNotBlank() && order.userId != listenerUid) continue
-        val prevStatus = knownOrderStatuses[order.orderNumber]
-        if (prevStatus != order.status) {
-          when (order.status) {
-            "ACCEPTED" -> NotificationHelper.notifyOrderAccepted(context, order.orderNumber)
-            "PREPARING" -> {
-              if (prevStatus == "ACCEPTED") {
-                NotificationHelper.notifyOrderCooking(context, order.orderNumber)
-              } else {
-                NotificationHelper.notifyOrderAccepted(context, order.orderNumber)
-              }
+        if (!suppressAdminDeleteNotifications) {
+          for ((prevOrderNumber, prevStatus) in knownOrderStatuses) {
+            val upperPrev = prevStatus.trim().uppercase(Locale.US)
+            if (!currentStatuses.containsKey(prevOrderNumber) &&
+              upperPrev !in listOf("COMPLETED", "CANCELLED", "REJECTED")
+            ) {
+              NotificationHelper.notifyAdminOrderDeleted(context, prevOrderNumber)
             }
-            "READY", "OUT_FOR_DELIVERY" -> NotificationHelper.notifyOrderReady(context, order.orderNumber)
-            "REJECTED" -> NotificationHelper.notifyOrderRejected(context, order.orderNumber)
           }
         }
       }
-      for (cancelled in cancelledList) {
-        if (cancelled.userId.isNotBlank() && cancelled.userId != listenerUid) continue
-        val prevStatus = knownOrderStatuses[cancelled.orderNumber]
-        if (prevStatus != cancelled.status && cancelled.status == "REJECTED") {
-          NotificationHelper.notifyOrderRejected(context, cancelled.orderNumber)
-        }
-      }
-      for (past in pastList) {
-        val prevStatus = knownOrderStatuses[past.orderNumber]
-        if (prevStatus != null && prevStatus != "COMPLETED") {
-          NotificationHelper.notifyOrderCompleted(context, past.orderNumber)
+    } else {
+      // Customer receives notifications ONLY when an order is Accepted or Ready (not on placement)
+      val acceptedStatuses = setOf("ACCEPTED", "PREPARING", "PAYMENT_VERIFIED")
+      val readyStatuses = setOf("READY", "OUT_FOR_DELIVERY")
+      for (order in activeList) {
+        if (order.userId.isNotBlank() && order.userId != listenerUid) continue
+        val upperStatus = order.status.trim().uppercase(Locale.US)
+        val upperPrev = knownOrderStatuses[order.orderNumber]?.trim()?.uppercase(Locale.US)
+        if (upperPrev != upperStatus) {
+          when {
+            upperStatus in acceptedStatuses && upperPrev !in acceptedStatuses ->
+              NotificationHelper.notifyOrderAccepted(context, order.orderNumber)
+            upperStatus in readyStatuses && upperPrev !in readyStatuses ->
+              NotificationHelper.notifyOrderReady(context, order.orderNumber)
+          }
         }
       }
     }
@@ -745,6 +747,7 @@ object OrderRepository {
     context: Context,
     skipFirestoreForTest: Boolean = false
   ): Result<Int> {
+    suppressAdminDeleteNotifications = true
     return try {
       val deletedCount = if (skipFirestoreForTest) {
         _activeOrdersFlow.value.size + _pastOrdersFlow.value.size + _cancelledOrdersFlow.value.size
@@ -763,6 +766,8 @@ object OrderRepository {
     } catch (e: Exception) {
       Log.e(TAG, "Failed to clear orders in database: ${e.javaClass.simpleName}", e)
       Result.failure(e)
+    } finally {
+      suppressAdminDeleteNotifications = false
     }
   }
 

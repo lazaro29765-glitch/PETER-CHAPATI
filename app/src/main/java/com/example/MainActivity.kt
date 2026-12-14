@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import com.example.ui.cart.CartScreen
 import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.CustomerAnnouncementPopupDialog
 import com.example.ui.components.LocalCartFlyController
+import com.example.ui.components.LocalStaggerReplayEpoch
 import com.example.ui.components.rememberCartFlyController
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.NavigationTab
@@ -132,6 +134,8 @@ fun MainAppNavHost(
   var cameFromOnboarding by remember { mutableStateOf(false) }
   var authNotice by remember { mutableStateOf<String?>(null) }
   var isRestoringSession by remember { mutableStateOf(false) }
+  var appRefreshEpoch by remember { mutableIntStateOf(0) }
+  var hasStoppedOnce by remember { mutableStateOf(false) }
   var viewModeOverride by remember(context) {
     mutableStateOf(UserSessionManager.getActiveViewModeOverride(context))
   }
@@ -455,11 +459,26 @@ fun MainAppNavHost(
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner, appFlowState) {
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_RESUME &&
-        appFlowState == AppFlowState.MAIN &&
-        LocationHelper.hasLocationPermission(context)
-      ) {
-        refreshLocation()
+      when (event) {
+        Lifecycle.Event.ON_STOP -> {
+          hasStoppedOnce = true
+        }
+        Lifecycle.Event.ON_START -> {
+          if (hasStoppedOnce) {
+            hasStoppedOnce = false
+            if (appFlowState == AppFlowState.MAIN || appFlowState == AppFlowState.ADMIN) {
+              appRefreshEpoch++
+            }
+          }
+        }
+        Lifecycle.Event.ON_RESUME -> {
+          if (appFlowState == AppFlowState.MAIN &&
+            LocationHelper.hasLocationPermission(context)
+          ) {
+            refreshLocation()
+          }
+        }
+        else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -552,7 +571,8 @@ fun MainAppNavHost(
   }
 
   // Flow handling: Splash -> Automatic Session Restore -> Onboarding (first launch) or Auth/Portal
-  when (appFlowState) {
+  CompositionLocalProvider(LocalStaggerReplayEpoch provides appRefreshEpoch) {
+    when (appFlowState) {
     AppFlowState.SPLASH -> {
       SplashScreen(
         onSplashFinished = {
@@ -889,6 +909,7 @@ fun MainAppNavHost(
           }
         }
       }
+    }
     }
   }
 }

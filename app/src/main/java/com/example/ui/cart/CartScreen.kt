@@ -669,7 +669,6 @@ fun FilledCartView(
       )
 
       showPaymentModal = false
-      NotificationHelper.notifyCustomerOrderSubmitted(context, finalizedOrder.orderNumber)
       onOrderCreated(finalizedOrder)
     }
   }

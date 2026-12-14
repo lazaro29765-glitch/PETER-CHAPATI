@@ -15,8 +15,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -153,6 +156,23 @@ class ScrollRevealViewportController(
     }
   }
 
+  internal fun resetForReplay() {
+    hasUserScrolled = false
+    scrollDirection = 0
+    batchStartMs = 0L
+    batchCount = 0
+    lastScrollPosition = null
+    lastLazyIndex = null
+    lastLazyOffset = null
+    val snapshot = children.toList()
+    for (ref in snapshot) {
+      ref.hasEvaluatedOnce = false
+      ref.snapImmediateOnFirstReveal = false
+      ref.targetRevealed.value = false
+    }
+    evaluateAllChildren()
+  }
+
   internal fun childRevealedStates(): List<Boolean> = children.map { it.targetRevealed.value }
 
   private fun evaluateChild(ref: ScrollRevealChildRef) {
@@ -229,6 +249,7 @@ class ScrollRevealViewportController(
 }
 
 val LocalScrollRevealController = compositionLocalOf<ScrollRevealViewportController?> { null }
+val LocalStaggerReplayEpoch = compositionLocalOf { 0 }
 
 @Composable
 fun rememberScrollRevealController(scrollState: ScrollState): ScrollRevealViewportController {
@@ -289,6 +310,14 @@ fun ScrollRevealContainer(
   content: @Composable (viewportModifier: Modifier) -> Unit
 ) {
   val controller = rememberScrollRevealController(scrollState)
+  val replayEpoch = LocalStaggerReplayEpoch.current
+  var lastHandledEpoch by remember(controller) { mutableIntStateOf(replayEpoch) }
+  LaunchedEffect(controller, replayEpoch) {
+    if (replayEpoch != lastHandledEpoch) {
+      lastHandledEpoch = replayEpoch
+      controller.resetForReplay()
+    }
+  }
   val viewportModifier = remember(controller, scrollState) {
     Modifier.onGloballyPositioned { coords ->
       controller.syncScrollPosition(scrollState.value)
@@ -309,6 +338,14 @@ fun ScrollRevealContainer(
   content: @Composable (viewportModifier: Modifier) -> Unit
 ) {
   val controller = rememberScrollRevealController(listState)
+  val replayEpoch = LocalStaggerReplayEpoch.current
+  var lastHandledEpoch by remember(controller) { mutableIntStateOf(replayEpoch) }
+  LaunchedEffect(controller, replayEpoch) {
+    if (replayEpoch != lastHandledEpoch) {
+      lastHandledEpoch = replayEpoch
+      controller.resetForReplay()
+    }
+  }
   val viewportModifier = remember(controller, listState) {
     Modifier.onGloballyPositioned { coords ->
       controller.syncLazyScrollPosition(
@@ -375,13 +412,15 @@ fun Modifier.staggeredEntrance(
   }
 
   val scrollController = LocalScrollRevealController.current
+  val replayEpoch = LocalStaggerReplayEpoch.current
+  val effectiveTriggerKey = remember(triggerKey, replayEpoch) { triggerKey to replayEpoch }
   val offsetPx = with(LocalDensity.current) { offsetY.toPx() }
   val childRef = remember(triggerKey, scrollController) {
     ScrollRevealChildRef(
       targetRevealed = mutableStateOf(scrollController == null)
     )
   }
-  val progress = remember(triggerKey) { Animatable(0f) }
+  val progress = remember(effectiveTriggerKey) { Animatable(0f) }
 
   if (scrollController != null) {
     DisposableEffect(scrollController, childRef) {
@@ -392,7 +431,7 @@ fun Modifier.staggeredEntrance(
     }
   }
 
-  LaunchedEffect(triggerKey, scrollController) {
+  LaunchedEffect(effectiveTriggerKey, scrollController) {
     try {
       snapshotFlow { childRef.targetRevealed.value }.collectLatest { revealed ->
         if (revealed) {

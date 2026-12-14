@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,9 +128,10 @@ fun OrderPlacedConfirmationScreen(
         onClick = onCheckProgress,
         shape = RoundedCornerShape(9999.dp),
         colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
         modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 52.dp)
+          .widthIn(min = 168.dp)
+          .heightIn(min = 48.dp)
           .testTag("order_placed_check_progress_button")
       ) {
         Text(

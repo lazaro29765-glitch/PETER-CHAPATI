@@ -343,20 +343,6 @@ fun AccountScreen(
                 )
 
                 // 3. Profile & Payment Preferences Card Group
-                val savedPaymentSubtitle = when {
-                  savedPaymentMethods.isNotEmpty() -> {
-                    val primary = savedPaymentMethods.firstOrNull { it.isDefault } ?: savedPaymentMethods.first()
-                    val extraCount = savedPaymentMethods.size - 1
-                    if (extraCount > 0) {
-                      "${primary.phoneNumber} • +$extraCount"
-                    } else {
-                      primary.phoneNumber
-                    }
-                  }
-                  savedPaymentPhone.isNotBlank() -> savedPaymentPhone
-                  else -> null
-                }
-
                 SettingsGroupedCard(
                   modifier = Modifier.staggeredEntrance(index = 2)
                 ) {
@@ -370,7 +356,6 @@ fun AccountScreen(
                   SettingsNavRow(
                     icon = Icons.Outlined.Tune,
                     title = "Payment method",
-                    subtitle = savedPaymentSubtitle,
                     onClick = { activeSubPage = AccountSubPage.SAVED_PAYMENT_METHODS },
                     testTag = "settings_saved_payment"
                   )
