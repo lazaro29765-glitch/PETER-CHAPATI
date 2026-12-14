@@ -33,10 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableRestaurant
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -106,10 +103,12 @@ import com.example.ui.components.NavCountBadge
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.verifiedBadgeForRole
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.SecondaryContainer
+import com.example.ui.theme.CartDividerSubtle
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
+import com.example.ui.theme.CartSurfaceCanvas
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -281,7 +280,7 @@ fun AdminDashboardScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(if (selectedTab == AdminNavTab.SETTINGS) SurfacePure else BackgroundCream)
+      .background(if (selectedTab == AdminNavTab.SETTINGS) SurfacePure else CartSurfaceCanvas)
       .testTag("admin_dashboard_root")
   ) {
     Box(
@@ -497,15 +496,16 @@ private fun AdminTopHeader(
     trailingActions = {
       Surface(
         shape = RoundedCornerShape(9999.dp),
-        color = Color(0xFFFEF3C7),
+        color = CartSoftControlBg,
+        border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
         modifier = Modifier.testTag("admin_role_badge")
       ) {
         Text(
           text = "Admin",
           fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          color = Color(0xFFB45309),
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+          fontWeight = FontWeight.SemiBold,
+          color = CartInkPrimary,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
       }
     },
@@ -550,8 +550,8 @@ private fun AdminFloatingBottomBar(
           Surface(
             onClick = { onSelectTab(tab) },
             shape = RoundedCornerShape(9999.dp),
-            color = BrandBlue,
-            shadowElevation = 3.dp,
+            color = CartInkPrimary,
+            shadowElevation = 2.dp,
             modifier = Modifier.testTag("admin_nav_${tab.name.lowercase()}_active")
           ) {
             Row(
@@ -575,7 +575,7 @@ private fun AdminFloatingBottomBar(
                 if (badge > 0) {
                   NavCountBadge(
                     badgeCount = badge,
-                    borderColor = BrandBlue,
+                    borderColor = CartInkPrimary,
                     testTag = "admin_orders_badge_active",
                     modifier = Modifier.align(Alignment.TopEnd)
                   )
@@ -647,21 +647,11 @@ enum class AdminPipelineStage(val label: String) {
   READY("Ready")
 }
 
-private fun getAdminCustomerId(order: ActiveOrder): String? {
-  return when {
-    order.userId.isNotBlank() -> "CID-${order.userId.takeLast(6).uppercase()}"
-    order.orderId.isNotBlank() -> "CID-${order.orderId.takeLast(6).uppercase()}"
-    !order.senderPhone.isNullOrBlank() -> "CID-${order.senderPhone.filter { it.isDigit() }.takeLast(4).padStart(4, '0')}"
-    order.orderNumber.any { it.isLetterOrDigit() } -> "CID-${order.orderNumber.filter { it.isLetterOrDigit() }.takeLast(6).uppercase()}"
-    else -> null
-  }
-}
-
 private fun formatAdminCustomerSummary(order: ActiveOrder, compact: Boolean = false): String? {
   val name = order.senderName?.trim()?.takeIf { it.isNotBlank() }
   val phone = order.senderPhone?.trim()?.takeIf { it.isNotBlank() }
   return when {
-    name != null && phone != null -> if (compact) "$name ($phone)" else "$name • $phone"
+    name != null && phone != null -> if (compact) "$name ($phone)" else "$name · $phone"
     name != null -> name
     phone != null -> phone
     else -> null
@@ -702,7 +692,7 @@ private fun AdminOrdersPipelineTab(
         .fillMaxWidth()
         .verticalScroll(rememberScrollState())
     ) {
-      // Top Section Header
+      // Minimal Header
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -714,20 +704,14 @@ private fun AdminOrdersPipelineTab(
           text = "Orders",
           fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = TextOnSurface
+          color = CartInkPrimary
         )
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = BrandBlue.copy(alpha = 0.1f)
-        ) {
-          Text(
-            text = "${pendingOrders.size + readyOrders.size} Active",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = BrandBlue,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-          )
-        }
+        Text(
+          text = "${pendingOrders.size + readyOrders.size} active",
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = CartMutedLabel
+        )
       }
 
       Spacer(modifier = Modifier.height(12.dp))
@@ -737,15 +721,15 @@ private fun AdminOrdersPipelineTab(
         modifier = Modifier
           .fillMaxWidth()
           .staggeredEntrance(index = 1)
-          .height(46.dp)
+          .height(44.dp)
           .clip(RoundedCornerShape(9999.dp))
-          .background(SecondaryContainer)
-          .padding(4.dp)
+          .background(CartSoftControlBg)
+          .padding(3.dp)
           .testTag("admin_orders_pipeline_bar")
       ) {
         Row(
           modifier = Modifier.fillMaxSize(),
-          horizontalArrangement = Arrangement.spacedBy(4.dp)
+          horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
           listOf(
             AdminPipelineStage.PENDING to pendingOrders.size,
@@ -756,7 +740,7 @@ private fun AdminOrdersPipelineTab(
               onClick = { selectedStage = stage },
               shape = RoundedCornerShape(9999.dp),
               color = if (isSelected) SurfacePure else Color.Transparent,
-              shadowElevation = if (isSelected) 2.dp else 0.dp,
+              shadowElevation = if (isSelected) 0.5.dp else 0.dp,
               modifier = Modifier
                 .weight(1f)
                 .fillMaxSize()
@@ -770,28 +754,22 @@ private fun AdminOrdersPipelineTab(
                 Text(
                   text = stage.label,
                   fontSize = 13.sp,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                  color = if (isSelected) TextOnSurface else TextSubdued
+                  fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                  color = if (isSelected) CartInkPrimary else CartMutedLabel
                 )
                 if (count > 0) {
                   Spacer(modifier = Modifier.width(6.dp))
                   Box(
                     modifier = Modifier
                       .clip(CircleShape)
-                      .background(
-                        if (isSelected) {
-                          if (stage == AdminPipelineStage.READY) Color(0xFF10B981) else BrandBlue
-                        } else {
-                          Color.Black.copy(alpha = 0.08f)
-                        }
-                      )
+                      .background(if (isSelected) CartInkPrimary else Color.Black.copy(alpha = 0.08f))
                       .padding(horizontal = 7.dp, vertical = 1.dp)
                   ) {
                     Text(
                       text = "$count",
-                      fontSize = 10.sp,
+                      fontSize = 10.5.sp,
                       fontWeight = FontWeight.Bold,
-                      color = if (isSelected) SurfacePure else TextSubdued
+                      color = if (isSelected) SurfacePure else CartMutedLabel
                     )
                   }
                 }
@@ -897,7 +875,7 @@ private fun AdminPendingStageList(
       Surface(
         shape = RoundedCornerShape(18.dp),
         color = SurfacePure,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
         modifier = Modifier
           .fillMaxWidth()
           .staggeredEntrance(index = 1, triggerKey = "pending_empty")
@@ -910,21 +888,21 @@ private fun AdminPendingStageList(
           Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
-            tint = Color(0xFF10B981),
-            modifier = Modifier.size(44.dp)
+            tint = CartInkPrimary,
+            modifier = Modifier.size(36.dp)
           )
           Text(
             text = "No Pending Orders",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartInkPrimary
           )
           Text(
-            text = "All customer orders have been handled. New and in-progress orders appear here until marked Ready.",
-            fontSize = 12.sp,
-            color = TextSubdued,
+            text = "New incoming orders appear here for payment confirmation and preparation.",
+            fontSize = 12.5.sp,
+            color = CartMutedLabel,
             textAlign = TextAlign.Center,
-            lineHeight = 16.sp
+            lineHeight = 18.sp
           )
         }
       }
@@ -965,231 +943,190 @@ private fun AdminPendingCustomerCard(
   modifier: Modifier = Modifier
 ) {
   var isExpanded by remember { mutableStateOf(false) }
-  val customerId = getAdminCustomerId(order)
   val awaitingApproval = order.paymentStatus == "PENDING_VERIFICATION" ||
     order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
 
+  val paymentDetailsLine = remember(order) {
+    listOfNotNull(
+      order.senderName?.trim()?.takeIf { it.isNotBlank() },
+      order.senderPhone?.trim()?.takeIf { it.isNotBlank() },
+      order.paymentProvider?.trim()?.takeIf { it.isNotBlank() },
+      order.refNumber.trim().takeIf { it.isNotBlank() && it != order.orderNumber }?.let { "Ref $it" }
+    ).joinToString(" · ")
+  }
+
   Surface(
-    shape = RoundedCornerShape(16.dp),
+    shape = RoundedCornerShape(18.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    shadowElevation = 0.dp,
+    border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
     modifier = modifier
       .fillMaxWidth()
       .testTag("pending_card_${order.orderNumber}")
   ) {
-    Column(modifier = Modifier.padding(14.dp)) {
-      // 1. Customer ID & Order Header
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      // 1. Minimal Order Header: Order Number + Time | Amount
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            // Customer ID Pill
-            if (customerId != null) {
-              Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = BrandBlue.copy(alpha = 0.12f)
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = BrandBlue,
-                    modifier = Modifier.size(12.dp)
-                  )
-                  Text(
-                    text = customerId,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = BrandBlue
-                  )
-                }
-              }
-            }
-
-            Text(
-              text = order.orderNumber,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Bold,
-              color = TextOnSurface
-            )
-          }
-
-          val customerSummary = formatAdminCustomerSummary(order)
-          if (customerSummary != null) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = customerSummary,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface
-            )
-          }
-          Text(
-            text = "Ordered at ${order.orderedTime}",
-            fontSize = 11.sp,
-            color = TextSubdued
-          )
-        }
-
-        // Total Price Pill
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = BrandBlue.copy(alpha = 0.1f)
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           Text(
-            text = FormatUtils.formatTzs(order.totalSpent),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = BrandBlue,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            text = order.orderNumber,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary
           )
+          if (order.orderedTime.isNotBlank()) {
+            Text(
+              text = "· ${order.orderedTime}",
+              fontSize = 12.sp,
+              color = CartMutedLabel,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
         }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Text(
+          text = FormatUtils.formatTzs(order.totalSpent),
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary
+        )
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      // Direct real payment & sender details for quick verification (zero fake placeholders)
+      if (paymentDetailsLine.isNotEmpty()) {
+        Text(
+          text = paymentDetailsLine,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = CartMutedLabel,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
 
-      // 2. Click to Expand / Inspect Full Order Section
+      // 2. Minimalist Expandable Items Summary
       Surface(
         onClick = { isExpanded = !isExpanded },
-        shape = RoundedCornerShape(10.dp),
-        color = BackgroundCream,
-        modifier = Modifier.fillMaxWidth().testTag("pending_inspect_${order.orderNumber}")
+        shape = RoundedCornerShape(12.dp),
+        color = CartSoftControlBg,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("pending_inspect_${order.orderNumber}")
       ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              Icon(
-                imageVector = Icons.Default.Restaurant,
-                contentDescription = null,
-                tint = BrandBlue,
-                modifier = Modifier.size(14.dp)
-              )
-              val itemsSummaryLine = remember(order.items) {
-                "${order.items.sumOf { it.quantity }} items: " + order.items.joinToString(", ") { "${it.name} x${it.quantity}" }
-              }
-              Text(
-                text = itemsSummaryLine,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextOnSurface,
-                maxLines = if (isExpanded) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Ellipsis
-              )
+            val totalItemCount = remember(order.items) { order.items.sumOf { it.quantity } }
+            val itemsSummaryLine = remember(order.items, totalItemCount) {
+              "$totalItemCount item${if (totalItemCount == 1) "" else "s"} · " +
+                order.items.joinToString(", ") { "${it.name} x${it.quantity}" }
             }
+            Text(
+              text = itemsSummaryLine,
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = CartInkPrimary,
+              maxLines = if (isExpanded) Int.MAX_VALUE else 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Icon(
               imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
               contentDescription = if (isExpanded) "Collapse" else "Expand to inspect",
-              tint = TextSubdued,
+              tint = CartMutedLabel,
               modifier = Modifier.size(18.dp)
             )
           }
 
           if (isExpanded) {
             Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = BorderMuted.copy(alpha = 0.5f))
+            HorizontalDivider(color = CartDividerSubtle)
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Full Item Breakdown
             order.items.forEach { item ->
               Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
               ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "• ${item.name} x${item.quantity}",
+                    text = "${item.name} x${item.quantity}",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextOnSurface
+                    fontWeight = FontWeight.Medium,
+                    color = CartInkPrimary
                   )
                   if (!item.selectedOption.isNullOrBlank()) {
                     Text(
-                      text = "  Option: ${item.selectedOption}",
-                      fontSize = 10.5.sp,
-                      color = BrandBlue
+                      text = item.selectedOption,
+                      fontSize = 11.sp,
+                      color = CartMutedLabel
                     )
                   }
                 }
                 Text(
                   text = FormatUtils.formatTzs(item.totalPrice),
-                  fontSize = 11.5.sp,
-                  color = TextSubdued
+                  fontSize = 12.sp,
+                  color = CartMutedLabel
                 )
               }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Fulfillment details
             if (order.isDineIn) {
+              Spacer(modifier = Modifier.height(6.dp))
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Icon(Icons.Default.TableRestaurant, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(14.dp))
-                val partyText = order.partySize?.let { "Table for $it guests" } ?: "Reservation"
+                Icon(
+                  Icons.Default.TableRestaurant,
+                  contentDescription = null,
+                  tint = CartInkPrimary,
+                  modifier = Modifier.size(14.dp)
+                )
+                val partyText = order.partySize?.let { "$it guests" } ?: "Reservation"
                 Text(
-                  text = "Dine-In: $partyText (${order.reservationTime ?: "ASAP"})",
+                  text = "Dine-In · $partyText (${order.reservationTime ?: "ASAP"})",
                   fontSize = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = BrandBlue
+                  fontWeight = FontWeight.Medium,
+                  color = CartInkPrimary
                 )
               }
             } else if (!order.deliveryAddress.isNullOrBlank()) {
+              Spacer(modifier = Modifier.height(6.dp))
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Icon(Icons.Default.DeliveryDining, contentDescription = null, tint = TextSubdued, modifier = Modifier.size(14.dp))
-                Text(
-                  text = "Delivery to: ${order.deliveryAddress}",
-                  fontSize = 11.5.sp,
-                  color = TextSubdued
+                Icon(
+                  Icons.Default.DeliveryDining,
+                  contentDescription = null,
+                  tint = CartMutedLabel,
+                  modifier = Modifier.size(14.dp)
                 )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Payment verification details
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-              val paymentText = if (!order.paymentProvider.isNullOrBlank()) {
-                "Payment: ${order.paymentProvider} (${order.paymentStatus})"
-              } else {
-                "Payment: ${order.paymentStatus}"
-              }
-              Text(
-                text = paymentText,
-                fontSize = 11.sp,
-                color = TextSubdued
-              )
-              if (!order.refNumber.isNullOrBlank() && order.refNumber != order.orderNumber) {
                 Text(
-                  text = "Ref: ${order.refNumber}",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = Color(0xFF10B981)
+                  text = order.deliveryAddress,
+                  fontSize = 11.5.sp,
+                  color = CartMutedLabel
                 )
               }
             }
@@ -1197,9 +1134,7 @@ private fun AdminPendingCustomerCard(
         }
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
-
-      // 3. Stage Actions (Accept/Reject when awaiting approval, or Mark Ready once verified/preparing)
+      // 3. Streamlined Action Row
       if (awaitingApproval) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -1207,27 +1142,35 @@ private fun AdminPendingCustomerCard(
         ) {
           OutlinedButton(
             onClick = onReject,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.weight(1f).height(42.dp).testTag("reject_button_${order.orderNumber}")
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = CartInkPrimary),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+              .weight(1f)
+              .heightIn(min = 44.dp)
+              .testTag("reject_button_${order.orderNumber}")
           ) {
-            Text(text = "Reject", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(text = "Decline", fontSize = 13.sp, fontWeight = FontWeight.Medium)
           }
 
           Button(
             onClick = onAccept,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.weight(2f).height(42.dp).testTag("accept_button_${order.orderNumber}")
+            colors = ButtonDefaults.buttonColors(
+              containerColor = CartInkPrimary,
+              contentColor = SurfacePure
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+              .weight(2f)
+              .heightIn(min = 44.dp)
+              .testTag("accept_button_${order.orderNumber}")
           ) {
-            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Accept Order",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color.White
+              text = "Accept Payment",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold
             )
           }
         }
@@ -1237,34 +1180,39 @@ private fun AdminPendingCustomerCard(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Surface(
-            shape = RoundedCornerShape(9999.dp),
-            color = BrandBlue.copy(alpha = 0.12f)
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
+            Icon(
+              imageVector = Icons.Default.Check,
+              contentDescription = null,
+              tint = CartMutedLabel,
+              modifier = Modifier.size(14.dp)
+            )
             Text(
-              text = if (order.status == "PREPARING") "VERIFIED • QR ACTIVE" else "VERIFIED",
-              fontSize = 10.sp,
-              fontWeight = FontWeight.Bold,
-              color = BrandBlue,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+              text = "Payment verified",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              color = CartMutedLabel
             )
           }
 
           Button(
             onClick = onMarkReady,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = CartInkPrimary,
+              contentColor = SurfacePure
+            ),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
-              .height(42.dp)
+              .heightIn(min = 44.dp)
               .testTag("mark_ready_button_${order.orderNumber}")
           ) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = "Mark Ready",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color.White
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold
             )
           }
         }
@@ -1274,7 +1222,7 @@ private fun AdminPendingCustomerCard(
 }
 
 // ==========================================
-// B. READY SECTION (Order Done & Customer Notified)
+// B. READY SECTION
 // ==========================================
 @Composable
 private fun AdminReadyStageList(
@@ -1292,7 +1240,7 @@ private fun AdminReadyStageList(
       Surface(
         shape = RoundedCornerShape(18.dp),
         color = SurfacePure,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
         modifier = Modifier
           .fillMaxWidth()
           .staggeredEntrance(index = 1, triggerKey = "ready_empty")
@@ -1305,21 +1253,21 @@ private fun AdminReadyStageList(
           Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
-            tint = Color(0xFF10B981),
-            modifier = Modifier.size(44.dp)
+            tint = CartInkPrimary,
+            modifier = Modifier.size(36.dp)
           )
           Text(
             text = "No Ready Orders",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartInkPrimary
           )
           Text(
-            text = "When an accepted order is marked Ready, it moves here and automatically notifies the customer.",
-            fontSize = 12.sp,
-            color = TextSubdued,
+            text = "Orders marked Ready appear here until handover is completed.",
+            fontSize = 12.5.sp,
+            color = CartMutedLabel,
             textAlign = TextAlign.Center,
-            lineHeight = 16.sp
+            lineHeight = 18.sp
           )
         }
       }
@@ -1334,119 +1282,109 @@ private fun AdminReadyStageList(
           .then(viewportModifier),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-      itemsIndexed(orders, key = { _, order -> order.orderNumber }, contentType = { _, _ -> "admin_ready_order" }) { idx, order ->
-        val customerId = getAdminCustomerId(order)
-        Surface(
-          shape = RoundedCornerShape(16.dp),
-          color = SurfacePure,
-          shadowElevation = 2.dp,
-          border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f)),
-          modifier = Modifier
-            .fillMaxWidth()
-            .staggeredEntrance(
-              index = idx,
-              triggerKey = "ready_${order.orderNumber}"
-            )
-            .testTag("ready_card_${order.orderNumber}")
-        ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+        itemsIndexed(
+          orders,
+          key = { _, order -> order.orderNumber },
+          contentType = { _, _ -> "admin_ready_order" }
+        ) { idx, order ->
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = SurfacePure,
+            shadowElevation = 0.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
+            modifier = Modifier
+              .fillMaxWidth()
+              .staggeredEntrance(
+                index = idx,
+                triggerKey = "ready_${order.orderNumber}"
+              )
+              .testTag("ready_card_${order.orderNumber}")
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                if (customerId != null) {
-                  Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = BrandBlue.copy(alpha = 0.12f)
-                  ) {
-                    Text(
-                      text = customerId,
-                      fontSize = 11.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      color = BrandBlue,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                  }
-                }
-                Text(text = order.orderNumber, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-              }
+                Text(
+                  text = order.orderNumber,
+                  fontSize = 15.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = CartInkPrimary
+                )
 
-              Surface(
-                shape = RoundedCornerShape(9999.dp),
-                color = Color(0xFF10B981).copy(alpha = 0.12f)
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                  shape = RoundedCornerShape(9999.dp),
+                  color = CartSoftControlBg
                 ) {
-                  Icon(Icons.Default.Notifications, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(12.dp))
                   Text(
-                    text = "CUSTOMER NOTIFIED",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF10B981)
+                    text = "Ready",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CartInkPrimary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                   )
                 }
               }
-            }
 
-            val readyCustomerInfo = formatAdminCustomerSummary(order, compact = true)
-            if (readyCustomerInfo != null) {
+              val readyCustomerInfo = formatAdminCustomerSummary(order)
+              if (readyCustomerInfo != null) {
+                Text(
+                  text = readyCustomerInfo,
+                  fontSize = 12.5.sp,
+                  color = CartMutedLabel
+                )
+              }
+
               Text(
-                text = "Customer: $readyCustomerInfo",
-                fontSize = 12.sp,
-                color = TextSubdued
+                text = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = CartInkPrimary
               )
-            }
 
-            // Items Summary
-            Text(
-              text = "Ready: " + order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface
-            )
+              if (order.isDineIn) {
+                val partyText = order.partySize?.let { " · $it guests" } ?: ""
+                Text(
+                  text = "Dine-In$partyText",
+                  fontSize = 12.sp,
+                  color = CartMutedLabel
+                )
+              } else if (!order.deliveryAddress.isNullOrBlank()) {
+                Text(
+                  text = order.deliveryAddress,
+                  fontSize = 12.sp,
+                  color = CartMutedLabel
+                )
+              }
 
-            // Fulfillment details
-            if (order.isDineIn) {
-              val partyText = order.partySize?.let { " ($it guests)" } ?: ""
-              Text(
-                text = "Dine-In: Ready to serve at table$partyText",
-                fontSize = 11.5.sp,
-                color = BrandBlue,
-                fontWeight = FontWeight.SemiBold
-              )
-            } else if (!order.deliveryAddress.isNullOrBlank()) {
-              Text(
-                text = "Delivery: ${order.deliveryAddress}",
-                fontSize = 11.5.sp,
-                color = TextSubdued
-              )
-            }
-
-            Button(
-              onClick = { onComplete(order) },
-              colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .testTag("complete_handover_button_${order.orderNumber}")
-            ) {
-              Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(text = "Hand Over & Complete Order", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+              Button(
+                onClick = { onComplete(order) },
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = CartInkPrimary,
+                  contentColor = SurfacePure
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(min = 46.dp)
+                  .testTag("complete_handover_button_${order.orderNumber}")
+              ) {
+                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Complete Order",
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.SemiBold
+                )
+              }
             }
           }
         }
       }
-    }
     }
   }
 }
@@ -1469,111 +1407,77 @@ private fun AdminScanCustomerTab(
     else allOrders.filter {
       val cleanQ = q.removePrefix("#")
       it.orderNumber.lowercase().contains(q) ||
-      (cleanQ.isNotBlank() && it.orderNumber.lowercase().removePrefix("#").contains(cleanQ)) ||
-      it.orderId.lowercase().contains(q) ||
-      it.refNumber.lowercase().contains(q) ||
-      (it.senderPhone != null && it.senderPhone.contains(q)) ||
-      (it.senderName != null && it.senderName.lowercase().contains(q))
+        (cleanQ.isNotBlank() && it.orderNumber.lowercase().removePrefix("#").contains(cleanQ)) ||
+        it.orderId.lowercase().contains(q) ||
+        it.refNumber.lowercase().contains(q) ||
+        (it.senderPhone != null && it.senderPhone.contains(q)) ||
+        (it.senderName != null && it.senderName.lowercase().contains(q))
     }
   }
 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 20.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
+      .padding(horizontal = 20.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
         .verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
       Text(
-        text = "Order QR Verification & Lookup",
-        fontSize = 16.sp,
+        text = "Scan & Lookup",
+        fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
-        color = TextOnSurface,
+        color = CartInkPrimary,
         modifier = Modifier.staggeredEntrance(index = 0)
       )
 
-      // Scanner Viewfinder Card
-      Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePure,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+      Button(
+        onClick = onOpenQrScanner,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = CartInkPrimary,
+          contentColor = SurfacePure
+        ),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
           .fillMaxWidth()
+          .heightIn(min = 50.dp)
           .staggeredEntrance(index = 1)
+          .testTag("admin_scan_order_qr_button")
       ) {
-        Column(
-          modifier = Modifier.padding(18.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .size(104.dp)
-              .border(2.dp, BrandBlue, RoundedCornerShape(14.dp))
-              .background(BackgroundCream),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = Icons.Default.QrCodeScanner,
-              contentDescription = "Order QR Scanner",
-              tint = BrandBlue,
-              modifier = Modifier.size(48.dp)
-            )
-          }
-
-          Text(
-            text = "Scan order QR code to verify pickup.",
-            fontSize = 12.5.sp,
-            color = TextSubdued,
-            textAlign = TextAlign.Center
-          )
-
-          Button(
-            onClick = onOpenQrScanner,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(min = 48.dp)
-              .testTag("admin_scan_order_qr_button")
-          ) {
-            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Scan Order QR",
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = Color.White
-            )
-          }
-        }
+        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Scan Order QR",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold
+        )
       }
 
-      // Search Input
       OutlinedTextField(
         value = searchQuery,
         onValueChange = { searchQuery = it },
-        label = { Text("Search by Order #, Ref, or Phone") },
+        placeholder = { Text("Search order #, ref, or phone", fontSize = 13.sp, color = CartMutedLabel) },
         leadingIcon = {
-          Icon(Icons.Default.Search, contentDescription = null, tint = BrandBlue)
+          Icon(Icons.Default.Search, contentDescription = null, tint = CartMutedLabel)
         },
         trailingIcon = {
           if (searchQuery.isNotBlank()) {
             IconButton(onClick = { searchQuery = "" }) {
-              Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSubdued)
+              Icon(Icons.Default.Close, contentDescription = "Clear", tint = CartMutedLabel)
             }
           }
         },
-        shape = RoundedCornerShape(12.dp),
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = BrandBlue,
-          unfocusedBorderColor = BorderMuted
+          focusedBorderColor = CartInkPrimary,
+          unfocusedBorderColor = CartDividerSubtle,
+          focusedContainerColor = SurfacePure,
+          unfocusedContainerColor = SurfacePure
         ),
         modifier = Modifier
           .fillMaxWidth()
@@ -1581,17 +1485,15 @@ private fun AdminScanCustomerTab(
           .testTag("scan_search_input")
       )
 
-      // Results Header
       Text(
         text = "Orders (${filteredOrders.size})",
         fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextOnSurface,
+        fontWeight = FontWeight.SemiBold,
+        color = CartMutedLabel,
         modifier = Modifier.staggeredEntrance(index = 3)
       )
     }
 
-    // Orders List
     val lookupListState = rememberLazyListState()
     val lookupWeightModifier = Modifier.weight(1f)
     ScrollRevealContainer(listState = lookupListState) { viewportModifier ->
@@ -1600,35 +1502,39 @@ private fun AdminScanCustomerTab(
         modifier = lookupWeightModifier.then(viewportModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-      if (filteredOrders.isEmpty()) {
-        item {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(24.dp),
-            contentAlignment = Alignment.Center
-          ) {
-            Text(
-              text = if (searchQuery.isBlank()) "No orders found." else "No orders matching '$searchQuery'",
-              fontSize = 12.5.sp,
-              color = TextSubdued
+        if (filteredOrders.isEmpty()) {
+          item {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = if (searchQuery.isBlank()) "No orders found." else "No orders matching '$searchQuery'",
+                fontSize = 12.5.sp,
+                color = CartMutedLabel
+              )
+            }
+          }
+        } else {
+          itemsIndexed(
+            filteredOrders,
+            key = { _, order -> order.orderNumber },
+            contentType = { _, _ -> "admin_lookup_order" }
+          ) { idx, order ->
+            CleanLookupResultCard(
+              order = order,
+              onMarkReady = { onMarkReady(order) },
+              onMarkCompleted = { onMarkCompleted(order) },
+              modifier = Modifier.staggeredEntrance(
+                index = 4 + idx,
+                triggerKey = "lookup_${order.orderNumber}"
+              )
             )
           }
         }
-      } else {
-        itemsIndexed(filteredOrders, key = { _, order -> order.orderNumber }, contentType = { _, _ -> "admin_lookup_order" }) { idx, order ->
-          CleanLookupResultCard(
-            order = order,
-            onMarkReady = { onMarkReady(order) },
-            onMarkCompleted = { onMarkCompleted(order) },
-            modifier = Modifier.staggeredEntrance(
-              index = 4 + idx,
-              triggerKey = "lookup_${order.orderNumber}"
-            )
-          )
-        }
       }
-    }
     }
   }
 }
@@ -1643,54 +1549,56 @@ private fun CleanLookupResultCard(
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
-    modifier = modifier.fillMaxWidth().testTag("lookup_result_${order.orderNumber}")
+    shadowElevation = 0.dp,
+    border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("lookup_result_${order.orderNumber}")
   ) {
-    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Column {
-          Text(text = order.orderNumber, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextOnSurface)
-          val lookupCustomerInfo = formatAdminCustomerSummary(order, compact = true)
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = order.orderNumber,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary
+          )
+          val lookupCustomerInfo = formatAdminCustomerSummary(order)
           if (lookupCustomerInfo != null) {
             Text(
-              text = "Customer: $lookupCustomerInfo",
-              fontSize = 11.5.sp,
-              color = BrandBlue
+              text = lookupCustomerInfo,
+              fontSize = 12.sp,
+              color = CartMutedLabel
             )
           }
         }
 
         Surface(
           shape = RoundedCornerShape(9999.dp),
-          color = when (order.status) {
-            "READY" -> Color(0xFF10B981).copy(alpha = 0.12f)
-            "PREPARING", "ACCEPTED" -> BrandBlue.copy(alpha = 0.12f)
-            else -> BackgroundCream
-          }
+          color = CartSoftControlBg
         ) {
           Text(
             text = order.status,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = when (order.status) {
-              "READY" -> Color(0xFF10B981)
-              "PREPARING", "ACCEPTED" -> BrandBlue
-              else -> TextSubdued
-            },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartInkPrimary,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
           )
         }
       }
 
       Text(
         text = order.items.joinToString(", ") { "${it.name} x${it.quantity}" },
-        fontSize = 12.sp,
-        color = TextSubdued
+        fontSize = 12.5.sp,
+        color = CartMutedLabel
       )
 
       Row(
@@ -1698,23 +1606,31 @@ private fun CleanLookupResultCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         if (order.status != "READY" && order.status != "COMPLETED") {
-          Button(
+          OutlinedButton(
             onClick = onMarkReady,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.weight(1f).height(40.dp)
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = CartInkPrimary),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CartDividerSubtle),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+              .weight(1f)
+              .heightIn(min = 42.dp)
           ) {
-            Text("Mark Ready", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Mark Ready", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
           }
         }
 
         Button(
           onClick = onMarkCompleted,
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-          shape = RoundedCornerShape(8.dp),
-          modifier = Modifier.weight(1f).height(40.dp)
+          colors = ButtonDefaults.buttonColors(
+            containerColor = CartInkPrimary,
+            contentColor = SurfacePure
+          ),
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 42.dp)
         ) {
-          Text("Hand Over & Complete", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+          Text("Complete", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
       }
     }

@@ -101,9 +101,11 @@ import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.isReducedMotionEnabled
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.theme.BackgroundCream
 import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartDividerSubtle
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSurfaceCanvas
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -209,7 +211,7 @@ fun AdminQrScannerScreen(
   Column(
     modifier = modifier
       .fillMaxSize()
-      .background(BackgroundCream)
+      .background(CartSurfaceCanvas)
       .statusBarsPadding()
       .navigationBarsPadding()
       .testTag("admin_qr_scanner_screen_root")
@@ -230,7 +232,7 @@ fun AdminQrScannerScreen(
         Surface(
           shape = CircleShape,
           color = SurfacePure,
-          border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+          border = BorderStroke(1.dp, CartDividerSubtle),
           modifier = Modifier.size(48.dp)
         ) {
           IconButton(
@@ -242,7 +244,7 @@ fun AdminQrScannerScreen(
             Icon(
               imageVector = Icons.AutoMirrored.Filled.ArrowBack,
               contentDescription = "Back",
-              tint = TextOnSurface,
+              tint = CartInkPrimary,
               modifier = Modifier.size(20.dp)
             )
           }
@@ -257,14 +259,7 @@ fun AdminQrScannerScreen(
             },
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
-          )
-          Text(
-            text = "PETER CHAPATI ADMIN",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = BrandBlue,
-            letterSpacing = 0.8.sp
+            color = CartInkPrimary
           )
         }
       }
@@ -312,7 +307,7 @@ fun AdminQrScannerScreen(
             modifier = Modifier.padding(24.dp)
           ) {
             CircularProgressIndicator(
-              color = BrandBlue,
+              color = CartInkPrimary,
               strokeWidth = 3.dp,
               modifier = Modifier
                 .size(36.dp)
@@ -360,7 +355,7 @@ fun AdminQrScannerScreen(
             Surface(
               shape = RoundedCornerShape(24.dp),
               color = Color.Black,
-              border = BorderStroke(2.dp, BrandBlue),
+              border = BorderStroke(1.5.dp, CartInkPrimary),
               modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -396,7 +391,7 @@ fun AdminQrScannerScreen(
             Surface(
               shape = RoundedCornerShape(16.dp),
               color = SurfacePure,
-              border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+              border = BorderStroke(1.dp, CartDividerSubtle),
               modifier = Modifier.fillMaxWidth()
             ) {
               Row(
@@ -407,13 +402,13 @@ fun AdminQrScannerScreen(
                 Icon(
                   imageVector = Icons.Default.QrCodeScanner,
                   contentDescription = null,
-                  tint = BrandBlue,
-                  modifier = Modifier.size(24.dp)
+                  tint = CartInkPrimary,
+                  modifier = Modifier.size(22.dp)
                 )
                 Text(
                   text = "Center the customer's Order QR code inside the frame to verify.",
                   fontSize = 13.sp,
-                  color = TextOnSurface,
+                  color = CartInkPrimary,
                   lineHeight = 18.sp
                 )
               }
@@ -427,7 +422,7 @@ fun AdminQrScannerScreen(
             modifier = Modifier.padding(24.dp)
           ) {
             CircularProgressIndicator(
-              color = BrandBlue,
+              color = CartInkPrimary,
               strokeWidth = 3.5.dp,
               modifier = Modifier
                 .size(44.dp)
@@ -911,7 +906,7 @@ fun AdminQrVerifiedView(
               text = FormatUtils.formatTzs(result.amountTzs),
               fontSize = 18.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = BrandBlue,
+              color = CartInkPrimary,
               modifier = Modifier.testTag("verified_order_amount")
             )
           }
@@ -927,7 +922,7 @@ fun AdminQrVerifiedView(
         Button(
           onClick = onScanAnother,
           shape = RoundedCornerShape(9999.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
           contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
           modifier = Modifier
             .fillMaxWidth()
@@ -1231,7 +1226,7 @@ fun AdminQrAlreadyUsedView(
         Button(
           onClick = onScanAnother,
           shape = RoundedCornerShape(9999.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
           contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
           modifier = Modifier
             .fillMaxWidth()

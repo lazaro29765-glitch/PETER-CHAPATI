@@ -257,10 +257,10 @@ class AdminHomeRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_completed_card").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Pending Orders").fetchSemanticsNodes().size)
 
-    // Minimalist Income Growth graph card is rendered with range toggles
-    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithText("Income Growth").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_income_growth_canvas").performScrollTo().assertIsDisplayed()
+    // Income Growth graph card must be removed; range toggles live in Previous Days Income
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Income Growth").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_canvas").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_growth_range_7d").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_growth_range_14d").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_growth_range_30d").assertIsDisplayed()
@@ -320,9 +320,8 @@ class AdminHomeRobolectricTest {
     assertEquals(0, composeTestRule.onAllNodesWithText("LazaroMandele", substring = true).fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_today_income_value").assertTextEquals("TZS 0")
-    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_income_growth_canvas").performScrollTo().assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_income_growth_period_total").assertTextEquals("7D total · TZS 0")
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_card").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_canvas").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_home_previous_days_total").assertTextEquals("TZS 0")
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_pending_card").fetchSemanticsNodes().size)
@@ -624,7 +623,7 @@ class AdminHomeRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_card").fetchSemanticsNodes().size)
     composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
 
     // Orders tab pull-to-refresh preserves live pending order
@@ -672,7 +671,8 @@ class AdminHomeRobolectricTest {
     composeTestRule.onNodeWithTag("admin_dashboard_root").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_role_badge").assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_home_section_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("admin_home_income_growth_card").performScrollTo().assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_home_income_growth_card").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("admin_home_previous_days_card").performScrollTo().assertIsDisplayed()
 
     // Unified Settings tab exposes Menus, Banners, Team & Roles, Notifications & Delivery
     composeTestRule.onNodeWithTag("admin_nav_settings").performClick()

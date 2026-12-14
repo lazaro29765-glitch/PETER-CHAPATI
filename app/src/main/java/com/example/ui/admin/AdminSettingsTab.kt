@@ -537,10 +537,10 @@ internal fun AdminDeliverySettingsSection(
   }
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    shadowElevation = 0.dp,
+    border = BorderStroke(1.dp, CartDividerSubtle),
     modifier = modifier
       .fillMaxWidth()
       .testTag("admin_delivery_pricing_card")
@@ -558,12 +558,12 @@ internal fun AdminDeliverySettingsSection(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Icon(Icons.Default.DeliveryDining, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(22.dp))
+          Icon(Icons.Default.DeliveryDining, contentDescription = null, tint = CartInkPrimary, modifier = Modifier.size(22.dp))
           Text(
             text = "Fixed Delivery Fee",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = TextOnSurface
+            color = CartInkPrimary
           )
         }
 
@@ -590,7 +590,7 @@ internal fun AdminDeliverySettingsSection(
           Surface(
             onClick = { applyDeliveryFee(fee) },
             shape = RoundedCornerShape(9999.dp),
-            color = if (isSelected) BrandBlue else SecondaryContainer,
+            color = if (isSelected) CartInkPrimary else SecondaryContainer,
             modifier = Modifier.weight(1f)
           ) {
             Box(
@@ -601,7 +601,7 @@ internal fun AdminDeliverySettingsSection(
                 text = if (fee == 0) "Free" else "${fee / 1000}k",
                 fontSize = 12.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) SurfacePure else TextOnSurface
+                color = if (isSelected) SurfacePure else CartInkPrimary
               )
             }
           }
@@ -631,7 +631,7 @@ internal fun AdminDeliverySettingsSection(
 
         Button(
           onClick = { applyDeliveryFee(customFeeInput.toIntOrNull() ?: 0) },
-          colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+          colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
           shape = RoundedCornerShape(10.dp),
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
           modifier = Modifier
@@ -673,10 +673,10 @@ internal fun AdminOrderDatabaseSection(
   var errorMessage by remember { mutableStateOf<String?>(null) }
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(18.dp),
     color = SurfacePure,
-    shadowElevation = 2.dp,
-    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    shadowElevation = 0.dp,
+    border = BorderStroke(1.dp, CartDividerSubtle),
     modifier = modifier
       .fillMaxWidth()
       .testTag("admin_order_database_card")

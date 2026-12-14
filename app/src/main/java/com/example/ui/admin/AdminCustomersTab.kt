@@ -70,9 +70,10 @@ import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.staggeredEntrance
-import com.example.ui.theme.BackgroundCream
-import com.example.ui.theme.BorderMuted
-import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.CartDividerSubtle
+import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.CartMutedLabel
+import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -209,23 +210,17 @@ fun AdminCustomersTab(
         text = "Customers",
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
-        color = TextOnSurface
+        color = CartInkPrimary
       )
 
       if (customersState is UiState.Success) {
         val list = (customersState as UiState.Success<List<RegisteredCustomerSummary>>).data
-        Surface(
-          shape = RoundedCornerShape(9999.dp),
-          color = BrandBlue.copy(alpha = 0.1f)
-        ) {
-          Text(
-            text = "${list.size} Users",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = BrandBlue,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-          )
-        }
+        Text(
+          text = "${list.size} Users",
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = CartMutedLabel
+        )
       }
     }
 
@@ -243,8 +238,8 @@ fun AdminCustomersTab(
       Surface(
         shape = RoundedCornerShape(18.dp),
         color = SurfacePure,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, CartDividerSubtle),
         modifier = Modifier
           .fillMaxWidth()
           .staggeredEntrance(index = 1, triggerKey = "customers_auth_gate")
@@ -257,14 +252,14 @@ fun AdminCustomersTab(
         ) {
           Surface(
             shape = CircleShape,
-            color = BrandBlue.copy(alpha = 0.12f),
+            color = CartSoftControlBg,
             modifier = Modifier.size(52.dp)
           ) {
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Default.People,
                 contentDescription = "Admin customer directory",
-                tint = BrandBlue,
+                tint = CartInkPrimary,
                 modifier = Modifier.size(26.dp)
               )
             }
@@ -400,7 +395,7 @@ fun AdminCustomersTab(
           contentAlignment = Alignment.Center
         ) {
           CircularProgressIndicator(
-            color = BrandBlue,
+            color = CartInkPrimary,
             strokeWidth = 3.dp,
             modifier = Modifier
               .size(36.dp)
@@ -448,7 +443,7 @@ fun AdminCustomersTab(
           Surface(
             shape = RoundedCornerShape(18.dp),
             color = SurfacePure,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, CartDividerSubtle),
             modifier = Modifier
               .fillMaxWidth()
               .staggeredEntrance(index = 1, triggerKey = "customers_empty")
@@ -461,8 +456,8 @@ fun AdminCustomersTab(
               Icon(
                 imageVector = Icons.Default.People,
                 contentDescription = null,
-                tint = BrandBlue,
-                modifier = Modifier.size(44.dp)
+                tint = CartInkPrimary,
+                modifier = Modifier.size(40.dp)
               )
               Text(
                 text = "No Registered Customers Yet",
@@ -527,8 +522,8 @@ internal fun RegisteredCustomerRowCard(
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = SurfacePure,
-    shadowElevation = 1.dp,
-    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+    shadowElevation = 0.dp,
+    border = BorderStroke(1.dp, CartDividerSubtle),
     modifier = modifier
       .fillMaxWidth()
       .testTag("customer_row_$uidKey")
@@ -552,16 +547,16 @@ internal fun RegisteredCustomerRowCard(
         UserSessionManager.ROLE_ADMIN -> CustomerRoleVisualStyle(
           label = "Admin",
           badgeRes = R.drawable.ic_verified_badge_gold,
-          backgroundColor = Color(0xFFFEF3C7),
-          textColor = Color(0xFFB45309),
-          borderColor = Color(0xFFF59E0B).copy(alpha = 0.35f)
+          backgroundColor = CartInkPrimary,
+          textColor = SurfacePure,
+          borderColor = CartInkPrimary
         )
         else -> CustomerRoleVisualStyle(
           label = "Customer",
           badgeRes = R.drawable.ic_verified_badge_blue,
-          backgroundColor = BrandBlue.copy(alpha = 0.10f),
-          textColor = BrandBlue,
-          borderColor = BrandBlue.copy(alpha = 0.25f)
+          backgroundColor = CartSoftControlBg,
+          textColor = CartMutedLabel,
+          borderColor = CartDividerSubtle
         )
       }
 
@@ -573,7 +568,7 @@ internal fun RegisteredCustomerRowCard(
         UserAvatar(
           name = displayName,
           photoUrl = user.photoUrl,
-          size = 44.dp,
+          size = 42.dp,
           contentDescription = "$displayName user icon",
           modifier = Modifier.testTag("customer_user_icon_$uidKey")
         )
@@ -590,7 +585,7 @@ internal fun RegisteredCustomerRowCard(
               text = displayName,
               fontSize = 15.sp,
               fontWeight = FontWeight.SemiBold,
-              color = TextOnSurface,
+              color = CartInkPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f, fill = false)
@@ -614,7 +609,7 @@ internal fun RegisteredCustomerRowCard(
             Text(
               text = roleLabel,
               fontSize = 10.5.sp,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.SemiBold,
               color = tagTextColor,
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
             )
@@ -626,26 +621,25 @@ internal fun RegisteredCustomerRowCard(
 
       Surface(
         shape = RoundedCornerShape(12.dp),
-        color = BackgroundCream,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.6f)),
+        color = CartSoftControlBg,
         modifier = Modifier.testTag("customer_order_count_$uidKey")
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
           Text(
             text = "${summary.totalOrders}",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = BrandBlue
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = CartInkPrimary
           )
           Text(
             text = if (summary.totalOrders == 1) "order" else "orders",
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextSubdued
+            fontWeight = FontWeight.Medium,
+            color = CartMutedLabel
           )
         }
       }
