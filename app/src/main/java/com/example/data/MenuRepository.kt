@@ -374,24 +374,13 @@ object MenuRepository {
     return "${baseSlug}_$suffix"
   }
 
-  private fun isFirebaseInitialized(context: Context): Boolean {
-    return try {
-      FirebaseApp.getApps(context).isNotEmpty()
-    } catch (_: Exception) {
-      false
-    }
-  }
+  private fun isFirebaseInitialized(context: Context): Boolean = FirebaseClient.isInitialized(context)
 
-  private fun isFirebaseSignedIn(context: Context): Boolean {
-    return try {
-      if (FirebaseApp.getApps(context).isNotEmpty()) {
-        FirebaseClient.getAuth().currentUser != null
-      } else {
-        false
-      }
-    } catch (_: Exception) {
-      false
-    }
+  private fun isFirebaseSignedIn(context: Context): Boolean = FirebaseClient.isSignedIn(context)
+
+  fun stopRealtimeSync() {
+    realtimeSyncJob?.cancel()
+    realtimeSyncJob = null
   }
 
   fun setCachedMenuItems(items: List<MenuItem>) {
@@ -400,8 +389,7 @@ object MenuRepository {
   }
 
   fun resetForTest() {
-    realtimeSyncJob?.cancel()
-    realtimeSyncJob = null
+    stopRealtimeSync()
     lastRefreshMillis = 0L
     _menuSyncError.value = null
     setCachedMenuItems(DEFAULT_APPROVED_MENU)

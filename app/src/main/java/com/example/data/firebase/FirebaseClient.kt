@@ -20,6 +20,23 @@ import kotlin.coroutines.resumeWithException
  */
 object FirebaseClient {
 
+  fun isInitialized(context: Context): Boolean {
+    val appContext = context.applicationContext ?: context
+    return try {
+      FirebaseApp.getApps(appContext).isNotEmpty()
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun isSignedIn(context: Context): Boolean {
+    return try {
+      isInitialized(context) && Firebase.auth.currentUser != null
+    } catch (_: Exception) {
+      false
+    }
+  }
+
   fun ensureInitialized(context: Context): FirebaseApp? {
     val appContext = context.applicationContext ?: context
     return try {

@@ -1,10 +1,9 @@
 package com.example.ui.account
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import com.example.util.ClipboardUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -676,10 +675,7 @@ internal fun InviteFriendsFullPage(
   var feedbackLabel by remember { mutableStateOf<String?>(null) }
 
   fun copyInviteText(label: String) {
-    runCatching {
-      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-      clipboard?.setPrimaryClip(ClipData.newPlainText("Peter Chapati Invite", inviteMessage))
-    }
+    ClipboardUtils.copyText(context, "Peter Chapati Invite", inviteMessage)
     feedbackLabel = label
   }
 
@@ -1085,9 +1081,8 @@ internal fun ReportBugFullPage(
               statusText = "Please enter a brief description first."
               return@clickable
             }
+            ClipboardUtils.copyText(context, "Bug Report", trimmed)
             runCatching {
-              val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-              clipboard?.setPrimaryClip(ClipData.newPlainText("Bug Report", trimmed))
               val emailIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "message/rfc822"
                 putExtra(Intent.EXTRA_EMAIL, arrayOf("support@peterchapati.co.tz"))

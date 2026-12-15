@@ -95,19 +95,16 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.OrderPolicy
+import com.example.ui.viewmodel.OrdersViewModel
 import com.example.util.FormatUtils
 import com.example.util.NetworkConnectivityObserver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-
-private val completedOrderDateFormatter = object : ThreadLocal<SimpleDateFormat>() {
-  override fun initialValue(): SimpleDateFormat = SimpleDateFormat("d MMMM yyyy", Locale.US)
-}
 
 enum class OrdersTabMode {
   ACTIVE,
@@ -116,9 +113,7 @@ enum class OrdersTabMode {
 }
 
 private fun isCancelledOrRejected(order: ActiveOrder): Boolean {
-  val upperStatus = order.status.trim().uppercase(Locale.US)
-  val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
-  return upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED"
+  return OrderPolicy.isTerminalCancelledOrRejected(order.status, order.paymentStatus)
 }
 
 @Composable
@@ -137,6 +132,7 @@ fun OrdersScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val ordersViewModel: OrdersViewModel = viewModel()
   var selectedMode by remember { mutableStateOf(OrdersTabMode.ACTIVE) }
   var selectedTrackOrder by remember { mutableStateOf<ActiveOrder?>(null) }
   var selectedReceiptOrder by remember { mutableStateOf<PastOrder?>(null) }
@@ -149,17 +145,16 @@ fun OrdersScreen(
   var currentNowMillis by remember { mutableLongStateOf(OrderRepository.currentTimeMillis()) }
   var isRefreshing by remember { mutableStateOf(false) }
 
-  val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
-  val livePastOrders by OrderRepository.pastOrdersFlow.collectAsState()
-  val liveCancelledOrders by OrderRepository.cancelledOrdersFlow.collectAsState()
-  val ordersUiState by OrderRepository.ordersUiState.collectAsState()
-  val ordersAppError by OrderRepository.ordersAppError.collectAsState()
+  val liveOrders by ordersViewModel.activeOrdersFlow.collectAsState()
+  val livePastOrders by ordersViewModel.pastOrdersFlow.collectAsState()
+  val liveCancelledOrders by ordersViewModel.cancelledOrdersFlow.collectAsState()
+  val ordersUiState by ordersViewModel.ordersUiState.collectAsState()
+  val ordersAppError by ordersViewModel.ordersAppError.collectAsState()
   val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
   var localActiveOrders by remember { mutableStateOf(OrderRepository.getActiveOrders(context)) }
 
   LaunchedEffect(Unit) {
-    OrderRepository.initIfNeeded(context)
-    OrderRepository.checkAndExpireReadyOrders(context)
+    ordersViewModel.initializeAndExpireReadyOrders()
     localActiveOrders = OrderRepository.syncFromStorage(context)
     currentNowMillis = OrderRepository.currentTimeMillis()
   }
@@ -168,7 +163,7 @@ fun OrdersScreen(
     while (true) {
       delay(10_000L)
       currentNowMillis = OrderRepository.currentTimeMillis()
-      OrderRepository.checkAndExpireReadyOrders(context)
+      ordersViewModel.checkAndExpireReadyOrders()
       val latest = OrderRepository.getActiveOrders(context)
       if (latest != localActiveOrders) {
         localActiveOrders = latest
@@ -280,8 +275,8 @@ fun OrdersScreen(
             coroutineScope.launch {
               val startMs = System.currentTimeMillis()
               try {
-                OrderRepository.refreshFromServer(context)
-                OrderRepository.checkAndExpireReadyOrders(context)
+                ordersViewModel.refreshFromServer()
+                ordersViewModel.checkAndExpireReadyOrders()
                 localActiveOrders = OrderRepository.syncFromStorage(context)
                 val elapsed = System.currentTimeMillis() - startMs
                 if (elapsed < 380L) delay(380L - elapsed)
@@ -399,7 +394,7 @@ fun OrdersScreen(
                         }
                         AppErrorCard(
                           error = offlineOrRepoError,
-                          onPrimaryAction = { OrderRepository.retrySync(context) },
+                          onPrimaryAction = { ordersViewModel.retrySync() },
                           showSupportOption = true,
                           cardTestTag = "orders_error_card",
                           primaryActionTestTag = "orders_retry_button",
@@ -906,7 +901,6 @@ private fun CompletedOrdersView(
     val yesterdayYear = calYesterday.get(Calendar.YEAR)
     val yesterdayDay = calYesterday.get(Calendar.DAY_OF_YEAR)
     val calOrder = Calendar.getInstance()
-    val dateFormat = completedOrderDateFormatter.get() ?: SimpleDateFormat("d MMMM yyyy", Locale.US)
 
     pastOrders.groupBy { order ->
       calOrder.timeInMillis = order.dateCompletedMillis
@@ -915,7 +909,7 @@ private fun CompletedOrdersView(
       when {
         nowYear == orderYear && nowDay == orderDay -> "Today"
         yesterdayYear == orderYear && yesterdayDay == orderDay -> "Yesterday"
-        else -> dateFormat.format(Date(order.dateCompletedMillis))
+        else -> FormatUtils.formatLongDate(order.dateCompletedMillis)
       }
     }
   }

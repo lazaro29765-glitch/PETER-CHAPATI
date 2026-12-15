@@ -1,11 +1,10 @@
 package com.example.ui.orders
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import com.example.util.ClipboardUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -500,8 +499,7 @@ internal fun RecentOrderDetailPullUpSheet(
 
   val formattedOrderDate = remember(order.dateCompletedMillis, order.timeText) {
     if (order.dateCompletedMillis > 0L) {
-      val fmt = SimpleDateFormat("EEE, d MMM yyyy • hh:mm a", Locale.US)
-      fmt.format(Date(order.dateCompletedMillis))
+      FormatUtils.formatReceiptDateTime(order.dateCompletedMillis)
     } else {
       order.timeText.ifBlank { "Completed" }
     }
@@ -889,10 +887,7 @@ internal fun ReadyOrderContactPullUpSheet(
   var contactFeedback by remember(order.orderNumber) { mutableStateOf<String?>(null) }
 
   fun copyPhoneToClipboard() {
-    runCatching {
-      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-      clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", kitchenPhoneDisplay))
-    }
+    ClipboardUtils.copyText(context, "Kitchen Phone", kitchenPhoneDisplay)
   }
 
   Box(modifier = Modifier.fillMaxSize()) {

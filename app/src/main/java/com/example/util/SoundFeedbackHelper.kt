@@ -8,6 +8,7 @@ import android.media.AudioTrack
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.util.Log
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -19,36 +20,27 @@ import kotlin.math.sin
 object SoundFeedbackHelper {
   private const val TAG = "SoundFeedbackHelper"
   private const val SAMPLE_RATE = 22050
+  private val audioExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "SoundFeedbackAudioExecutor").apply { isDaemon = true }
+  }
 
   fun playVerifiedBell(context: Context) {
     val appContext = context.applicationContext
-    Thread(
-      {
-        val playedSynthBell = tryPlayTwoToneBellTrack()
-        if (!playedSynthBell) {
-          tryPlayToneGeneratorFallback(appContext, ToneGenerator.TONE_PROP_ACK)
-        }
-      },
-      "VerifiedBellAudioThread"
-    ).apply {
-      isDaemon = true
-      start()
+    audioExecutor.execute {
+      val playedSynthBell = tryPlayTwoToneBellTrack()
+      if (!playedSynthBell) {
+        tryPlayToneGeneratorFallback(appContext, ToneGenerator.TONE_PROP_ACK)
+      }
     }
   }
 
   fun playQrAlreadyUsedWarning(context: Context) {
     val appContext = context.applicationContext
-    Thread(
-      {
-        val playedSynthWarning = tryPlayAlreadyUsedBuzzTrack()
-        if (!playedSynthWarning) {
-          tryPlayToneGeneratorFallback(appContext, ToneGenerator.TONE_PROP_NACK)
-        }
-      },
-      "QrAlreadyUsedAudioThread"
-    ).apply {
-      isDaemon = true
-      start()
+    audioExecutor.execute {
+      val playedSynthWarning = tryPlayAlreadyUsedBuzzTrack()
+      if (!playedSynthWarning) {
+        tryPlayToneGeneratorFallback(appContext, ToneGenerator.TONE_PROP_NACK)
+      }
     }
   }
 

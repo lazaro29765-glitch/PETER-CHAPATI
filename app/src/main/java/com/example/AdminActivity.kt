@@ -72,6 +72,7 @@ class AdminActivity : ComponentActivity() {
         ) { /* permission result handled */ }
 
         DisposableEffect(Unit) {
+          val initialUid = initialUser?.uid
           val auth = try {
             FirebaseClient.getAuth(context)
           } catch (_: Exception) {
@@ -79,7 +80,10 @@ class AdminActivity : ComponentActivity() {
           }
           val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
-            if (!AuthRepository.isAuthorizedAdmin(context, user)) {
+            if (user == null || (initialUid != null && user.uid != initialUid)) {
+              com.example.util.NotificationHelper.cancelAllNotifications(context)
+              redirectToMain(signOutRequested = false)
+            } else if (!AuthRepository.isAuthorizedAdmin(context, user)) {
               redirectToMain(signOutRequested = false)
             } else {
               coroutineScope.launch {

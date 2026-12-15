@@ -77,10 +77,8 @@ object AuthRepository {
   private const val TAG = "AuthRepository"
   private val signOutScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
-
   fun isValidEmail(email: String): Boolean {
-    return EMAIL_REGEX.matches(email.trim())
+    return com.example.domain.InputValidator.isValidEmail(email)
   }
 
   /**
@@ -88,13 +86,7 @@ object AuthRepository {
    * Returns null if valid, or a clear validation error message otherwise.
    */
   fun validatePasswordStrength(password: String): String? {
-    if (password.length < 8) {
-      return "Password must be at least 8 characters long."
-    }
-    if (!password.any { it.isLetter() } || !password.any { it.isDigit() }) {
-      return "Password must include both letters and numbers."
-    }
-    return null
+    return com.example.domain.InputValidator.validatePasswordStrength(password)
   }
 
   fun getCurrentUser(): FirebaseUser? {
@@ -688,6 +680,8 @@ object AuthRepository {
     withContext(NonCancellable) {
       try {
         OrderRepository.stopFirestoreSync()
+        MenuRepository.stopRealtimeSync()
+        StorefrontConfigRepository.stopRealtimeSync()
       } catch (_: Exception) {
       }
       try {
@@ -710,6 +704,8 @@ object AuthRepository {
     val appContext = context.applicationContext
     try {
       OrderRepository.stopFirestoreSync()
+      MenuRepository.stopRealtimeSync()
+      StorefrontConfigRepository.stopRealtimeSync()
     } catch (_: Exception) {
     }
     try {

@@ -1,10 +1,10 @@
 package com.example.ui.orders
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.example.util.ClipboardUtils
+import com.example.util.FormatUtils
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -98,7 +98,6 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
-import com.example.util.FormatUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -184,12 +183,12 @@ internal fun formatOrderDateTime(createdAtMillis: Long?, orderedTime: String): S
       nowCal.get(Calendar.DAY_OF_YEAR) == orderCal.get(Calendar.DAY_OF_YEAR) -> "Today"
     yesterdayCal.get(Calendar.YEAR) == orderCal.get(Calendar.YEAR) &&
       yesterdayCal.get(Calendar.DAY_OF_YEAR) == orderCal.get(Calendar.DAY_OF_YEAR) -> "Yesterday"
-    else -> SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(createdAtMillis))
+    else -> FormatUtils.formatShortDate(createdAtMillis)
   }
   val timeLabel = if (orderedTime.isNotBlank()) {
     cleanTime
   } else {
-    SimpleDateFormat("h:mm a", Locale.US).format(Date(createdAtMillis))
+    FormatUtils.formatTimeShortAmPm(createdAtMillis)
   }
   return "$dateLabel · $timeLabel"
 }
@@ -1102,8 +1101,7 @@ internal const val KITCHEN_PHONE_RAW = "255754000111"
 
 internal fun launchKitchenCall(context: Context) {
   runCatching {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
     context.startActivity(
       Intent(Intent.ACTION_DIAL, Uri.parse("tel:+$KITCHEN_PHONE_RAW")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
@@ -1112,8 +1110,7 @@ internal fun launchKitchenCall(context: Context) {
 
 internal fun launchKitchenMessage(context: Context, orderNumber: String) {
   runCatching {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
     val body = "Hello Peter Chapati, I am checking on my order $orderNumber."
     val smsUri = Uri.parse("smsto:+$KITCHEN_PHONE_RAW")
     context.startActivity(
@@ -1126,8 +1123,7 @@ internal fun launchKitchenMessage(context: Context, orderNumber: String) {
 
 internal fun launchKitchenWhatsApp(context: Context, orderNumber: String) {
   runCatching {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    clipboard?.setPrimaryClip(ClipData.newPlainText("Kitchen Phone", KITCHEN_PHONE_DISPLAY))
+    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
     val message = "Hello Peter Chapati, I am checking on my order $orderNumber."
     val whatsappUri = Uri.parse("https://wa.me/$KITCHEN_PHONE_RAW?text=${Uri.encode(message)}")
     context.startActivity(

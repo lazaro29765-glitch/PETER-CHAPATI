@@ -71,6 +71,8 @@ import com.example.ui.theme.CartInkPrimary
 import com.example.ui.theme.CartMutedLabel
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SurfacePure
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.viewmodel.AccountViewModel
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -96,6 +98,7 @@ fun AccountScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val accountViewModel: AccountViewModel = viewModel()
   var notificationsEnabled by remember {
     mutableStateOf(UserSessionManager.isNotificationsEnabled(context))
   }
@@ -173,34 +176,24 @@ fun AccountScreen(
           SavedPaymentMethodsFullPage(
             savedMethods = savedPaymentMethods,
             onAddOrUpdateMethod = { method ->
-              savedPaymentMethods = UserSessionManager.addOrUpdateSavedPaymentMethod(context, method)
+              savedPaymentMethods = accountViewModel.addOrUpdatePaymentMethod(
+                method = method,
+                currentProfileName = profileName,
+                currentProfilePhone = profilePhone
+              )
               if (profilePhone.isBlank() && method.phoneNumber.isNotBlank()) {
-                profilePhone = method.phoneNumber
+                profilePhone = method.phoneNumber.trim()
               }
               if ((profileName.isBlank() || profileName == "Valued Customer") && method.accountName.isNotBlank()) {
-                profileName = method.accountName
+                profileName = method.accountName.trim()
               }
               onProfileUpdated(profileName, profilePhone)
-              val currentUser = try {
-                FirebaseClient.getAuth().currentUser
-              } catch (_: Exception) {
-                null
-              }
-              if (currentUser != null && (method.phoneNumber.isNotBlank() || method.accountName.isNotBlank())) {
-                coroutineScope.launch {
-                  FirestoreUserRepository(context).upsertCustomerProfile(
-                    user = currentUser,
-                    fallbackFullName = profileName.takeIf { it.isNotBlank() && it != "Valued Customer" },
-                    fallbackPhone = profilePhone.takeIf { it.isNotBlank() }
-                  )
-                }
-              }
             },
             onRemoveMethod = { methodId ->
-              savedPaymentMethods = UserSessionManager.removeSavedPaymentMethod(context, methodId)
+              savedPaymentMethods = accountViewModel.removePaymentMethod(methodId)
             },
             onSetDefaultMethod = { methodId ->
-              savedPaymentMethods = UserSessionManager.setDefaultSavedPaymentMethod(context, methodId)
+              savedPaymentMethods = accountViewModel.setDefaultPaymentMethod(methodId)
             },
             onBack = { activeSubPage = AccountSubPage.NONE }
           )
@@ -219,27 +212,12 @@ fun AccountScreen(
                 userAddress = editAddress.trim()
                 onAddressUpdated(userAddress)
               }
-              UserSessionManager.saveSession(
-                context = context,
+              accountViewModel.saveProfile(
                 email = userEmail,
                 fullName = profileName,
                 phone = profilePhone
               )
               onProfileUpdated(profileName, profilePhone)
-              val currentUser = try {
-                FirebaseClient.getAuth().currentUser
-              } catch (_: Exception) {
-                null
-              }
-              if (currentUser != null) {
-                coroutineScope.launch {
-                  FirestoreUserRepository(context).upsertCustomerProfile(
-                    user = currentUser,
-                    fallbackFullName = profileName,
-                    fallbackPhone = profilePhone
-                  )
-                }
-              }
               activeSubPage = AccountSubPage.NONE
             },
             onBack = { activeSubPage = AccountSubPage.NONE }
@@ -276,12 +254,10 @@ fun AccountScreen(
             coroutineScope.launch {
               val startMs = System.currentTimeMillis()
               try {
-                if (AuthRepository.isFirebaseSignedIn()) {
-                  val restored = AuthRepository.restoreSession(context)
-                  if (restored is com.example.data.SessionRestoreResult.Authenticated) {
-                    profileName = restored.fullName
-                    profilePhone = restored.phone
-                  }
+                val restored = accountViewModel.refreshSessionIfSignedIn()
+                if (restored is com.example.data.SessionRestoreResult.Authenticated) {
+                  profileName = restored.fullName
+                  profilePhone = restored.phone
                 }
                 savedPaymentMethods = UserSessionManager.getSavedPaymentMethods(context)
                 val elapsed = System.currentTimeMillis() - startMs

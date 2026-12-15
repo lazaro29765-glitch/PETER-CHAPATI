@@ -1,7 +1,10 @@
 package com.example.data.firebase
 
 import android.content.Context
+import com.example.data.AuthRepository
 import com.example.data.MenuRepository
+import com.example.domain.InputValidator
+import com.example.domain.PricingCalculator
 import com.example.model.ActiveOrder
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -9,7 +12,6 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
@@ -90,8 +92,12 @@ class FirestoreOrderRepository(
     val uid = auth.currentUser?.uid
       ?: return Result.failure(IllegalStateException("Authentication required to save order in Cloud Firestore."))
 
+    if (!PricingCalculator.hasConsistentTotals(order)) {
+      return Result.failure(IllegalArgumentException("Order totals do not match line items and fees."))
+    }
+
     val candidateId = order.orderId.trim()
-    val orderRef = if (candidateId.isNotBlank() && VALID_DOC_ID_REGEX.matches(candidateId)) {
+    val orderRef = if (InputValidator.isValidDocumentId(candidateId)) {
       db.collection(COLLECTION_ORDERS).document(candidateId)
     } else {
       db.collection(COLLECTION_ORDERS).document()
@@ -160,24 +166,23 @@ class FirestoreOrderRepository(
     if (!trimmed.startsWith("#") && VALID_DOC_ID_REGEX.matches(trimmed)) {
       return trimmed
     }
-    val uid = auth.currentUser?.uid
-    val snap = try {
+    val currentUser = auth.currentUser
+      ?: throw IllegalStateException("Authentication required to locate order $trimmed.")
+    val uid = currentUser.uid
+    val isAdminCaller = AuthRepository.isAuthorizedAdmin(currentUser)
+    val snap = if (isAdminCaller) {
       db.collection(COLLECTION_ORDERS)
         .whereEqualTo("orderNumber", trimmed)
         .limit(1)
         .get()
         .awaitResult()
-    } catch (_: Exception) {
-      if (!uid.isNullOrBlank()) {
-        db.collection(COLLECTION_ORDERS)
-          .whereEqualTo("userId", uid)
-          .whereEqualTo("orderNumber", trimmed)
-          .limit(1)
-          .get()
-          .awaitResult()
-      } else {
-        throw IllegalStateException("Authentication required to locate order $trimmed.")
-      }
+    } else {
+      db.collection(COLLECTION_ORDERS)
+        .whereEqualTo("userId", uid)
+        .whereEqualTo("orderNumber", trimmed)
+        .limit(1)
+        .get()
+        .awaitResult()
     }
     return snap.documents.firstOrNull()?.id ?: trimmed
   }
@@ -192,10 +197,13 @@ class FirestoreOrderRepository(
       return Result.failure(IllegalStateException("Authentication required to update order payment."))
     }
 
+    val cleanProvider = InputValidator.sanitizeSingleLine(provider, 80)
+    val cleanPhone = InputValidator.sanitizePhone(senderPhone, 40)
+    val cleanName = InputValidator.sanitizeSingleLine(senderName, 120)
     val updates = mapOf<String, Any>(
-      "paymentProvider" to provider,
-      "senderPhone" to senderPhone,
-      "senderName" to senderName,
+      "paymentProvider" to cleanProvider,
+      "senderPhone" to cleanPhone,
+      "senderName" to cleanName,
       "status" to "PAYMENT_SUBMITTED",
       "paymentStatus" to "PENDING_VERIFICATION",
       "updatedAt" to FieldValue.serverTimestamp()
@@ -204,7 +212,7 @@ class FirestoreOrderRepository(
     return try {
       val docId = resolveOrderDocId(orderNumber)
       db.collection(COLLECTION_ORDERS).document(docId)
-        .set(updates, SetOptions.merge())
+        .update(updates)
         .awaitResult()
       Result.success(Unit)
     } catch (e: Exception) {

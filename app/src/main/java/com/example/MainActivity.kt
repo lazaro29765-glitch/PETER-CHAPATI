@@ -142,6 +142,9 @@ fun MainAppNavHost(
 
   val initialSignedIn = remember { isSignedInProvider() }
   var isLoggedIn by remember { mutableStateOf(initialSignedIn) }
+  var lastAuthenticatedUid by remember {
+    mutableStateOf(if (initialSignedIn) UserSessionManager.getUserId(context) else null)
+  }
   var customerName by remember {
     mutableStateOf(
       if (initialSignedIn) {
@@ -224,6 +227,7 @@ fun MainAppNavHost(
 
   fun clearInMemoryCustomerState() {
     isLoggedIn = false
+    lastAuthenticatedUid = null
     viewModeOverride = null
     UserSessionManager.setActiveViewModeOverride(context, null)
     customerName = "Valued Customer"
@@ -233,6 +237,8 @@ fun MainAppNavHost(
     cartItems.clear()
     activeOrders = emptyList()
     selectedProductCategory = null
+    dismissedAnnouncementId = null
+    com.example.util.NotificationHelper.cancelAllNotifications(context)
   }
 
   fun routeToAuth(
@@ -269,6 +275,19 @@ fun MainAppNavHost(
     photoUrl: String? = null,
     preserveCustomerViewMode: Boolean = false
   ) {
+    val activeUid = AuthRepository.getCurrentUser()?.uid ?: UserSessionManager.getUserId(context)
+    val prevUid = lastAuthenticatedUid
+    if (!prevUid.isNullOrBlank() && !activeUid.isNullOrBlank() && prevUid != activeUid) {
+      cartItems.clear()
+      activeOrders = emptyList()
+      selectedProductCategory = null
+      dismissedAnnouncementId = null
+      com.example.util.NotificationHelper.cancelAllNotifications(context)
+    }
+    if (!activeUid.isNullOrBlank()) {
+      lastAuthenticatedUid = activeUid
+    }
+
     UserSessionManager.setOnboardingCompleted(context, true)
     cameFromOnboarding = false
     isLoggedIn = true
@@ -400,6 +419,12 @@ fun MainAppNavHost(
             appFlowState = AppFlowState.AUTH
           }
         } else {
+          val prevUid = lastAuthenticatedUid
+          if (!prevUid.isNullOrBlank() && prevUid != user.uid) {
+            clearInMemoryCustomerState()
+            OrderRepository.stopFirestoreSync()
+          }
+          lastAuthenticatedUid = user.uid
           isLoggedIn = true
           fun applyRoleToFlow(resolvedRole: String) {
             val normalized = UserSessionManager.normalizeRole(resolvedRole)

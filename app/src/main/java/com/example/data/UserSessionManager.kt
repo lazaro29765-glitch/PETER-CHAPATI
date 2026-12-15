@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.util.SecurePrefsHelper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -64,6 +65,7 @@ object UserSessionManager {
   private const val KEY_SAVED_PAYMENT_NAME = "saved_payment_name"
   private const val KEY_SAVED_PAYMENT_PROVIDER = "saved_payment_provider"
   private const val KEY_SAVED_PAYMENT_METHODS_JSON = "saved_payment_methods_json"
+  private const val KEY_PAYMENT_OWNER_UID = "payment_owner_uid"
 
   const val ROLE_CUSTOMER = "CUSTOMER"
   const val ROLE_ADMIN = "ADMIN"
@@ -219,9 +221,26 @@ object UserSessionManager {
   ) {
     val resolvedRole = role?.let { normalizeRole(it) }
       ?: if (isWhitelistedAdminEmail(email)) ROLE_ADMIN else ROLE_CUSTOMER
-    val resolvedUid = userId?.takeIf { it.isNotBlank() } ?: getUserId(context)
+    val previousUid = getUserId(context)?.trim().takeIf { !it.isNullOrBlank() }
+    val explicitUid = userId?.trim()?.takeIf { it.isNotBlank() }
+    val isAccountSwitch = previousUid != null && explicitUid != null && previousUid != explicitUid
+    val resolvedUid = explicitUid ?: previousUid
 
     getPrefs(context).edit().apply {
+      if (isAccountSwitch) {
+        // Strict tenant isolation: clear all user-owned local data before writing new user session
+        remove(KEY_CUSTOMER_NAME)
+        remove(KEY_CUSTOMER_PHONE)
+        remove(KEY_USER_PHOTO_URL)
+        remove(KEY_VIEW_AS_CUSTOMER)
+        remove(KEY_ACTIVE_VIEW_MODE)
+        remove(KEY_DISMISSED_ANNOUNCEMENT_ID)
+        remove(KEY_SAVED_PAYMENT_PHONE)
+        remove(KEY_SAVED_PAYMENT_NAME)
+        remove(KEY_SAVED_PAYMENT_PROVIDER)
+        remove(KEY_SAVED_PAYMENT_METHODS_JSON)
+        remove(KEY_PAYMENT_OWNER_UID)
+      }
       putBoolean(KEY_IS_LOGGED_IN, true)
       putString(KEY_CUSTOMER_EMAIL, email.trim())
       if (!fullName.isNullOrBlank()) {
@@ -231,7 +250,7 @@ object UserSessionManager {
         putString(KEY_CUSTOMER_PHONE, phone.trim())
       }
       if (!resolvedUid.isNullOrBlank()) {
-        putString(KEY_USER_ID, resolvedUid.trim())
+        putString(KEY_USER_ID, resolvedUid)
       }
       val cleanPhoto = photoUrl?.trim()?.takeIf { it.isNotBlank() }
       if (cleanPhoto != null) {
@@ -276,9 +295,27 @@ object UserSessionManager {
     }
   }
 
+  private fun purgeMismatchedPaymentMethods(prefs: SharedPreferences) {
+    prefs.edit().apply {
+      remove(KEY_SAVED_PAYMENT_PHONE)
+      remove(KEY_SAVED_PAYMENT_NAME)
+      remove(KEY_SAVED_PAYMENT_PROVIDER)
+      remove(KEY_SAVED_PAYMENT_METHODS_JSON)
+      remove(KEY_PAYMENT_OWNER_UID)
+      apply()
+    }
+  }
+
   fun getSavedPaymentMethods(context: Context): List<SavedPaymentMethod> {
     val prefs = getPrefs(context)
-    val rawJson = prefs.getString(KEY_SAVED_PAYMENT_METHODS_JSON, null)
+    val activeUid = getUserId(context)?.trim().orEmpty()
+    val ownerUid = prefs.getString(KEY_PAYMENT_OWNER_UID, null)?.trim().orEmpty()
+    if (activeUid.isNotBlank() && ownerUid.isNotBlank() && ownerUid != activeUid) {
+      purgeMismatchedPaymentMethods(prefs)
+      return emptyList()
+    }
+
+    val rawJson = SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_METHODS_JSON)
     if (!rawJson.isNullOrBlank()) {
       try {
         val arr = JSONArray(rawJson)
@@ -305,11 +342,11 @@ object UserSessionManager {
     }
 
     // Migrate legacy single saved payment entry if present
-    val legacyPhone = prefs.getString(KEY_SAVED_PAYMENT_PHONE, null)?.trim().orEmpty()
+    val legacyPhone = SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_PHONE)?.trim().orEmpty()
     if (legacyPhone.isNotBlank()) {
-      val legacyName = prefs.getString(KEY_SAVED_PAYMENT_NAME, null)?.trim().orEmpty()
+      val legacyName = SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_NAME)?.trim().orEmpty()
       val legacyNetwork = MobilePaymentNetwork.fromString(
-        prefs.getString(KEY_SAVED_PAYMENT_PROVIDER, null)
+        SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_PROVIDER)
       )
       return listOf(
         SavedPaymentMethod(
@@ -404,44 +441,53 @@ object UserSessionManager {
     }
 
     val primary = methods.firstOrNull { it.isDefault } ?: methods.firstOrNull()
+    val ownerUid = getUserId(context)?.trim().orEmpty()
     getPrefs(context).edit().apply {
-      putString(KEY_SAVED_PAYMENT_METHODS_JSON, arr.toString())
+      SecurePrefsHelper.putEncryptedString(this, KEY_SAVED_PAYMENT_METHODS_JSON, arr.toString())
+      if (ownerUid.isNotBlank()) {
+        putString(KEY_PAYMENT_OWNER_UID, ownerUid)
+      }
       if (primary != null) {
-        putString(KEY_SAVED_PAYMENT_PHONE, primary.phoneNumber)
-        putString(KEY_SAVED_PAYMENT_NAME, primary.accountName)
-        putString(KEY_SAVED_PAYMENT_PROVIDER, primary.network.displayName)
+        SecurePrefsHelper.putEncryptedString(this, KEY_SAVED_PAYMENT_PHONE, primary.phoneNumber)
+        SecurePrefsHelper.putEncryptedString(this, KEY_SAVED_PAYMENT_NAME, primary.accountName)
+        SecurePrefsHelper.putEncryptedString(this, KEY_SAVED_PAYMENT_PROVIDER, primary.network.displayName)
       } else {
         remove(KEY_SAVED_PAYMENT_PHONE)
         remove(KEY_SAVED_PAYMENT_NAME)
         remove(KEY_SAVED_PAYMENT_PROVIDER)
+        if (methods.isEmpty()) {
+          remove(KEY_PAYMENT_OWNER_UID)
+        }
       }
       apply()
     }
   }
 
   fun getSavedPaymentPhone(context: Context): String {
-    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
-      ?: getSavedPaymentMethods(context).firstOrNull()
+    val methods = getSavedPaymentMethods(context)
+    val primary = methods.firstOrNull { it.isDefault } ?: methods.firstOrNull()
     if (primary != null) return primary.phoneNumber
-    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PHONE, null)
-      ?: getPrefs(context).getString(KEY_CUSTOMER_PHONE, null)
+    val prefs = getPrefs(context)
+    return SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_PHONE)
+      ?: prefs.getString(KEY_CUSTOMER_PHONE, null)
       ?: ""
   }
 
   fun getSavedPaymentName(context: Context): String {
-    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
-      ?: getSavedPaymentMethods(context).firstOrNull()
+    val methods = getSavedPaymentMethods(context)
+    val primary = methods.firstOrNull { it.isDefault } ?: methods.firstOrNull()
     if (primary != null) return primary.accountName
-    return getPrefs(context).getString(KEY_SAVED_PAYMENT_NAME, null)
-      ?: getPrefs(context).getString(KEY_CUSTOMER_NAME, null)
+    val prefs = getPrefs(context)
+    return SecurePrefsHelper.getDecryptedString(prefs, KEY_SAVED_PAYMENT_NAME)
+      ?: prefs.getString(KEY_CUSTOMER_NAME, null)
       ?: ""
   }
 
   fun getSavedPaymentProvider(context: Context): String {
-    val primary = getSavedPaymentMethods(context).firstOrNull { it.isDefault }
-      ?: getSavedPaymentMethods(context).firstOrNull()
+    val methods = getSavedPaymentMethods(context)
+    val primary = methods.firstOrNull { it.isDefault } ?: methods.firstOrNull()
     if (primary != null) return primary.network.displayName
-    return getPrefs(context).getString(KEY_SAVED_PAYMENT_PROVIDER, MobilePaymentNetwork.MIXX_BY_YAS.displayName)
+    return SecurePrefsHelper.getDecryptedString(getPrefs(context), KEY_SAVED_PAYMENT_PROVIDER)
       ?: MobilePaymentNetwork.MIXX_BY_YAS.displayName
   }
 
@@ -487,10 +533,12 @@ object UserSessionManager {
       remove(KEY_VIEW_AS_CUSTOMER)
       remove(KEY_ACTIVE_VIEW_MODE)
       remove(KEY_USER_PHOTO_URL)
+      remove(KEY_DISMISSED_ANNOUNCEMENT_ID)
       remove(KEY_SAVED_PAYMENT_PHONE)
       remove(KEY_SAVED_PAYMENT_NAME)
       remove(KEY_SAVED_PAYMENT_PROVIDER)
       remove(KEY_SAVED_PAYMENT_METHODS_JSON)
+      remove(KEY_PAYMENT_OWNER_UID)
       apply()
     }
   }

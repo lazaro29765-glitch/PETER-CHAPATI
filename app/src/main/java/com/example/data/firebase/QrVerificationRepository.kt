@@ -3,6 +3,7 @@ package com.example.data.firebase
 import android.content.Context
 import com.example.data.AuthRepository
 import com.example.model.ActiveOrder
+import com.example.util.FormatUtils
 import com.example.util.QrCodeGenerator
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -15,7 +16,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -168,7 +168,7 @@ class QrVerificationRepository(
     fun formatDateOrdered(createdAt: Timestamp?, fallbackTimeText: String): String {
       val date: Date? = createdAt?.toDate()
       return if (date != null) {
-        SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.US).format(date)
+        FormatUtils.formatDateOrdered(date)
       } else {
         fallbackTimeText.ifBlank { "Recently ordered" }
       }

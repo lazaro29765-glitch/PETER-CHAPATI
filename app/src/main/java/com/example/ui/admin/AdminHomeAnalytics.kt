@@ -3,10 +3,8 @@ package com.example.ui.admin
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
 import com.example.util.FormatUtils
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToLong
 
@@ -66,18 +64,10 @@ object AdminHomeAnalytics {
     timeZone: TimeZone = TimeZone.getDefault()
   ): AdminFinanceSummary {
     val safeMargin = profitMarginPercent.coerceIn(1, 95)
-    val dayKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-      this.timeZone = timeZone
-    }
-    val weekdayFormat = SimpleDateFormat("EEE", Locale.US).apply {
-      this.timeZone = timeZone
-    }
-    val dayNumFormat = SimpleDateFormat("d", Locale.US).apply {
-      this.timeZone = timeZone
-    }
-    val fullDateFormat = SimpleDateFormat("EEE, MMM d", Locale.US).apply {
-      this.timeZone = timeZone
-    }
+    val formatDayKey: (Date) -> String = { date -> FormatUtils.formatIsoDate(date, timeZone) }
+    val formatWeekday: (Date) -> String = { date -> FormatUtils.formatWeekdayShort(date, timeZone) }
+    val formatDayNum: (Date) -> String = { date -> FormatUtils.formatDayOfMonth(date, timeZone) }
+    val formatFullDate: (Date) -> String = { date -> FormatUtils.formatFullShortDate(date, timeZone) }
 
     // Deduplicate across active + past orders by orderNumber, keeping only confirmed/verified/completed revenue
     val revenueByOrder = LinkedHashMap<String, RevenueEvent>()
@@ -115,7 +105,7 @@ object AdminHomeAnalytics {
     val incomeByDay = mutableMapOf<String, Long>()
     val countByDay = mutableMapOf<String, Int>()
     for (event in revenueByOrder.values) {
-      val dateKey = dayKeyFormat.format(Date(event.timestampMillis))
+      val dateKey = formatDayKey(Date(event.timestampMillis))
       incomeByDay[dateKey] = (incomeByDay[dateKey] ?: 0L) + event.amountTzs
       countByDay[dateKey] = (countByDay[dateKey] ?: 0) + 1
     }
@@ -127,7 +117,7 @@ object AdminHomeAnalytics {
       set(Calendar.SECOND, 0)
       set(Calendar.MILLISECOND, 0)
     }
-    val todayKey = dayKeyFormat.format(baseCalendar.time)
+    val todayKey = formatDayKey(baseCalendar.time)
 
     val points = ArrayList<DailyFinancePoint>(range.days)
     for (offset in (range.days - 1) downTo 0) {
@@ -135,7 +125,7 @@ object AdminHomeAnalytics {
         add(Calendar.DAY_OF_YEAR, -offset)
       }
       val date = dayCal.time
-      val dateKey = dayKeyFormat.format(date)
+      val dateKey = formatDayKey(date)
       val dayIncome = incomeByDay[dateKey] ?: 0L
       val dayOrders = countByDay[dateKey] ?: 0
       val dayProfit = ((dayIncome * safeMargin) / 100.0).roundToLong()
@@ -143,10 +133,10 @@ object AdminHomeAnalytics {
       val isToday = dateKey == todayKey
       val shortLabel = when {
         isToday -> "Today"
-        range == FinanceChartRange.SEVEN_DAYS -> weekdayFormat.format(date)
-        else -> dayNumFormat.format(date)
+        range == FinanceChartRange.SEVEN_DAYS -> formatWeekday(date)
+        else -> formatDayNum(date)
       }
-      val fullLabel = if (isToday) "Today (${fullDateFormat.format(date)})" else fullDateFormat.format(date)
+      val fullLabel = if (isToday) "Today (${formatFullDate(date)})" else formatFullDate(date)
 
       points.add(
         DailyFinancePoint(

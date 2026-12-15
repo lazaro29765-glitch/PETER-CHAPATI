@@ -77,12 +77,11 @@ import com.example.ui.theme.CartSoftControlBg
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.viewmodel.AdminCustomersViewModel
 import com.example.util.NetworkConnectivityObserver
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 data class RegisteredCustomerSummary(
@@ -97,6 +96,7 @@ fun AdminCustomersTab(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val customersViewModel: AdminCustomersViewModel = viewModel()
 
   var currentUser by remember {
     mutableStateOf(
@@ -111,9 +111,7 @@ fun AdminCustomersTab(
   var isSigningIn by remember { mutableStateOf(false) }
   var retryTrigger by remember { mutableIntStateOf(0) }
   val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
-  var customersState by remember {
-    mutableStateOf<UiState<List<RegisteredCustomerSummary>>>(UiState.Loading)
-  }
+  val customersState by customersViewModel.customersState.collectAsState()
 
   DisposableEffect(Unit) {
     val auth = try {
@@ -148,48 +146,7 @@ fun AdminCustomersTab(
   }
 
   LaunchedEffect(currentUser?.uid, isAuthorizedOperations, retryTrigger, externalRefreshTrigger) {
-    if (!isAuthorizedOperations) {
-      return@LaunchedEffect
-    }
-    customersState = UiState.Loading
-    val userRepo = FirestoreUserRepository(context)
-    val orderRepo = FirestoreOrderRepository(context)
-
-    combine(
-      userRepo.observeAllUsers(),
-      orderRepo.observeAllOrders()
-    ) { users: List<FirestoreUserProfile>, orders: List<FirestoreOrder> ->
-      val countsByUid = orders
-        .filter { it.userId.isNotBlank() }
-        .groupingBy { it.userId }
-        .eachCount()
-
-      users
-        .map { user ->
-          val key = user.uid.ifBlank { user.id }
-          val resolvedRole = if (UserSessionManager.isWhitelistedAdminEmail(user.email)) {
-            UserSessionManager.ROLE_ADMIN
-          } else {
-            UserSessionManager.normalizeRole(user.role)
-          }
-          RegisteredCustomerSummary(
-            profile = user.copy(role = resolvedRole),
-            totalOrders = countsByUid[key] ?: 0
-          )
-        }
-    }
-      .catch { error ->
-        val firestoreError = generateSequence(error) { it.cause }
-          .filterIsInstance<FirebaseFirestoreException>()
-          .firstOrNull()
-        if (firestoreError == null && error is CancellationException) throw error
-        val rootError = firestoreError ?: error
-        val appError = AppErrorMapper.fromThrowable(rootError, ErrorContext.ADMIN_CUSTOMERS)
-        customersState = UiState.Error(appError.message)
-      }
-      .collect { list ->
-        customersState = if (list.isEmpty()) UiState.Empty else UiState.Success(list)
-      }
+    customersViewModel.startObserving(isAuthorizedOperations)
   }
 
   Column(

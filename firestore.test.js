@@ -100,22 +100,128 @@ test("Unauthenticated user cannot read or write orders or users", async () => {
   );
 });
 
-test("Authenticated user can create, read, and update their own valid order", async () => {
+test("Authenticated user can create, read, submit payment, cancel, or auto-complete own valid order", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
   const orderRef = aliceDb.collection("orders").doc("ORD-PC-1001");
 
-  await assertSucceeds(orderRef.set(validOrderData(ALICE_UID, "ORD-PC-1001")));
+  const pendingOrder = {
+    ...validOrderData(ALICE_UID, "ORD-PC-1001"),
+    status: "PENDING_PAYMENT",
+    paymentStatus: "PENDING",
+  };
+  await assertSucceeds(orderRef.set(pendingOrder));
   await assertSucceeds(orderRef.get());
   await assertSucceeds(
     aliceDb.collection("orders").where("userId", "==", ALICE_UID).get()
   );
+
+  // Customer submits mobile money payment proof
   await assertSucceeds(
     orderRef.update({
+      paymentProvider: "M-Pesa",
+      senderName: "Alice Mushi",
+      senderPhone: "0712345678",
+      status: "PAYMENT_SUBMITTED",
+      paymentStatus: "PENDING_VERIFICATION",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Verified Admin advances order to READY
+  await assertSucceeds(
+    adminDb.collection("orders").doc("ORD-PC-1001").update({
       status: "READY",
+      paymentStatus: "VERIFIED",
       readyTimestamp: 1730000000000,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Customer can auto-complete an order once READY
+  await assertSucceeds(
+    orderRef.update({
+      status: "COMPLETED",
+      dateCompletedMillis: Date.now(),
       updatedAt: new Date(Date.now() - 500),
     })
   );
+});
+
+test("Customer privilege-escalation and payment/total/deletion tampering on orders is blocked", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Customer cannot create an order already marked VERIFIED or PREPARING
+  await assertFails(
+    aliceDb.collection("orders").doc("ORD-FORGE-1").set({
+      ...validOrderData(ALICE_UID, "ORD-FORGE-1"),
+      status: "PREPARING",
+      paymentStatus: "VERIFIED",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("orders").doc("ORD-FORGE-2").set({
+      ...validOrderData(ALICE_UID, "ORD-FORGE-2"),
+      status: "PAYMENT_SUBMITTED",
+      paymentStatus: "VERIFIED",
+    })
+  );
+
+  // Customer cannot create mismatched totalSpent != itemsSubtotal + deliveryFee + serviceFee
+  await assertFails(
+    aliceDb.collection("orders").doc("ORD-FORGE-TOTAL").set({
+      ...validOrderData(ALICE_UID, "ORD-FORGE-TOTAL"),
+      itemsSubtotal: 1200,
+      deliveryFee: 1000,
+      totalSpent: 100,
+    })
+  );
+
+  // Valid customer order created in PAYMENT_SUBMITTED
+  const orderRef = aliceDb.collection("orders").doc("ORD-TAMPER-1");
+  await assertSucceeds(orderRef.set(validOrderData(ALICE_UID, "ORD-TAMPER-1")));
+
+  // Customer cannot self-verify payment, change totalSpent, or jump to PREPARING/READY/COMPLETED
+  await assertFails(
+    orderRef.update({
+      paymentStatus: "VERIFIED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    orderRef.update({
+      status: "PREPARING",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    orderRef.update({
+      totalSpent: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Once Admin accepts & verifies order, customer CANNOT delete it
+  await assertSucceeds(
+    adminDb.collection("orders").doc("ORD-TAMPER-1").update({
+      status: "PREPARING",
+      paymentStatus: "VERIFIED",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(orderRef.delete());
+
+  // Customer CAN delete a separate order while still in PAYMENT_SUBMITTED
+  const deletableRef = aliceDb.collection("orders").doc("ORD-DEL-PRE");
+  await assertSucceeds(deletableRef.set(validOrderData(ALICE_UID, "ORD-DEL-PRE")));
+  await assertSucceeds(deletableRef.delete());
 });
 
 test("Authenticated user cannot query orders without userId owner filter", async () => {

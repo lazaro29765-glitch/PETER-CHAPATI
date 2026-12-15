@@ -114,7 +114,7 @@
         "email": { "type": "string" },
         "fullName": { "type": "string" },
         "phone": { "type": "string" },
-        "role": { "type": "string", "enum": ["CUSTOMER", "STAFF", "DEVELOPER"] },
+        "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN", "STAFF", "DEVELOPER"] },
         "photoUrl": { "type": "string", "description": "Optional Google account profile picture URL" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -127,7 +127,7 @@
       "type": "object",
       "properties": {
         "email": { "type": "string", "description": "Lowercase verified user email address" },
-        "role": { "type": "string", "enum": ["CUSTOMER", "STAFF", "DEVELOPER"] },
+        "role": { "type": "string", "enum": ["CUSTOMER", "ADMIN", "STAFF", "DEVELOPER"] },
         "assignedByUid": { "type": "string", "description": "Developer UID who assigned the role" },
         "assignedByEmail": { "type": "string", "description": "Developer email who assigned the role" },
         "createdAt": { "type": "string", "format": "date-time" },

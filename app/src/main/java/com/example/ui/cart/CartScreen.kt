@@ -116,11 +116,14 @@ import com.example.ui.theme.SecondaryContainer
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.PricingCalculator
+import com.example.ui.viewmodel.CartViewModel
 import com.example.util.FormatUtils
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -430,15 +433,16 @@ fun FilledCartView(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val cartViewModel: CartViewModel = viewModel()
+  val vmState by cartViewModel.uiState.collectAsState()
 
-  val subtotal = cartItems.sumOf { it.totalPrice }
+  val subtotal = PricingCalculator.computeItemsSubtotal(cartItems)
   var fulfillmentType by remember { mutableStateOf(OrderFulfillmentType.DELIVERY) }
 
   // Dine-in Reservation Form State (Evening only, starting from 6:00 PM / 18:00)
   val calendar = remember { Calendar.getInstance() }
-  val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
 
-  var reservationDate by remember { mutableStateOf(dateFormat.format(Date())) }
+  var reservationDate by remember { mutableStateOf(FormatUtils.formatIsoDate(Date())) }
   var reservationTime by remember(initialReservationTime) {
     val resolvedInitial = initialReservationTime?.trim()?.takeIf { it.isNotBlank() } ?: run {
       val nextHour = calendar.get(Calendar.HOUR_OF_DAY) + 1
@@ -449,84 +453,46 @@ fun FilledCartView(
   }
   var specialInstructions by remember { mutableStateOf("") }
 
-  // Delivery pricing defaults to 0 TZS (Free delivery) unless explicitly configured by Admin.
-  val adminFixedDeliveryFee = remember { OrderRepository.getFixedDeliveryFee(context).toLong() }
-  var isDeliveryConfigured by remember { mutableStateOf(true) }
-  var configuredDeliveryFee by remember { mutableStateOf<Long?>(adminFixedDeliveryFee) }
-  var freeThreshold by remember { mutableStateOf<Long?>(null) }
-  var serviceFee by remember { mutableLongStateOf(0L) }
-  var isPaymentConfigured by remember { mutableStateOf(true) }
-  var providerInstructions by remember {
-    mutableStateOf<Map<String, PaymentInstructionDetails>>(emptyMap())
-  }
-
   var settingsRefreshTrigger by remember { mutableIntStateOf(0) }
   var isRefreshing by remember { mutableStateOf(false) }
 
   LaunchedEffect(settingsRefreshTrigger) {
-    val settingsResult = BusinessSettingsRepository(context).getBusinessSettings(
-      forceRefresh = settingsRefreshTrigger > 0
-    )
-    if (settingsResult.isSuccess) {
-      val settings = settingsResult.getOrNull()
-      if (settings != null && settings.deliveryPricing.isConfigured) {
-        isDeliveryConfigured = true
-        if (settings.deliveryPricing.baseDeliveryFee != null) {
-          configuredDeliveryFee = settings.deliveryPricing.baseDeliveryFee
-        }
-        if (settings.deliveryPricing.freeDeliveryThreshold != null) {
-          freeThreshold = settings.deliveryPricing.freeDeliveryThreshold
-        }
-      } else {
-        isDeliveryConfigured = true
-        configuredDeliveryFee = OrderRepository.getFixedDeliveryFee(context).toLong()
-      }
-
-      if (settings != null && settings.isPaymentConfigured) {
-        isPaymentConfigured = true
-        providerInstructions = settings.paymentProviders
-      } else {
-        isPaymentConfigured = true
-      }
-
-      if (settings != null && settings.serviceFeeEnabled) {
-        serviceFee = settings.serviceFeeAmount
-      }
-    } else {
-      isDeliveryConfigured = true
-      configuredDeliveryFee = OrderRepository.getFixedDeliveryFee(context).toLong()
-      isPaymentConfigured = true
-    }
+    cartViewModel.loadBusinessSettings(forceRefresh = settingsRefreshTrigger > 0)
   }
 
-  val effectiveDeliveryFee = if (fulfillmentType == OrderFulfillmentType.DELIVERY) {
-    val baseFee = configuredDeliveryFee ?: OrderRepository.getFixedDeliveryFee(context).toLong()
-    val threshold = freeThreshold
-    if (threshold != null && threshold > 0 && subtotal >= threshold) {
-      0L
-    } else {
-      baseFee
-    }
-  } else {
-    0L
-  }
+  val configuredDeliveryFee = vmState.configuredDeliveryFee ?: OrderRepository.getFixedDeliveryFee(context).toLong()
+  val freeThreshold = vmState.freeThreshold
+  val serviceFee = vmState.serviceFee
+  val isDeliveryConfigured = vmState.isDeliveryConfigured
+  val isPaymentConfigured = vmState.isPaymentConfigured
+  val providerInstructions = vmState.providerInstructions
 
-  val total = subtotal + effectiveDeliveryFee + serviceFee
+  val effectiveDeliveryFee = PricingCalculator.computeEffectiveDeliveryFee(
+    isDelivery = fulfillmentType == OrderFulfillmentType.DELIVERY,
+    configuredBaseFee = configuredDeliveryFee.toInt(),
+    freeDeliveryThreshold = freeThreshold?.toInt(),
+    itemsSubtotal = subtotal
+  ).toLong()
+
+  val total = PricingCalculator.computeTotal(
+    itemsSubtotal = subtotal,
+    deliveryFee = effectiveDeliveryFee.toInt(),
+    serviceFee = serviceFee.toInt()
+  ).toLong()
 
   // Payment / Checkout View State
   var showPaymentModal by remember { mutableStateOf(false) }
   var selectedProvider by remember { mutableStateOf<MobilePaymentProvider?>(null) }
   var senderPhoneInput by remember { mutableStateOf("") }
   var senderNameInput by remember { mutableStateOf("") }
-  var isSubmitting by remember { mutableStateOf(false) }
-  var submissionError by remember { mutableStateOf<String?>(null) }
-  var submissionErrorIsNetwork by remember { mutableStateOf(false) }
+  val isSubmitting = vmState.isSubmitting
+  val submissionError = vmState.submissionError
+  val submissionErrorIsNetwork = vmState.submissionErrorIsNetwork
   val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
 
   LaunchedEffect(isInternetAvailable) {
-    if (isInternetAvailable && submissionErrorIsNetwork) {
-      submissionError = null
-      submissionErrorIsNetwork = false
+    if (isInternetAvailable) {
+      cartViewModel.clearError(onlyIfNetworkError = true)
     }
   }
 
@@ -536,7 +502,7 @@ fun FilledCartView(
       context,
       { _, year, month, dayOfMonth ->
         val c = Calendar.getInstance().apply { set(year, month, dayOfMonth) }
-        reservationDate = dateFormat.format(c.time)
+        reservationDate = FormatUtils.formatIsoDate(c.time)
       },
       calendar.get(Calendar.YEAR),
       calendar.get(Calendar.MONTH),
@@ -555,9 +521,11 @@ fun FilledCartView(
         val selected = String.format(Locale.US, "%02d:%02d", hourOfDay, minute)
         reservationTime = selected
         if (!isValidEveningReservationTime(selected)) {
-          submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later."
+          cartViewModel.setValidationError(
+            "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later."
+          )
         } else {
-          submissionError = null
+          cartViewModel.clearError()
         }
       },
       pickerInitialHour,
@@ -567,8 +535,7 @@ fun FilledCartView(
   }
 
   fun handleProceedToPayment() {
-    submissionError = null
-    submissionErrorIsNetwork = false
+    cartViewModel.clearError()
 
     val savedPhone = com.example.data.UserSessionManager.getSavedPaymentPhone(context)
     val savedName = com.example.data.UserSessionManager.getSavedPaymentName(context)
@@ -584,93 +551,24 @@ fun FilledCartView(
   }
 
   fun handleConfirmOrderWithPayment() {
-    submissionErrorIsNetwork = false
-    if (fulfillmentType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
-      submissionError = "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
-      return
-    }
-
-    val chosenProvider = selectedProvider
-    if (chosenProvider == null) {
-      submissionError = "Please select a payment option above"
-      return
-    }
-
-    if (!isPaymentConfigured) {
-      submissionError = "Official payment accounts are currently awaiting owner verification. Please try again once verified."
-      return
-    }
-
-    val trimmedPhone = senderPhoneInput.trim()
-    if (trimmedPhone.length < 7) {
-      submissionError = "Please enter the mobile number used to send the payment (e.g. 07XXXXXXXX)"
-      return
-    }
-
-    val trimmedSender = senderNameInput.trim()
-    if (trimmedSender.length < 3) {
-      submissionError = "Please enter your full name as registered on your mobile money account"
-      return
-    }
-
-    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
-      submissionErrorIsNetwork = true
-      submissionError = "You appear to be offline. Connect to the internet to complete payment and place your order."
-      return
-    }
-
-    // Save payment details for future checkouts and settings
-    com.example.data.UserSessionManager.savePaymentMethod(context, trimmedPhone, trimmedSender)
-
-    isSubmitting = true
-    submissionError = null
-
-    coroutineScope.launch {
-      val newActiveOrder = ActiveOrder(
-        orderId = "",
-        orderNumber = "",
-        refNumber = "",
-        orderedTime = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()),
-        status = "PAYMENT_SUBMITTED",
-        items = cartItems.toList(),
-        itemsSubtotal = subtotal,
-        deliveryFee = effectiveDeliveryFee.toInt(),
-        serviceFee = serviceFee.toInt(),
-        totalSpent = total.toInt(),
-        fulfillmentType = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "DELIVERY" else "DINE_IN",
-        deliveryAddress = null,
-        deliveryDirections = null,
-        reservationDate = reservationDate.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
-        reservationTime = reservationTime.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
-        partySize = null,
-        specialInstructions = specialInstructions.trim().takeIf { it.isNotBlank() },
-        paymentProvider = chosenProvider.lipaTitle,
-        senderPhone = trimmedPhone,
-        senderName = trimmedSender,
-        paymentStatus = "PENDING_VERIFICATION"
-      )
-
-      val orderResult = OrderRepository.createAndSubmitOrder(context, newActiveOrder)
-      isSubmitting = false
-
-      if (orderResult.isFailure) {
-        val mapped = AppErrorMapper.fromThrowable(orderResult.exceptionOrNull(), ErrorContext.CHECKOUT)
-        submissionError = mapped.message
-        submissionErrorIsNetwork = mapped.category == ErrorCategory.NETWORK ||
-          !NetworkConnectivityObserver.isNetworkAvailable(context)
-        return@launch
+    cartViewModel.submitOrder(
+      cartItems = cartItems,
+      fulfillmentType = fulfillmentType,
+      reservationDate = reservationDate,
+      reservationTime = reservationTime,
+      specialInstructions = specialInstructions,
+      selectedProvider = selectedProvider,
+      senderPhoneInput = senderPhoneInput,
+      senderNameInput = senderNameInput,
+      subtotal = subtotal,
+      effectiveDeliveryFee = effectiveDeliveryFee,
+      serviceFee = serviceFee,
+      total = total,
+      onSuccess = { finalizedOrder ->
+        showPaymentModal = false
+        onOrderCreated(finalizedOrder)
       }
-
-      val submission = orderResult.getOrThrow()
-      val finalizedOrder = newActiveOrder.copy(
-        orderId = submission.orderId,
-        orderNumber = submission.orderNumber,
-        refNumber = submission.orderNumber
-      )
-
-      showPaymentModal = false
-      onOrderCreated(finalizedOrder)
-    }
+    )
   }
 
   val totalItemCount = cartItems.sumOf { it.quantity }
@@ -830,10 +728,7 @@ fun FilledCartView(
                     title = if (showNetwork) "No Internet Connection" else "Unable to Continue",
                     isNetworkError = showNetwork,
                     onDismiss = if (submissionError != null) {
-                      {
-                        submissionError = null
-                        submissionErrorIsNetwork = false
-                      }
+                      { cartViewModel.clearError() }
                     } else {
                       null
                     },
@@ -998,12 +893,12 @@ fun FilledCartView(
         fulfillmentType = fulfillmentType,
         onFulfillmentTypeChange = { nextType ->
           fulfillmentType = nextType
-          submissionError = if (nextType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
-            "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+          if (nextType == OrderFulfillmentType.DINE_IN && !isValidEveningReservationTime(reservationTime)) {
+            cartViewModel.setValidationError(
+              "Reserve time starts from 6:00 PM in the evening. Please select 6:00 PM or later to proceed."
+            )
           } else if (submissionError?.contains("6:00 PM", ignoreCase = true) == true) {
-            null
-          } else {
-            submissionError
+            cartViewModel.clearError()
           }
         },
         reservationDate = reservationDate,
@@ -1017,7 +912,7 @@ fun FilledCartView(
         onSelectProvider = { provider ->
           selectedProvider = provider
           if (submissionError?.contains("payment", ignoreCase = true) == true) {
-            submissionError = null
+            cartViewModel.clearError()
           }
         },
         senderPhoneInput = senderPhoneInput,
@@ -1028,10 +923,7 @@ fun FilledCartView(
         isInternetAvailable = isInternetAvailable,
         submissionError = submissionError,
         submissionErrorIsNetwork = submissionErrorIsNetwork,
-        onDismissError = {
-          submissionError = null
-          submissionErrorIsNetwork = false
-        },
+        onDismissError = { cartViewModel.clearError() },
         onSubmitOrder = { handleConfirmOrderWithPayment() },
         onBack = { if (!isSubmitting) showPaymentModal = false }
       )

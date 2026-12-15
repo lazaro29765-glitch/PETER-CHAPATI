@@ -114,7 +114,7 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
   }
 
   @Test
-  fun crossUserOrderUpdate_otherAuthenticatedUser_failsWithPermissionDenied() = runBlocking {
+  fun crossUserOrderAccess_otherAuthenticatedUser_failsWithPermissionDenied() = runBlocking {
     signInTestUser("alice.cross@example.com")
     val aliceRepo = FirestoreOrderRepository(firestore, auth)
     val submission = withTimeout(DEFAULT_TIMEOUT_MS) {
@@ -123,26 +123,55 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
 
     signInTestUser("bob.cross@example.com")
     val bobRepo = FirestoreOrderRepository(firestore, auth)
+
+    // Cross-user direct document read denied
+    val bobReadResult = runCatching {
+      withTimeout(DEFAULT_TIMEOUT_MS) {
+        firestore.collection(FirestoreOrderRepository.COLLECTION_ORDERS)
+          .document(submission.orderId)
+          .get()
+          .awaitResult()
+      }
+    }
+    assertTrue("Expected cross-user read to fail", bobReadResult.isFailure)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      bobReadResult.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
+
+    // Cross-user update denied
     val bobUpdateResult = withTimeout(DEFAULT_TIMEOUT_MS) {
       bobRepo.updateOrderStatus(submission.orderId, newStatus = "COMPLETED")
     }
     assertTrue("Expected cross-user update to fail", bobUpdateResult.isFailure)
-    val firestoreException = bobUpdateResult.exceptionOrNull()?.unwrapFirestoreException()
-    assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      bobUpdateResult.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
+
+    // Cross-user delete denied
+    val bobDeleteResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      bobRepo.deleteOrder(submission.orderId)
+    }
+    assertTrue("Expected cross-user delete to fail", bobDeleteResult.isFailure)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      bobDeleteResult.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
   }
 
   @Test
-  fun submitPaymentAndCompleteOrder_authenticatedOwner_succeedsUnderRules() = runBlocking {
+  fun submitPaymentAndAdminApproval_enforcesPaymentSecurityUnderRules() = runBlocking {
     signInTestUser("alice.lifecycle@example.com")
-    val repo = FirestoreOrderRepository(firestore, auth)
+    val customerRepo = FirestoreOrderRepository(firestore, auth)
 
     val submission = withTimeout(DEFAULT_TIMEOUT_MS) {
-      repo.createOrder(buildSampleOrder("").copy(status = "PENDING_PAYMENT", paymentStatus = "PENDING"))
+      customerRepo.createOrder(buildSampleOrder("").copy(status = "PENDING_PAYMENT", paymentStatus = "PENDING"))
         .getOrThrow()
     }
 
     val payResult = withTimeout(DEFAULT_TIMEOUT_MS) {
-      repo.submitOrderPayment(
+      customerRepo.submitOrderPayment(
         orderNumber = submission.orderId,
         provider = "Lipa Namba Mixx by Yas",
         senderPhone = "+255712345678",
@@ -151,15 +180,53 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
     }
     assertTrue("Expected submitOrderPayment to succeed: ${payResult.exceptionOrNull()}", payResult.isSuccess)
 
-    val completeResult = withTimeout(DEFAULT_TIMEOUT_MS) {
-      repo.updateOrderStatus(
+    // Customer MUST NOT be able to self-verify payment or force COMPLETED before READY
+    val customerTamperResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      customerRepo.updateOrderStatus(
         orderNumber = submission.orderId,
         newStatus = "COMPLETED",
         newPaymentStatus = "VERIFIED",
         readyTimestamp = System.currentTimeMillis()
       )
     }
-    assertTrue("Expected updateOrderStatus(COMPLETED) to succeed: ${completeResult.exceptionOrNull()}", completeResult.isSuccess)
+    assertTrue("Expected customer self-verification/tamper to fail", customerTamperResult.isFailure)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      customerTamperResult.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
+
+    // Verified Admin marks order READY with VERIFIED payment
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val adminRepo = FirestoreOrderRepository(firestore, auth)
+    val adminReadyResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      adminRepo.updateOrderStatus(
+        orderNumber = submission.orderId,
+        newStatus = "READY",
+        newPaymentStatus = "VERIFIED",
+        readyTimestamp = System.currentTimeMillis()
+      )
+    }
+    assertTrue("Expected verified Admin READY transition to succeed: ${adminReadyResult.exceptionOrNull()}", adminReadyResult.isSuccess)
+
+    // Customer delete once accepted/READY is denied
+    signInTestUser("alice.lifecycle@example.com")
+    val deleteReadyResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      customerRepo.deleteOrder(submission.orderId)
+    }
+    assertTrue("Expected customer delete of READY order to fail", deleteReadyResult.isFailure)
+    assertEquals(
+      FirebaseFirestoreException.Code.PERMISSION_DENIED,
+      deleteReadyResult.exceptionOrNull()?.unwrapFirestoreException()?.code
+    )
+
+    // Customer auto-completes once READY
+    val completeResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      customerRepo.updateOrderStatus(
+        orderNumber = submission.orderId,
+        newStatus = "COMPLETED"
+      )
+    }
+    assertTrue("Expected READY -> COMPLETED auto-expiration to succeed: ${completeResult.exceptionOrNull()}", completeResult.isSuccess)
   }
 
   @Test

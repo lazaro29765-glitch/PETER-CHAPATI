@@ -16,6 +16,7 @@ import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.UiState
 import com.example.data.firebase.awaitResult
 import com.example.data.firebase.handleFirestoreError
+import com.example.domain.OrderPolicy
 import com.example.model.ActiveOrder
 import com.example.model.PastOrder
 import com.example.util.NetworkConnectivityObserver
@@ -23,8 +24,6 @@ import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -178,11 +177,11 @@ object OrderRepository {
 
         snapshot?.documents?.forEach { doc ->
           val firestoreOrder = doc.toObject(FirestoreOrder::class.java) ?: return@forEach
-          val upperStatus = firestoreOrder.status.trim().uppercase(java.util.Locale.US)
-          val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(java.util.Locale.US)
+          val upperStatus = firestoreOrder.status.trim().uppercase(Locale.US)
+          val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(Locale.US)
           when {
             upperStatus == "COMPLETED" -> pastList.add(firestoreOrder.toPastOrder())
-            upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED" ->
+            OrderPolicy.isTerminalCancelledOrRejected(upperStatus, upperPayment) ->
               cancelledList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
             else -> activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
           }
@@ -363,11 +362,11 @@ object OrderRepository {
 
       snapshot.documents.forEach { doc ->
         val firestoreOrder = doc.toObject(FirestoreOrder::class.java) ?: return@forEach
-        val upperStatus = firestoreOrder.status.trim().uppercase(java.util.Locale.US)
-        val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(java.util.Locale.US)
+        val upperStatus = firestoreOrder.status.trim().uppercase(Locale.US)
+        val upperPayment = firestoreOrder.paymentStatus.trim().uppercase(Locale.US)
         when {
           upperStatus == "COMPLETED" -> pastList.add(firestoreOrder.toPastOrder())
-          upperStatus in listOf("CANCELLED", "REJECTED") || upperPayment == "REJECTED" ->
+          OrderPolicy.isTerminalCancelledOrRejected(upperStatus, upperPayment) ->
             cancelledList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
           else -> activeList.add(firestoreOrder.toActiveOrder(MenuRepository::getImageResForCode))
         }
@@ -614,13 +613,7 @@ object OrderRepository {
   fun checkAndExpireReadyOrders(context: Context) {
     val current = _activeOrdersFlow.value
     val now = System.currentTimeMillis()
-    val fiveMinutesMs = 5 * 60 * 1000L
-
-    val expired = current.filter { order ->
-      order.status in listOf("READY", "OUT_FOR_DELIVERY") &&
-        order.readyTimestamp != null &&
-        (now - order.readyTimestamp) >= fiveMinutesMs
-    }
+    val expired = current.filter { order -> OrderPolicy.isReadyOrderExpired(order, now) }
 
     if (expired.isNotEmpty()) {
       for (order in expired) {
@@ -690,9 +683,7 @@ object OrderRepository {
       dateCompletedMillis = System.currentTimeMillis(),
       totalAmountTzs = order.totalSpent,
       items = order.items,
-      customerName = order.senderName?.takeIf { it.isNotBlank() }
-        ?: com.example.data.UserSessionManager.getCustomerName(context, "").takeIf { it != "Valued Customer" }
-        ?: ""
+      customerName = resolveCompletedOrderCustomerName(context, order)
     )
     val pastList = _pastOrdersFlow.value.toMutableList()
     pastList.removeAll { it.id == resolvedDocId || it.orderNumber == order.orderNumber }
@@ -771,45 +762,26 @@ object OrderRepository {
     }
   }
 
+  private fun resolveCompletedOrderCustomerName(context: Context, order: ActiveOrder): String {
+    val senderName = order.senderName?.trim().orEmpty()
+    if (senderName.isNotBlank()) return senderName
+
+    val currentUser = AuthRepository.getCurrentUser()
+    val sessionUid = currentUser?.uid ?: UserSessionManager.getUserId(context)?.trim().orEmpty()
+    val isOperatingAsAdmin = AuthRepository.isOperatingInAdminMode(context, currentUser) ||
+      (UserSessionManager.isAdmin(context) && !UserSessionManager.isViewingAsCustomer(context))
+    val isDifferentUser = order.userId.isNotBlank() && (sessionUid.isBlank() || order.userId != sessionUid)
+    if (isOperatingAsAdmin || isDifferentUser) {
+      return ""
+    }
+    return UserSessionManager.getCustomerName(context, "").takeIf { it != "Valued Customer" } ?: ""
+  }
+
   fun canDeletePlacedOrder(
     order: ActiveOrder,
     nowMillis: Long = currentTimeMillisProvider()
   ): Boolean {
-    val upperStatus = order.status.trim().uppercase(Locale.US)
-    val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
-    if (upperStatus in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED", "REJECTED") ||
-      upperPayment == "REJECTED"
-    ) {
-      return false
-    }
-
-    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-    val scheduledDateStr = order.reservationDate?.trim().orEmpty()
-    if (scheduledDateStr.isNotEmpty()) {
-      val parsedTarget = runCatching {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(scheduledDateStr)
-      }.getOrNull()
-      if (parsedTarget != null) {
-        val todayStart = (nowCal.clone() as Calendar).apply {
-          set(Calendar.HOUR_OF_DAY, 0)
-          set(Calendar.MINUTE, 0)
-          set(Calendar.SECOND, 0)
-          set(Calendar.MILLISECOND, 0)
-        }
-        val targetStart = Calendar.getInstance().apply {
-          time = parsedTarget
-          set(Calendar.HOUR_OF_DAY, 0)
-          set(Calendar.MINUTE, 0)
-          set(Calendar.SECOND, 0)
-          set(Calendar.MILLISECOND, 0)
-        }
-        if (targetStart.after(todayStart)) {
-          return true
-        }
-      }
-    }
-
-    return nowCal.get(Calendar.HOUR_OF_DAY) < DELETE_CUTOFF_HOUR_24
+    return OrderPolicy.canDeletePlacedOrder(order, nowMillis)
   }
 
   suspend fun deletePlacedOrder(

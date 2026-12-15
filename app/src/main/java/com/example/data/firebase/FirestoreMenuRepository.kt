@@ -90,17 +90,23 @@ class FirestoreMenuRepository(
   }
 
   suspend fun upsertMenuItem(item: MenuItem): Result<MenuItem> {
+    val code = item.id.trim()
+    if (!com.example.domain.InputValidator.isValidDocumentId(code)) {
+      return Result.failure(IllegalArgumentException("Invalid menu item code."))
+    }
     return try {
-      val code = item.id.trim()
-      val payload = hashMapOf<String, Any?>(
-        "code" to code,
-        "title" to item.name.trim(),
-        "subtitle" to item.subtitle.trim(),
-        "basePrice" to item.priceTzs.toLong(),
-        "displayOrder" to item.displayOrder,
-        "isAvailable" to item.isAvailable,
-        "imageUrl" to item.imageUrl?.takeIf { it.isNotBlank() }
-      )
+      val cleanTitle = com.example.domain.InputValidator.sanitizeSingleLine(item.name, 120)
+      val cleanSubtitle = com.example.domain.InputValidator.sanitizeSingleLine(item.subtitle, 240)
+      val cleanImageUrl = item.imageUrl?.trim()?.takeIf { it.isNotBlank() }?.take(1000)
+      val payload = buildMap<String, Any> {
+        put("code", code)
+        put("title", cleanTitle)
+        put("subtitle", cleanSubtitle)
+        put("basePrice", item.priceTzs.coerceAtLeast(0).toLong())
+        put("displayOrder", item.displayOrder.coerceAtLeast(0))
+        put("isAvailable", item.isAvailable)
+        cleanImageUrl?.let { put("imageUrl", it) }
+      }
       db.collection(COLLECTION_MENU_ITEMS)
         .document(code)
         .set(payload, SetOptions.merge())

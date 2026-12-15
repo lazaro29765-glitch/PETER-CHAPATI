@@ -90,9 +90,11 @@ import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
 import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.firebase.QrVerificationOutcome
 import com.example.data.firebase.QrVerificationRepository
 import com.example.data.firebase.UiState
+import com.example.ui.viewmodel.AdminDashboardViewModel
 import com.example.model.ActiveOrder
 import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppInlineErrorBanner
@@ -146,22 +148,21 @@ fun AdminDashboardScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val dashboardViewModel: AdminDashboardViewModel = viewModel()
   var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
   var showQrScanner by remember { mutableStateOf(false) }
   var showModePicker by remember { mutableStateOf(false) }
   var isRefreshing by remember { mutableStateOf(false) }
   var customerRefreshTrigger by remember { mutableIntStateOf(0) }
-  val liveOrders by OrderRepository.activeOrdersFlow.collectAsState()
-  val pastOrders by OrderRepository.pastOrdersFlow.collectAsState()
-  val ordersUiState by OrderRepository.ordersUiState.collectAsState()
-  val ordersAppError by OrderRepository.ordersAppError.collectAsState()
+  val liveOrders by dashboardViewModel.liveOrders.collectAsState()
+  val pastOrders by dashboardViewModel.pastOrders.collectAsState()
+  val ordersUiState by dashboardViewModel.ordersUiState.collectAsState()
+  val ordersAppError by dashboardViewModel.ordersAppError.collectAsState()
   val isInternetAvailable by NetworkConnectivityObserver.rememberIsInternetAvailable()
-  var actionError by remember { mutableStateOf<AppError?>(null) }
+  val actionError by dashboardViewModel.actionError.collectAsState()
 
   LaunchedEffect(isInternetAvailable) {
-    if (isInternetAvailable && actionError?.category == ErrorCategory.NETWORK) {
-      actionError = null
-    }
+    dashboardViewModel.clearNetworkErrorIfConnected(isInternetAvailable)
   }
   val modePickerBlurRadius by animateDpAsState(
     targetValue = if (showModePicker) 20.dp else 0.dp,
@@ -174,27 +175,12 @@ fun AdminDashboardScreen(
     withContext(Dispatchers.IO) {
       StorefrontConfigRepository.initLocalCacheIfNeeded(context)
     }
-    if (!skipRepositoryInitForTest) {
-      OrderRepository.initIfNeeded(context)
-      MenuRepository.startRealtimeSync(context)
-      StorefrontConfigRepository.startRealtimeSync(context)
-    }
+    dashboardViewModel.initializeAdminSync(skipRepositoryInitForTest)
   }
 
-  // Ensure opaque verification QR tokens exist for all approved/payment-verified orders
+  // Ensure opaque verification QR tokens exist (deduplicated per order status signature)
   LaunchedEffect(liveOrders) {
-    val approvedOrders = liveOrders.filter {
-      com.example.data.firebase.OrderQrEligibility.isEligibleForAdminVerification(
-        it.status,
-        it.paymentStatus
-      ) && it.userId.isNotBlank()
-    }
-    if (approvedOrders.isNotEmpty()) {
-      val qrRepo = QrVerificationRepository(context)
-      for (order in approvedOrders) {
-        qrRepo.ensureOrderQrTokenAsAdmin(order)
-      }
-    }
+    dashboardViewModel.ensureQrTokensForEligibleOrders(liveOrders)
   }
 
   fun performOrderUpdate(
@@ -204,31 +190,13 @@ fun AdminDashboardScreen(
     rejectionReason: String? = null,
     onSuccessFeedback: () -> Unit
   ) {
-    actionError = null
-    if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
-      actionError = AppError(
-        title = "No Internet Connection",
-        message = "Connect to the internet to confirm or update customer orders.",
-        category = ErrorCategory.NETWORK,
-        actionLabel = "Dismiss",
-        canRetry = false
-      )
-      return
-    }
-    coroutineScope.launch {
-      val result = OrderRepository.updateOrderStatusWithResult(
-        context = context,
-        orderNumber = order.orderId.ifBlank { order.orderNumber },
-        newStatus = newStatus,
-        newPaymentStatus = newPaymentStatus,
-        rejectionReason = rejectionReason
-      )
-      result.onSuccess {
-        onSuccessFeedback()
-      }.onFailure { throwable ->
-        actionError = AppErrorMapper.fromThrowable(throwable, ErrorContext.ADMIN_ORDERS)
-      }
-    }
+    dashboardViewModel.performOrderUpdate(
+      order = order,
+      newStatus = newStatus,
+      newPaymentStatus = newPaymentStatus,
+      rejectionReason = rejectionReason,
+      onSuccessFeedback = onSuccessFeedback
+    )
   }
 
   if (showQrScanner) {
@@ -312,12 +280,12 @@ fun AdminDashboardScreen(
           }
         }
 
-        if (actionError != null) {
+        actionError?.let { currentError ->
           AppInlineErrorBanner(
-            title = actionError!!.title,
-            message = actionError!!.message,
-            isNetworkError = actionError!!.category == ErrorCategory.NETWORK,
-            onDismiss = { actionError = null },
+            title = currentError.title,
+            message = currentError.message,
+            isNetworkError = currentError.category == ErrorCategory.NETWORK,
+            onDismiss = { dashboardViewModel.dismissActionError() },
             testTag = "admin_action_error_banner",
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
           )
@@ -350,7 +318,7 @@ fun AdminDashboardScreen(
                     ordersUiState = ordersUiState,
                     ordersAppError = ordersAppError,
                     isInternetAvailable = isInternetAvailable,
-                    onRetrySync = { OrderRepository.retrySync(context) },
+                    onRetrySync = { dashboardViewModel.retryOrdersSync() },
                     onAcceptOrder = { order ->
                       performOrderUpdate(
                         order = order,

@@ -892,24 +892,15 @@ object StorefrontConfigRepository {
     return "${candidate}_$suffix"
   }
 
-  private fun isFirebaseInitialized(context: Context): Boolean {
-    return try {
-      FirebaseApp.getApps(context).isNotEmpty()
-    } catch (_: Exception) {
-      false
-    }
-  }
+  private fun isFirebaseInitialized(context: Context): Boolean = FirebaseClient.isInitialized(context)
 
-  private fun isFirebaseSignedIn(context: Context): Boolean {
-    return try {
-      if (FirebaseApp.getApps(context).isNotEmpty()) {
-        FirebaseClient.getAuth().currentUser != null
-      } else {
-        false
-      }
-    } catch (_: Exception) {
-      false
-    }
+  private fun isFirebaseSignedIn(context: Context): Boolean = FirebaseClient.isSignedIn(context)
+
+  fun stopRealtimeSync() {
+    bannerListener?.remove()
+    bannerListener = null
+    announcementListener?.remove()
+    announcementListener = null
   }
 
   fun setInMemoryBannersForTest(banners: List<PromoBannerConfig>) {
@@ -923,10 +914,7 @@ object StorefrontConfigRepository {
   }
 
   fun resetForTest() {
-    bannerListener?.remove()
-    bannerListener = null
-    announcementListener?.remove()
-    announcementListener = null
+    stopRealtimeSync()
     localCacheLoaded = false
     _promoBannersFlow.value = DEFAULT_PROMO_BANNERS
     _activeAnnouncementFlow.value = null

@@ -126,21 +126,20 @@ class FirestoreUserRepository(
       }
       assignmentRef.set(payload, SetOptions.merge()).awaitResult()
 
-      // Best-effort sync to existing registered user profile(s) matching this email
+      // Best-effort sync to existing registered user profile(s) matching this email without full collection scan
       try {
-        val usersSnap = db.collection(COLLECTION_USERS).get().awaitResult()
-        usersSnap.documents
-          .filter { doc ->
-            doc.getString("email")?.trim()?.equals(cleanEmail, ignoreCase = true) == true
-          }
-          .forEach { userDoc ->
-            userDoc.reference.update(
-              mapOf(
-                "role" to normalizedRole,
-                "updatedAt" to FieldValue.serverTimestamp()
-              )
-            ).awaitResult()
-          }
+        val usersSnap = db.collection(COLLECTION_USERS)
+          .whereEqualTo("email", cleanEmail)
+          .get()
+          .awaitResult()
+        usersSnap.documents.forEach { userDoc ->
+          userDoc.reference.update(
+            mapOf(
+              "role" to normalizedRole,
+              "updatedAt" to FieldValue.serverTimestamp()
+            )
+          ).awaitResult()
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -172,19 +171,18 @@ class FirestoreUserRepository(
     return try {
       assignmentRef.delete().awaitResult()
       try {
-        val usersSnap = db.collection(COLLECTION_USERS).get().awaitResult()
-        usersSnap.documents
-          .filter { doc ->
-            doc.getString("email")?.trim()?.equals(cleanEmail, ignoreCase = true) == true
-          }
-          .forEach { userDoc ->
-            userDoc.reference.update(
-              mapOf(
-                "role" to UserSessionManager.ROLE_CUSTOMER,
-                "updatedAt" to FieldValue.serverTimestamp()
-              )
-            ).awaitResult()
-          }
+        val usersSnap = db.collection(COLLECTION_USERS)
+          .whereEqualTo("email", cleanEmail)
+          .get()
+          .awaitResult()
+        usersSnap.documents.forEach { userDoc ->
+          userDoc.reference.update(
+            mapOf(
+              "role" to UserSessionManager.ROLE_CUSTOMER,
+              "updatedAt" to FieldValue.serverTimestamp()
+            )
+          ).awaitResult()
+        }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

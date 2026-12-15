@@ -1,9 +1,8 @@
 package com.example.ui.cart
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import com.example.util.ClipboardUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -540,8 +539,7 @@ fun CheckoutView(
 
                     Surface(
                       onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Payment Number", companyPayNumber))
+                        ClipboardUtils.copyText(context, "Payment Number", companyPayNumber)
                         copied = true
                       },
                       shape = RoundedCornerShape(9999.dp),
