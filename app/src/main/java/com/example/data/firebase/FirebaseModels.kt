@@ -71,6 +71,34 @@ data class CustomerAnnouncement(
   val publishedAtMillis: Long = 0L
 )
 
+@IgnoreExtraProperties
+data class ContactInfo(
+  val supportEmail: String = DEFAULT_SUPPORT_EMAIL,
+  val supportPhone: String = DEFAULT_SUPPORT_PHONE
+) {
+  fun normalizedWhatsAppDigits(): String {
+    val digits = supportPhone.filter { it.isDigit() }
+    return when {
+      digits.isEmpty() -> DEFAULT_WHATSAPP_DIGITS
+      digits.startsWith("0") && digits.length >= 9 -> "255${digits.drop(1)}"
+      else -> digits
+    }
+  }
+
+  fun normalizedDialUri(): String {
+    val clean = supportPhone.trim()
+    if (clean.isEmpty()) return "tel:+$DEFAULT_WHATSAPP_DIGITS"
+    val waDigits = normalizedWhatsAppDigits()
+    return "tel:+$waDigits"
+  }
+
+  companion object {
+    const val DEFAULT_SUPPORT_EMAIL = "support@peterchapati.co.tz"
+    const val DEFAULT_SUPPORT_PHONE = "+255 754 000 111"
+    const val DEFAULT_WHATSAPP_DIGITS = "255754000111"
+  }
+}
+
 data class BusinessSettings(
   val deliveryPricing: BusinessDeliverySettings = BusinessDeliverySettings(),
   val isPaymentConfigured: Boolean = false,
@@ -79,7 +107,8 @@ data class BusinessSettings(
   val serviceFeeAmount: Long = 0L,
   val profitMarginPercent: Int = 35,
   val promoBanners: List<PromoBannerConfig> = emptyList(),
-  val customerAnnouncement: CustomerAnnouncement? = null
+  val customerAnnouncement: CustomerAnnouncement? = null,
+  val contactInfo: ContactInfo = ContactInfo()
 )
 
 @IgnoreExtraProperties
@@ -232,7 +261,8 @@ data class FirestoreMenuItem(
   @get:PropertyName("isAvailable")
   @PropertyName("isAvailable")
   val isAvailable: Boolean = true,
-  val imageUrl: String? = null
+  val imageUrl: String? = null,
+  val servingUnit: String = ""
 )
 
 @IgnoreExtraProperties

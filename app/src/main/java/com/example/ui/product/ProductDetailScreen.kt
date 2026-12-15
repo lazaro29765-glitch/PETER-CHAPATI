@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.domain.ProductServingUnit
 import com.example.model.CartItem
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.LocalCartFlyController
@@ -123,14 +124,22 @@ fun ProductDetailScreen(
     else -> "Product"
   }
 
-  val unitLabel = when (productId) {
-    "chapati" -> "/ piece"
-    "beans" -> "/ bowl"
-    "milk" -> "/ mug"
-    "juice" -> "/ glass"
-    "maini" -> "/ plate"
-    else -> "/ item"
+  val resolvedUnit = remember(
+    productId,
+    title,
+    matchedMenuItem?.name,
+    matchedMenuItem?.subtitle,
+    matchedMenuItem?.servingUnit
+  ) {
+    ProductServingUnit.resolve(
+      productId = productId,
+      name = matchedMenuItem?.name ?: title,
+      subtitle = matchedMenuItem?.subtitle.orEmpty(),
+      explicitServingUnit = matchedMenuItem?.servingUnit
+    )
   }
+
+  val unitLabel = resolvedUnit.unitSuffix
 
   val basePrice = matchedMenuItem?.priceTzs ?: when (productId) {
     "chapati" -> 600
@@ -368,8 +377,8 @@ fun ProductDetailScreen(
               )
             }
           } else {
-            // Served Hot or Freshly Baked badge
-            val badgeText = if (productId == "milk") "Freshly Baked" else "Served Hot"
+            val isColdDrink = resolvedUnit == ProductServingUnit.GLASS || resolvedUnit == ProductServingUnit.BOTTLE
+            val badgeText = resolvedUnit.defaultBadgeText
             Surface(
               shape = RoundedCornerShape(9999.dp),
               color = SurfacePure.copy(alpha = 0.95f),
@@ -384,16 +393,17 @@ fun ProductDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
                 Icon(
-                  imageVector = Icons.Default.LocalFireDepartment,
+                  imageVector = if (isColdDrink) Icons.Default.Eco else Icons.Default.LocalFireDepartment,
                   contentDescription = null,
-                  tint = Color(0xFFEA580C),
+                  tint = if (isColdDrink) Color(0xFF073E26) else Color(0xFFEA580C),
                   modifier = Modifier.size(16.dp)
                 )
                 Text(
                   text = badgeText,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
-                  color = Color(0xFF073E26)
+                  color = Color(0xFF073E26),
+                  modifier = Modifier.testTag("product_hero_badge_text")
                 )
               }
             }
@@ -634,7 +644,8 @@ fun ProductDetailScreen(
                   Text(
                     text = unitLabel,
                     fontSize = 11.sp,
-                    color = TextSubdued
+                    color = TextSubdued,
+                    modifier = Modifier.testTag("product_unit_label")
                   )
                 }
               }
@@ -670,9 +681,10 @@ fun ProductDetailScreen(
                     color = TextOnSurface
                   )
                   Text(
-                    text = if (productId == "milk") "Choose no. of mugs" else "Choose pieces",
+                    text = resolvedUnit.quantityHint,
                     fontSize = 12.sp,
-                    color = TextSubdued
+                    color = TextSubdued,
+                    modifier = Modifier.testTag("product_quantity_hint")
                   )
                 }
 
@@ -774,7 +786,7 @@ fun ProductDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                      text = if (productId == "beans" || productId == "maini") "Served" else if (productId == "milk") "Dine-in / Hot" else "Dine-in",
+                      text = resolvedUnit.servedLabel,
                       fontSize = 12.sp,
                       fontWeight = if (isDineIn) FontWeight.SemiBold else FontWeight.Medium,
                       color = if (isDineIn) TextOnSurface else TextSubdued
@@ -807,7 +819,7 @@ fun ProductDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                      text = if (productId == "beans" || productId == "maini") "Packaged" else "Takeaway Wrap",
+                      text = resolvedUnit.takeawayLabel,
                       fontSize = 12.sp,
                       fontWeight = if (isTakeaway) FontWeight.SemiBold else FontWeight.Medium,
                       color = if (isTakeaway) TextOnSurface else TextSubdued
@@ -862,9 +874,10 @@ fun ProductDetailScreen(
 
         Surface(
           onClick = {
+            val isServedBowl = productId == "beans" || productId == "maini" || resolvedUnit.isBowl
             val optionStr = if (isJuice) {
               selectedFlavor.name
-            } else if (productId == "beans" || productId == "maini") {
+            } else if (isServedBowl) {
               if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"
             } else {
               null
@@ -872,7 +885,7 @@ fun ProductDetailScreen(
 
             val finalId = if (isJuice) {
               "juice_${selectedFlavor.id}"
-            } else if (productId == "beans" || productId == "maini") {
+            } else if (isServedBowl) {
               "${productId}_${if (servingPreference == ServingPreference.DINE_IN) "served" else "packaged"}"
             } else {
               productId
@@ -882,7 +895,7 @@ fun ProductDetailScreen(
               "Fresh Juice (${selectedFlavor.name})"
             } else if (productId == "beans") {
               "Beans (${if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"})"
-            } else if (productId == "maini") {
+            } else if (isServedBowl) {
               "$title (${if (servingPreference == ServingPreference.DINE_IN) "Served" else "Packaged"})"
             } else {
               title

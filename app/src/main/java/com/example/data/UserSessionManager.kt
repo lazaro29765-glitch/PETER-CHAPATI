@@ -58,6 +58,7 @@ object UserSessionManager {
   private const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
   private const val KEY_CACHED_PROMO_BANNERS_JSON = "cached_promo_banners_json"
   private const val KEY_CACHED_ANNOUNCEMENT_JSON = "cached_announcement_json"
+  private const val KEY_CACHED_CONTACT_INFO_JSON = "cached_contact_info_json"
   private const val KEY_VIEW_AS_CUSTOMER = "view_as_customer_mode"
   private const val KEY_ACTIVE_VIEW_MODE = "active_view_mode_override"
 
@@ -199,6 +200,18 @@ object UserSessionManager {
     getPrefs(context).edit().apply {
       if (json.isNullOrBlank()) remove(KEY_CACHED_ANNOUNCEMENT_JSON)
       else putString(KEY_CACHED_ANNOUNCEMENT_JSON, json)
+      apply()
+    }
+  }
+
+  fun getCachedContactInfoJson(context: Context): String? {
+    return getPrefs(context).getString(KEY_CACHED_CONTACT_INFO_JSON, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun setCachedContactInfoJson(context: Context, json: String?) {
+    getPrefs(context).edit().apply {
+      if (json.isNullOrBlank()) remove(KEY_CACHED_CONTACT_INFO_JSON)
+      else putString(KEY_CACHED_CONTACT_INFO_JSON, json)
       apply()
     }
   }

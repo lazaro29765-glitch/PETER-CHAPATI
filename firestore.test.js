@@ -874,4 +874,72 @@ test("Order counter rules: strict +1 monotonic increments for /counters/orders, 
   await assertFails(adminDb.collection("counters").doc("orders").delete());
 });
 
+test("Help Desk contact_info & menu servingUnit rules: only verified Admin can update contact_info and menu_items.servingUnit", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_1", {
+    email: "peterchapati.dev@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const contactRef = adminDb.collection("business_settings").doc("contact_info");
+
+  // Verified Admin can write valid contact_info
+  await assertSucceeds(
+    contactRef.set({
+      supportEmail: "help@peterchapati.co.tz",
+      supportPhone: "+255 755 123 456",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Invalid or short fields rejected even for Admin
+  await assertFails(
+    contactRef.set({
+      supportEmail: "a",
+      supportPhone: "123",
+    })
+  );
+
+  // Customer cannot overwrite contact_info
+  await assertFails(
+    aliceDb.collection("business_settings").doc("contact_info").set({
+      supportEmail: "scam@evil.com",
+      supportPhone: "+255 700 999 999",
+    })
+  );
+
+  // Customers and public clients can read contact_info
+  await assertSucceeds(unauthDb.collection("business_settings").doc("contact_info").get());
+  await assertSucceeds(aliceDb.collection("business_settings").doc("contact_info").get());
+
+  // Verified Admin can save servingUnit on menu_items
+  await assertSucceeds(
+    adminDb.collection("menu_items").doc("maini").set({
+      code: "maini",
+      title: "Maini Roast",
+      subtitle: "Tender liver stew",
+      basePrice: 1500,
+      displayOrder: 4,
+      isAvailable: true,
+      servingUnit: "bowl",
+    })
+  );
+
+  // Overlong servingUnit is rejected
+  await assertFails(
+    adminDb.collection("menu_items").doc("maini").set({
+      code: "maini",
+      title: "Maini Roast",
+      subtitle: "Tender liver stew",
+      basePrice: 1500,
+      displayOrder: 4,
+      isAvailable: true,
+      servingUnit: "x".repeat(45),
+    })
+  );
+});
 

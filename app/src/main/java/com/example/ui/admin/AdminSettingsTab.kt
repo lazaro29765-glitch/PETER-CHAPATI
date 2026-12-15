@@ -19,18 +19,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DeliveryDining
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.RestaurantMenu
-import androidx.compose.material.icons.outlined.SentimentDissatisfied
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
@@ -65,10 +71,11 @@ import com.example.data.MenuRepository
 import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
+import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.BusinessSettingsRepository
+import com.example.data.firebase.ErrorContext
 import com.example.ui.account.InviteFriendsBannerCard
 import com.example.ui.account.InviteFriendsFullPage
-import com.example.ui.account.ReportBugFullPage
 import com.example.ui.account.SettingsGroupedCard
 import com.example.ui.account.SettingsHeroHeader
 import com.example.ui.account.SettingsNavRow
@@ -95,8 +102,8 @@ enum class AdminSettingsSection {
   TEAM_ROLES,
   NOTIFICATIONS,
   DELIVERY,
-  ORDER_DATABASE,
-  REPORT_BUG
+  CONTACT_HELPDESK,
+  ORDER_DATABASE
 }
 
 /**
@@ -176,15 +183,6 @@ fun AdminSettingsTab(
       Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
         InviteFriendsFullPage(
           senderName = adminName,
-          onBack = { activeSection = null },
-          applySystemBarsPadding = false
-        )
-      }
-      return
-    }
-    AdminSettingsSection.REPORT_BUG -> {
-      Box(modifier = Modifier.fillMaxSize().testTag("admin_settings_tab")) {
-        ReportBugFullPage(
           onBack = { activeSection = null },
           applySystemBarsPadding = false
         )
@@ -309,19 +307,21 @@ fun AdminSettingsTab(
             )
             HorizontalDivider(color = CartDividerSubtle)
             SettingsNavRow(
+              icon = Icons.Outlined.SupportAgent,
+              title = "Contact & Help Desk",
+              subtitle = "Update help desk email & phone",
+              badgeText = "Edit",
+              onClick = { activeSection = AdminSettingsSection.CONTACT_HELPDESK },
+              testTag = "admin_settings_item_contact_helpdesk"
+            )
+            HorizontalDivider(color = CartDividerSubtle)
+            SettingsNavRow(
               icon = Icons.Outlined.DeleteSweep,
               title = "Order Database",
               subtitle = "Clear old orders from database",
               badgeText = "Reset",
               onClick = { activeSection = AdminSettingsSection.ORDER_DATABASE },
               testTag = "admin_settings_item_order_database"
-            )
-            HorizontalDivider(color = CartDividerSubtle)
-            SettingsNavRow(
-              icon = Icons.Outlined.SentimentDissatisfied,
-              title = "Report a bug",
-              onClick = { activeSection = AdminSettingsSection.REPORT_BUG },
-              testTag = "admin_settings_item_report_bug"
             )
           }
 
@@ -437,6 +437,15 @@ fun AdminSettingsTab(
               currentDeliveryFee = currentDeliveryFee,
               onDeliveryFeeUpdated = { updated -> currentDeliveryFee = updated }
             )
+          }
+
+          AdminSettingsSection.CONTACT_HELPDESK -> {
+            AdminSettingsSubHeader(
+              title = "Contact & Help Desk",
+              subtitle = "Set the email and phone number customers use for support",
+              onBack = { activeSection = null }
+            )
+            AdminContactHelpDeskSection()
           }
 
           AdminSettingsSection.ORDER_DATABASE -> {
@@ -830,5 +839,171 @@ internal fun AdminOrderDatabaseSection(
       },
       modifier = Modifier.testTag("clear_all_orders_confirm_dialog")
     )
+  }
+}
+
+@Composable
+internal fun AdminContactHelpDeskSection(
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val liveContact by StorefrontConfigRepository.contactInfoFlow.collectAsState()
+
+  var emailInput by remember(liveContact.supportEmail) { mutableStateOf(liveContact.supportEmail) }
+  var phoneInput by remember(liveContact.supportPhone) { mutableStateOf(liveContact.supportPhone) }
+  var isSaving by remember { mutableStateOf(false) }
+  var savedConfirmation by remember { mutableStateOf(false) }
+  var errorText by remember { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(savedConfirmation) {
+    if (savedConfirmation) {
+      delay(2500L)
+      savedConfirmation = false
+    }
+  }
+
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = SurfacePure,
+    shadowElevation = 0.dp,
+    border = BorderStroke(1.dp, CartDividerSubtle),
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("admin_contact_helpdesk_card")
+  ) {
+    Column(
+      modifier = Modifier.padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.SupportAgent,
+          contentDescription = null,
+          tint = CartInkPrimary,
+          modifier = Modifier.size(22.dp)
+        )
+        Text(
+          text = "Customer Support Contact",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary
+        )
+      }
+
+      OutlinedTextField(
+        value = emailInput,
+        onValueChange = {
+          emailInput = it
+          errorText = null
+          savedConfirmation = false
+        },
+        label = { Text("Help Desk Email") },
+        placeholder = { Text("support@peterchapati.co.tz") },
+        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = TextSubdued) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = CartInkPrimary,
+          unfocusedBorderColor = CartDividerSubtle
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("admin_contact_email_input")
+      )
+
+      OutlinedTextField(
+        value = phoneInput,
+        onValueChange = {
+          phoneInput = it
+          errorText = null
+          savedConfirmation = false
+        },
+        label = { Text("Help Desk Phone") },
+        placeholder = { Text("+255 754 000 111") },
+        leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = TextSubdued) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = CartInkPrimary,
+          unfocusedBorderColor = CartDividerSubtle
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("admin_contact_phone_input")
+      )
+
+      if (!errorText.isNullOrBlank()) {
+        Text(
+          text = errorText!!,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = ErrorRed,
+          modifier = Modifier.testTag("admin_contact_error")
+        )
+      }
+
+      if (savedConfirmation) {
+        Text(
+          text = "Contact details saved",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = CartInkPrimary,
+          modifier = Modifier.testTag("admin_contact_saved_confirmation")
+        )
+      }
+
+      Button(
+        enabled = !isSaving,
+        onClick = {
+          isSaving = true
+          errorText = null
+          savedConfirmation = false
+          scope.launch {
+            val result = StorefrontConfigRepository.saveContactInfo(
+              context = context,
+              supportEmail = emailInput,
+              supportPhone = phoneInput
+            )
+            isSaving = false
+            result.onSuccess { updated ->
+              emailInput = updated.supportEmail
+              phoneInput = updated.supportPhone
+              savedConfirmation = true
+            }.onFailure { err ->
+              errorText = err.message
+                ?: AppErrorMapper.fromThrowable(err, ErrorContext.GENERAL).message
+            }
+          }
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = CartInkPrimary),
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .testTag("save_admin_contact_button")
+      ) {
+        if (isSaving) {
+          CircularProgressIndicator(
+            color = Color.White,
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+          text = if (isSaving) "Saving..." else "Save Contact Details",
+          fontSize = 13.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = Color.White
+        )
+      }
+    }
   }
 }

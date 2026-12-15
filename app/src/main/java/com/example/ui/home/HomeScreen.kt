@@ -134,7 +134,8 @@ data class MenuItem(
   val imageRes: Int,
   val imageUrl: String? = null,
   val displayOrder: Int = 0,
-  val isAvailable: Boolean = true
+  val isAvailable: Boolean = true,
+  val servingUnit: String = ""
 )
 
 @Composable

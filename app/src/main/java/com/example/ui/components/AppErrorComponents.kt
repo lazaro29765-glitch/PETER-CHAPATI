@@ -34,6 +34,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +60,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
+import com.example.data.StorefrontConfigRepository
 import com.example.data.firebase.AppError
 import com.example.data.firebase.ErrorCategory
 import com.example.ui.theme.BorderMuted
@@ -134,6 +137,11 @@ fun AppErrorCard(
   modifier: Modifier = Modifier
 ) {
   var showSupportDialog by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+  val contactInfo by StorefrontConfigRepository.contactInfoFlow.collectAsState()
+  LaunchedEffect(context) {
+    StorefrontConfigRepository.initLocalCacheIfNeeded(context)
+  }
 
   val (icon, iconTint, iconBg) = remember(error.category) {
     when (error.category) {
@@ -286,8 +294,18 @@ fun AppErrorCard(
             fontSize = 13.sp,
             color = TextSubdued
           )
-          Text("Phone: +255 754 000 111", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-          Text("Email: support@peterchapati.co.tz", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+          Text(
+            text = "Phone: ${contactInfo.supportPhone}",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.testTag("support_dialog_phone")
+          )
+          Text(
+            text = "Email: ${contactInfo.supportEmail}",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.testTag("support_dialog_email")
+          )
         }
       },
       confirmButton = {

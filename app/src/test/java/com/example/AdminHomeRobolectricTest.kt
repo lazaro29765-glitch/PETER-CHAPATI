@@ -287,9 +287,12 @@ class AdminHomeRobolectricTest {
     composeTestRule.onNodeWithTag("admin_settings_item_roles").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_settings_item_notifications").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_settings_item_delivery").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("admin_settings_item_contact_helpdesk").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("admin_sign_out_button").performScrollTo().assertIsDisplayed()
     assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_faq").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("FAQ").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_report_bug").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Report a bug").fetchSemanticsNodes().size)
     assertEquals(0, composeTestRule.onAllNodesWithText("Staff Permissions", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
 
     // Admin Settings also exposes the shared Invite Friends card and Invite Friends screen
@@ -1006,5 +1009,39 @@ class AdminHomeRobolectricTest {
     val newOrder = StorefrontConfigRepository.promoBannersFlow.value.map { it.id }
     assertEquals(originalOrder[1], newOrder[0])
     assertEquals(originalOrder[0], newOrder[1])
+  }
+
+  @Test
+  fun adminSettings_updatesContactHelpDeskEmailAndPhone_andHidesReportBug() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AdminDashboardScreen(
+          onSignOut = {},
+          skipRepositoryInitForTest = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_nav_settings").performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(0, composeTestRule.onAllNodesWithTag("admin_settings_item_report_bug").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Report a bug").fetchSemanticsNodes().size)
+
+    composeTestRule.onNodeWithTag("admin_settings_item_contact_helpdesk").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("admin_contact_helpdesk_card").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("admin_contact_email_input").performTextReplacement("desk@peterchapati.co.tz")
+    composeTestRule.onNodeWithTag("admin_contact_phone_input").performTextReplacement("+255 711 222 333")
+    composeTestRule.onNodeWithTag("save_admin_contact_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("admin_contact_saved_confirmation").performScrollTo().assertIsDisplayed()
+    val saved = StorefrontConfigRepository.getContactInfo(context)
+    assertEquals("desk@peterchapati.co.tz", saved.supportEmail)
+    assertEquals("+255 711 222 333", saved.supportPhone)
   }
 }

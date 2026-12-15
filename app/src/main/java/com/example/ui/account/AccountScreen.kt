@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.SentimentDissatisfied
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
@@ -226,9 +225,6 @@ fun AccountScreen(
         AccountSubPage.PRIVACY -> {
           PrivacyPolicyFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
         }
-        AccountSubPage.REPORT_BUG -> {
-          ReportBugFullPage(onBack = { activeSubPage = AccountSubPage.NONE })
-        }
         AccountSubPage.NONE -> Unit
       }
       return@AnimatedContent
@@ -360,13 +356,6 @@ fun AccountScreen(
                     title = "Privacy",
                     onClick = { activeSubPage = AccountSubPage.PRIVACY },
                     testTag = "settings_privacy"
-                  )
-                  HorizontalDivider(color = CartDividerSubtle)
-                  SettingsNavRow(
-                    icon = Icons.Outlined.SentimentDissatisfied,
-                    title = "Report a bug",
-                    onClick = { activeSubPage = AccountSubPage.REPORT_BUG },
-                    testTag = "settings_report_bug"
                   )
                 }
 

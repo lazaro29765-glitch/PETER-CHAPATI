@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +79,7 @@ import com.example.data.firebase.AppError
 import com.example.data.firebase.AppErrorMapper
 import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
+import com.example.domain.ProductServingUnit
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.MenuFoodImage
 import com.example.ui.components.staggeredEntrance
@@ -471,6 +473,9 @@ private fun AdminProductEditorDialog(
   var name by remember(existingItem?.id) { mutableStateOf(existingItem?.name ?: "") }
   var priceInput by remember(existingItem?.id) { mutableStateOf(existingItem?.priceTzs?.toString() ?: "") }
   var subtitle by remember(existingItem?.id) { mutableStateOf(existingItem?.subtitle ?: "") }
+  var servingUnit by remember(existingItem?.id) {
+    mutableStateOf(existingItem?.servingUnit?.trim()?.lowercase().orEmpty())
+  }
   var pickedImageUri by remember(existingItem?.id) { mutableStateOf<Uri?>(null) }
   var isSaving by remember { mutableStateOf(false) }
   var editorError by remember { mutableStateOf<AppError?>(null) }
@@ -680,6 +685,48 @@ private fun AdminProductEditorDialog(
             .testTag("admin_product_subtitle_input")
         )
 
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Serving Unit",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextOnSurface
+          )
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            val unitChoices = listOf("" to "Auto") +
+              ProductServingUnit.SELECTABLE_UNITS.map { it.id to it.displayName }
+            unitChoices.forEach { (unitId, label) ->
+              val isSelected = servingUnit == unitId
+              Surface(
+                onClick = { if (!isSaving) servingUnit = unitId },
+                shape = RoundedCornerShape(9999.dp),
+                color = if (isSelected) BrandBlue else SecondaryContainer,
+                border = if (isSelected) null else BorderStroke(1.dp, BorderMuted.copy(alpha = 0.7f)),
+                modifier = Modifier
+                  .heightIn(min = 38.dp)
+                  .testTag("admin_product_unit_${unitId.ifBlank { "auto" }}")
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                  Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) Color.White else TextOnSurface
+                  )
+                }
+              }
+            }
+          }
+        }
+
         editorError?.let { err ->
           AppInlineErrorBanner(
             title = err.title,
@@ -722,7 +769,8 @@ private fun AdminProductEditorDialog(
                 subtitle = subtitle,
                 priceTzs = parsedPrice,
                 pickedImageUri = pickedImageUri,
-                existingImageUrl = existingItem?.imageUrl
+                existingImageUrl = existingItem?.imageUrl,
+                servingUnit = servingUnit
               )
               isSaving = false
               if (result.isSuccess) {

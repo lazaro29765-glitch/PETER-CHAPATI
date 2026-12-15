@@ -39,7 +39,8 @@ object MenuRepository {
       subtitle = "Fresh handmade flaky chapati",
       priceTzs = 600,
       imageRes = R.drawable.food_chapati,
-      displayOrder = 1
+      displayOrder = 1,
+      servingUnit = "piece"
     ),
     MenuItem(
       id = "beans",
@@ -47,7 +48,8 @@ object MenuRepository {
       subtitle = "Slow-cooked spiced yellow beans",
       priceTzs = 500,
       imageRes = R.drawable.food_beans,
-      displayOrder = 2
+      displayOrder = 2,
+      servingUnit = "bowl"
     ),
     MenuItem(
       id = "milk",
@@ -55,7 +57,8 @@ object MenuRepository {
       subtitle = "Steaming hot fresh whole milk",
       priceTzs = 1000,
       imageRes = R.drawable.cat_milk,
-      displayOrder = 3
+      displayOrder = 3,
+      servingUnit = "mug"
     ),
     MenuItem(
       id = "juice",
@@ -63,7 +66,8 @@ object MenuRepository {
       subtitle = "100% pure cold-pressed fruit juice",
       priceTzs = 1000,
       imageRes = R.drawable.cat_juice,
-      displayOrder = 4
+      displayOrder = 4,
+      servingUnit = "glass"
     ),
     MenuItem(
       id = "maini",
@@ -71,7 +75,8 @@ object MenuRepository {
       subtitle = "Pan-roasted tender spiced liver",
       priceTzs = 1500,
       imageRes = R.drawable.cat_maini,
-      displayOrder = 5
+      displayOrder = 5,
+      servingUnit = "bowl"
     )
   )
 
@@ -237,10 +242,12 @@ object MenuRepository {
     subtitle: String,
     priceTzs: Int,
     pickedImageUri: Uri? = null,
-    existingImageUrl: String? = null
+    existingImageUrl: String? = null,
+    servingUnit: String = ""
   ): Result<MenuItem> {
     val cleanName = name.trim()
     val cleanSubtitle = subtitle.trim().ifBlank { "Freshly prepared at PETER CHAPATI" }
+    val cleanServingUnit = com.example.domain.ProductServingUnit.fromExplicitOrNull(servingUnit)?.id.orEmpty()
     if (cleanName.isBlank()) {
       return Result.failure(IllegalArgumentException("Please enter a product name."))
     }
@@ -286,7 +293,8 @@ object MenuRepository {
       imageRes = getImageResForCode(resolvedId),
       imageUrl = resolvedImageUrl,
       displayOrder = resolvedOrder,
-      isAvailable = true
+      isAvailable = true,
+      servingUnit = cleanServingUnit
     )
 
     if (isFirebaseSignedIn(context)) {
@@ -348,6 +356,7 @@ object MenuRepository {
       when {
         remote == null -> def
         !remote.isAvailable -> null
+        remote.servingUnit.isBlank() -> remote.copy(servingUnit = def.servingUnit)
         else -> remote
       }
     }

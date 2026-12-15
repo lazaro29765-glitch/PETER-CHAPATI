@@ -86,8 +86,7 @@ enum class AccountSubPage {
   INVITE_FRIENDS,
   SAVED_PAYMENT_METHODS,
   EDIT_PROFILE,
-  PRIVACY,
-  REPORT_BUG
+  PRIVACY
 }
 
 @Composable

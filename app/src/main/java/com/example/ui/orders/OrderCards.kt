@@ -1096,23 +1096,23 @@ internal fun CompletedOrderCardView(
   }
 }
 
-internal const val KITCHEN_PHONE_DISPLAY = "+255 754 000 111"
-internal const val KITCHEN_PHONE_RAW = "255754000111"
-
 internal fun launchKitchenCall(context: Context) {
   runCatching {
-    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
+    val contact = com.example.data.StorefrontConfigRepository.getContactInfo(context)
+    ClipboardUtils.copyText(context, "Kitchen Phone", contact.supportPhone)
     context.startActivity(
-      Intent(Intent.ACTION_DIAL, Uri.parse("tel:+$KITCHEN_PHONE_RAW")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      Intent(Intent.ACTION_DIAL, Uri.parse(contact.normalizedDialUri())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
   }
 }
 
 internal fun launchKitchenMessage(context: Context, orderNumber: String) {
   runCatching {
-    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
+    val contact = com.example.data.StorefrontConfigRepository.getContactInfo(context)
+    val dialNumber = contact.normalizedDialUri().removePrefix("tel:")
+    ClipboardUtils.copyText(context, "Kitchen Phone", contact.supportPhone)
     val body = "Hello Peter Chapati, I am checking on my order $orderNumber."
-    val smsUri = Uri.parse("smsto:+$KITCHEN_PHONE_RAW")
+    val smsUri = Uri.parse("smsto:$dialNumber")
     context.startActivity(
       Intent(Intent.ACTION_SENDTO, smsUri)
         .putExtra("sms_body", body)
@@ -1123,9 +1123,10 @@ internal fun launchKitchenMessage(context: Context, orderNumber: String) {
 
 internal fun launchKitchenWhatsApp(context: Context, orderNumber: String) {
   runCatching {
-    ClipboardUtils.copyText(context, "Kitchen Phone", KITCHEN_PHONE_DISPLAY)
+    val contact = com.example.data.StorefrontConfigRepository.getContactInfo(context)
+    ClipboardUtils.copyText(context, "Kitchen Phone", contact.supportPhone)
     val message = "Hello Peter Chapati, I am checking on my order $orderNumber."
-    val whatsappUri = Uri.parse("https://wa.me/$KITCHEN_PHONE_RAW?text=${Uri.encode(message)}")
+    val whatsappUri = Uri.parse("https://wa.me/${contact.normalizedWhatsAppDigits()}?text=${Uri.encode(message)}")
     context.startActivity(
       Intent(Intent.ACTION_VIEW, whatsappUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )

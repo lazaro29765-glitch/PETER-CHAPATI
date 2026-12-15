@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -882,8 +883,13 @@ internal fun ReadyOrderContactPullUpSheet(
   BackHandler(onBack = onDismiss)
 
   val context = LocalContext.current
-  val kitchenPhoneDisplay = "+255 754 000 111"
-  val kitchenPhoneRaw = "255754000111"
+  LaunchedEffect(context) {
+    com.example.data.StorefrontConfigRepository.initLocalCacheIfNeeded(context)
+  }
+  val contactInfo by com.example.data.StorefrontConfigRepository.contactInfoFlow.collectAsState()
+  val kitchenPhoneDisplay = contactInfo.supportPhone
+  val kitchenPhoneRaw = contactInfo.normalizedWhatsAppDigits()
+  val kitchenDialUri = contactInfo.normalizedDialUri()
   var contactFeedback by remember(order.orderNumber) { mutableStateOf<String?>(null) }
 
   fun copyPhoneToClipboard() {
@@ -1121,7 +1127,7 @@ internal fun ReadyOrderContactPullUpSheet(
         Surface(
           onClick = {
             copyPhoneToClipboard()
-            val dialUri = Uri.parse("tel:+255754000111")
+            val dialUri = Uri.parse(kitchenDialUri)
             val opened = runCatching {
               context.startActivity(
                 Intent(Intent.ACTION_DIAL, dialUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

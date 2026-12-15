@@ -371,14 +371,15 @@ service cloud.firestore {
 
     function isValidMenuItem(d, itemId) {
       return d.keys().hasAll(['code', 'title', 'subtitle', 'basePrice', 'displayOrder', 'isAvailable']) &&
-        d.keys().hasOnly(['code', 'title', 'subtitle', 'basePrice', 'displayOrder', 'isAvailable', 'imageUrl']) &&
+        d.keys().hasOnly(['code', 'title', 'subtitle', 'basePrice', 'displayOrder', 'isAvailable', 'imageUrl', 'servingUnit']) &&
         d.code is string && d.code == itemId &&
         d.title is string && d.title.size() > 0 && d.title.size() <= 120 &&
         d.subtitle is string && d.subtitle.size() <= 240 &&
         d.basePrice is int && d.basePrice >= 0 &&
         d.displayOrder is int && d.displayOrder >= 0 &&
         d.isAvailable is bool &&
-        (!('imageUrl' in d) || d.imageUrl == null || (d.imageUrl is string && d.imageUrl.size() <= 200000));
+        (!('imageUrl' in d) || d.imageUrl == null || (d.imageUrl is string && d.imageUrl.size() <= 200000)) &&
+        (!('servingUnit' in d) || d.servingUnit == null || (d.servingUnit is string && d.servingUnit.size() <= 40));
     }
 
     match /menu_items/{itemId} {
@@ -396,7 +397,8 @@ service cloud.firestore {
         'service_fee',
         'profit_settings',
         'promo_banners',
-        'customer_announcement'
+        'customer_announcement',
+        'contact_info'
       ] && (
         settingId != 'delivery_pricing' || (
           (!('baseDeliveryFee' in d) || (d.baseDeliveryFee is int && d.baseDeliveryFee >= 0)) &&
@@ -426,6 +428,13 @@ service cloud.firestore {
         settingId != 'payment_instructions' || (
           (!('isConfigured' in d) || d.isConfigured is bool) &&
           (!('providers' in d) || d.providers is map)
+        )
+      ) && (
+        settingId != 'contact_info' || (
+          d.keys().hasAll(['supportEmail', 'supportPhone']) &&
+          d.keys().hasOnly(['supportEmail', 'supportPhone', 'updatedAt']) &&
+          d.supportEmail is string && d.supportEmail.size() >= 3 && d.supportEmail.size() <= 200 &&
+          d.supportPhone is string && d.supportPhone.size() >= 7 && d.supportPhone.size() <= 40
         )
       );
     }

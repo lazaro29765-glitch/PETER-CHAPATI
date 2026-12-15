@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import com.example.R
+import com.example.data.firebase.ContactInfo
 import com.example.data.firebase.CustomerAnnouncement
 import com.example.data.firebase.FirebaseClient
 import com.example.data.firebase.FirebaseStorageRepository
@@ -12,6 +13,7 @@ import com.example.data.firebase.OperationType
 import com.example.data.firebase.PromoBannerConfig
 import com.example.data.firebase.awaitResult
 import com.example.data.firebase.handleFirestoreError
+import com.example.domain.InputValidator
 import com.example.ui.components.MenuImagePrefetcher
 import com.example.ui.components.MenuImageProcessor
 import com.google.firebase.FirebaseApp
@@ -40,6 +42,7 @@ object StorefrontConfigRepository {
   private const val COLLECTION_SETTINGS = "business_settings"
   private const val DOC_PROMO_BANNERS = "promo_banners"
   private const val DOC_CUSTOMER_ANNOUNCEMENT = "customer_announcement"
+  private const val DOC_CONTACT_INFO = "contact_info"
   const val MAX_LOTTIE_JSON_BYTES = 260_000
   private const val MAX_TOTAL_BANNERS_DOC_BYTES = 900_000
   const val BRAND_FULL_BLUE_HEX = "#141414"
@@ -80,6 +83,9 @@ object StorefrontConfigRepository {
   private val _activeAnnouncementFlow = MutableStateFlow<CustomerAnnouncement?>(null)
   val activeAnnouncementFlow: StateFlow<CustomerAnnouncement?> = _activeAnnouncementFlow.asStateFlow()
 
+  private val _contactInfoFlow = MutableStateFlow(ContactInfo())
+  val contactInfoFlow: StateFlow<ContactInfo> = _contactInfoFlow.asStateFlow()
+
   @Volatile
   private var localCacheLoaded = false
 
@@ -88,6 +94,14 @@ object StorefrontConfigRepository {
 
   @Volatile
   private var announcementListener: ListenerRegistration? = null
+
+  @Volatile
+  private var contactInfoListener: ListenerRegistration? = null
+
+  fun getContactInfo(context: Context): ContactInfo {
+    initLocalCacheIfNeeded(context.applicationContext)
+    return _contactInfoFlow.value
+  }
 
   fun resolveBannerDrawable(fallbackCode: String): Int {
     return when (fallbackCode.lowercase()) {
@@ -115,6 +129,12 @@ object StorefrontConfigRepository {
         val parsed = deserializeAnnouncement(rawJson)
         if (parsed != null && parsed.isActive && parsed.title.isNotBlank()) {
           _activeAnnouncementFlow.value = parsed
+        }
+      }
+      UserSessionManager.getCachedContactInfoJson(appContext)?.let { rawJson ->
+        val parsed = deserializeContactInfo(rawJson)
+        if (parsed != null) {
+          _contactInfoFlow.value = parsed
         }
       }
       localCacheLoaded = true
@@ -173,6 +193,24 @@ object StorefrontConfigRepository {
           }
         }
     }
+
+    if (contactInfoListener == null) {
+      contactInfoListener = db.collection(COLLECTION_SETTINGS)
+        .document(DOC_CONTACT_INFO)
+        .addSnapshotListener { snapshot, error ->
+          if (error != null) {
+            handleFirestoreError(error, OperationType.GET, "$COLLECTION_SETTINGS/$DOC_CONTACT_INFO")
+            return@addSnapshotListener
+          }
+          if (snapshot != null && snapshot.exists()) {
+            val parsed = parseContactInfoFromSnapshot(snapshot)
+            if (parsed != null) {
+              _contactInfoFlow.value = parsed
+              UserSessionManager.setCachedContactInfoJson(appContext, serializeContactInfo(parsed))
+            }
+          }
+        }
+    }
   }
 
   suspend fun refreshFromServer(context: Context) {
@@ -210,6 +248,18 @@ object StorefrontConfigRepository {
         } else {
           _activeAnnouncementFlow.value = null
           UserSessionManager.setCachedAnnouncementJson(appContext, null)
+        }
+      }
+
+      val contactSnap = db.collection(COLLECTION_SETTINGS)
+        .document(DOC_CONTACT_INFO)
+        .get()
+        .awaitResult()
+      if (contactSnap.exists()) {
+        val parsed = parseContactInfoFromSnapshot(contactSnap)
+        if (parsed != null) {
+          _contactInfoFlow.value = parsed
+          UserSessionManager.setCachedContactInfoJson(appContext, serializeContactInfo(parsed))
         }
       }
     } catch (e: CancellationException) {
@@ -607,6 +657,43 @@ object StorefrontConfigRepository {
     return Result.success(Unit)
   }
 
+  suspend fun saveContactInfo(
+    context: Context,
+    supportEmail: String,
+    supportPhone: String
+  ): Result<ContactInfo> {
+    val appContext = context.applicationContext
+    initLocalCacheIfNeeded(appContext)
+
+    val cleanEmail = InputValidator.sanitizeSingleLine(supportEmail, 200)
+    val cleanPhone = InputValidator.sanitizePhone(supportPhone, 40)
+    if (!InputValidator.isValidEmail(cleanEmail)) {
+      return Result.failure(IllegalArgumentException("Please enter a valid contact email address."))
+    }
+    if (!InputValidator.isValidPhoneDigits(cleanPhone)) {
+      return Result.failure(IllegalArgumentException("Please enter a valid help desk phone number (7 to 15 digits)."))
+    }
+
+    val updated = ContactInfo(
+      supportEmail = cleanEmail,
+      supportPhone = cleanPhone
+    )
+
+    if (isFirebaseSignedIn(appContext)) {
+      val remoteResult = persistContactInfoToFirestore(appContext, updated)
+      if (remoteResult.isFailure) {
+        return Result.failure(
+          remoteResult.exceptionOrNull() ?: IllegalStateException("Could not save contact details.")
+        )
+      }
+    }
+
+    _contactInfoFlow.value = updated
+    UserSessionManager.setCachedContactInfoJson(appContext, serializeContactInfo(updated))
+    localCacheLoaded = true
+    return Result.success(updated)
+  }
+
   private suspend fun persistBannersToFirestore(
     context: Context,
     banners: List<PromoBannerConfig>
@@ -685,6 +772,30 @@ object StorefrontConfigRepository {
     }
   }
 
+  private suspend fun persistContactInfoToFirestore(
+    context: Context,
+    contactInfo: ContactInfo
+  ): Result<Unit> {
+    return try {
+      val payload = mapOf(
+        "supportEmail" to contactInfo.supportEmail,
+        "supportPhone" to contactInfo.supportPhone,
+        "updatedAt" to FieldValue.serverTimestamp()
+      )
+      FirebaseClient.getFirestore(context)
+        .collection(COLLECTION_SETTINGS)
+        .document(DOC_CONTACT_INFO)
+        .set(payload)
+        .awaitResult()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, "$COLLECTION_SETTINGS/$DOC_CONTACT_INFO")
+      Result.failure(e)
+    }
+  }
+
   private fun parseBannersFromSnapshot(snapshot: DocumentSnapshot): List<PromoBannerConfig> {
     val rawList = snapshot.get("banners") as? List<*> ?: return emptyList()
     return rawList.mapIndexedNotNull { idx, entry ->
@@ -734,6 +845,16 @@ object StorefrontConfigRepository {
       targetItemId = snapshot.getString("targetItemId")?.takeIf { it.isNotBlank() },
       isActive = isActive,
       publishedAtMillis = (snapshot.get("publishedAtMillis") as? Number)?.toLong() ?: 0L
+    )
+  }
+
+  private fun parseContactInfoFromSnapshot(snapshot: DocumentSnapshot): ContactInfo? {
+    val email = InputValidator.sanitizeSingleLine(snapshot.getString("supportEmail"), 200)
+    val phone = InputValidator.sanitizePhone(snapshot.getString("supportPhone"), 40)
+    if (email.isBlank() && phone.isBlank()) return null
+    return ContactInfo(
+      supportEmail = email.ifBlank { ContactInfo.DEFAULT_SUPPORT_EMAIL },
+      supportPhone = phone.ifBlank { ContactInfo.DEFAULT_SUPPORT_PHONE }
     )
   }
 
@@ -892,6 +1013,24 @@ object StorefrontConfigRepository {
     return "${candidate}_$suffix"
   }
 
+  private fun serializeContactInfo(contactInfo: ContactInfo): String {
+    return JSONObject().apply {
+      put("supportEmail", contactInfo.supportEmail)
+      put("supportPhone", contactInfo.supportPhone)
+    }.toString()
+  }
+
+  private fun deserializeContactInfo(rawJson: String): ContactInfo? {
+    val obj = JSONObject(rawJson)
+    val email = obj.optString("supportEmail", "").trim()
+    val phone = obj.optString("supportPhone", "").trim()
+    if (email.isBlank() && phone.isBlank()) return null
+    return ContactInfo(
+      supportEmail = email.ifBlank { ContactInfo.DEFAULT_SUPPORT_EMAIL },
+      supportPhone = phone.ifBlank { ContactInfo.DEFAULT_SUPPORT_PHONE }
+    )
+  }
+
   private fun isFirebaseInitialized(context: Context): Boolean = FirebaseClient.isInitialized(context)
 
   private fun isFirebaseSignedIn(context: Context): Boolean = FirebaseClient.isSignedIn(context)
@@ -901,6 +1040,8 @@ object StorefrontConfigRepository {
     bannerListener = null
     announcementListener?.remove()
     announcementListener = null
+    contactInfoListener?.remove()
+    contactInfoListener = null
   }
 
   fun setInMemoryBannersForTest(banners: List<PromoBannerConfig>) {
@@ -913,10 +1054,16 @@ object StorefrontConfigRepository {
     _activeAnnouncementFlow.value = announcement
   }
 
+  fun setInMemoryContactInfoForTest(contactInfo: ContactInfo) {
+    localCacheLoaded = true
+    _contactInfoFlow.value = contactInfo
+  }
+
   fun resetForTest() {
     stopRealtimeSync()
     localCacheLoaded = false
     _promoBannersFlow.value = DEFAULT_PROMO_BANNERS
     _activeAnnouncementFlow.value = null
+    _contactInfoFlow.value = ContactInfo()
   }
 }

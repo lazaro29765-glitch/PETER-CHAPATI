@@ -48,12 +48,16 @@ import com.example.data.MobilePaymentNetwork
 import com.example.data.OrderRepository
 import com.example.data.StorefrontConfigRepository
 import com.example.data.UserSessionManager
+import com.example.data.firebase.AppError
+import com.example.data.firebase.ContactInfo
+import com.example.data.firebase.ErrorCategory
 import com.example.model.ActiveOrder
 import com.example.model.CartItem
 import com.example.model.PastOrder
 import com.example.ui.account.AccountScreen
 import com.example.ui.cart.CartScreen
 import com.example.ui.cart.isValidEveningReservationTime
+import com.example.ui.components.AppErrorCard
 import com.example.ui.components.AppPullToRefreshBox
 import com.example.ui.components.CartFlyController
 import com.example.ui.components.CartFlyOverlayLayer
@@ -232,12 +236,9 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("invite_friends_back_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Report a bug opens full page and navigates back
-    composeTestRule.onNodeWithTag("settings_report_bug").performScrollTo().performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("report_bug_page_root").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("settings_subpage_back_button").performClick()
-    composeTestRule.waitForIdle()
+    // Report a bug option must be completely removed from Settings
+    assertEquals(0, composeTestRule.onAllNodesWithTag("settings_report_bug").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Report a bug").fetchSemanticsNodes().size)
 
     // Payment method opens full page supporting all 4 networks and multiple numbers
     composeTestRule.onNodeWithTag("settings_saved_payment").performScrollTo().performClick()
@@ -1329,5 +1330,93 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("epoch_readout", useUnmergedTree = true).assertTextEquals("Epoch=1")
     assertEquals(1, observedEpoch)
     composeTestRule.onNodeWithTag("replay_stagger_item").assertIsDisplayed()
+  }
+
+  @Test
+  fun productDetail_usesBowlForMainiAndBeans_andDrinkUnitsNeverPlateOrFreshlyBaked() {
+    var activeProductId by mutableStateOf("maini")
+
+    MenuRepository.setCachedMenuItems(
+      MenuRepository.DEFAULT_APPROVED_MENU + MenuItem(
+        id = "soda_passion",
+        name = "Passion Soda",
+        subtitle = "Cold drink",
+        priceTzs = 1000,
+        imageRes = R.drawable.cat_juice,
+        servingUnit = "bottle"
+      )
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        ProductDetailScreen(
+          productId = activeProductId,
+          onBack = {},
+          onAddToCart = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // 1. Maini must be served per bowl (never per plate)
+    composeTestRule.onNodeWithTag("product_unit_label", useUnmergedTree = true).assertTextEquals("/ bowl")
+    composeTestRule.onNodeWithTag("product_quantity_hint", useUnmergedTree = true).assertTextEquals("Choose no. of bowls")
+    assertEquals(0, composeTestRule.onAllNodesWithText("plate", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+
+    // 2. Beans must be served per bowl
+    activeProductId = "beans"
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("product_unit_label", useUnmergedTree = true).assertTextEquals("/ bowl")
+    composeTestRule.onNodeWithTag("product_quantity_hint", useUnmergedTree = true).assertTextEquals("Choose no. of bowls")
+    assertEquals(0, composeTestRule.onAllNodesWithText("plate", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+
+    // 3. Hot Milk must show Served Hot (never Freshly Baked or plate) and / mug
+    activeProductId = "milk"
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("product_unit_label", useUnmergedTree = true).assertTextEquals("/ mug")
+    composeTestRule.onNodeWithTag("product_hero_badge_text", useUnmergedTree = true).assertTextEquals("Served Hot")
+    assertEquals(0, composeTestRule.onAllNodesWithText("Freshly Baked").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("plate", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+
+    // 4. Custom Admin-added Drink uses its bottle/glass unit & Chilled & Fresh badge
+    activeProductId = "soda_passion"
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("product_unit_label", useUnmergedTree = true).assertTextEquals("/ bottle")
+    composeTestRule.onNodeWithTag("product_quantity_hint", useUnmergedTree = true).assertTextEquals("Choose no. of bottles")
+    composeTestRule.onNodeWithTag("product_hero_badge_text", useUnmergedTree = true).assertTextEquals("Chilled & Fresh")
+    assertEquals(0, composeTestRule.onAllNodesWithText("plate", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithText("Choose pieces").fetchSemanticsNodes().size)
+  }
+
+  @Test
+  fun customerSupportDialog_reflectsUpdatedAdminContactInfo() {
+    StorefrontConfigRepository.setInMemoryContactInfoForTest(
+      ContactInfo(
+        supportEmail = "care@peterchapati.co.tz",
+        supportPhone = "+255 788 999 000"
+      )
+    )
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        AppErrorCard(
+          error = AppError(
+            title = "Connection issue",
+            message = "Please check your internet connection.",
+            category = ErrorCategory.NETWORK,
+            canRetry = true
+          ),
+          onPrimaryAction = {},
+          showSupportOption = true
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Contact Support").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("support_dialog_phone").assertTextEquals("Phone: +255 788 999 000")
+    composeTestRule.onNodeWithTag("support_dialog_email").assertTextEquals("Email: care@peterchapati.co.tz")
   }
 }

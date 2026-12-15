@@ -48,7 +48,8 @@ class FirestoreMenuRepository(
             imageRes = MenuRepository.getImageResForCode(resolvedCode),
             imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
             displayOrder = item.displayOrder,
-            isAvailable = resolvedAvailable
+            isAvailable = resolvedAvailable,
+            servingUnit = item.servingUnit.trim()
           )
         }.orEmpty()
           .sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
@@ -79,7 +80,8 @@ class FirestoreMenuRepository(
           imageRes = MenuRepository.getImageResForCode(resolvedCode),
           imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
           displayOrder = item.displayOrder,
-          isAvailable = resolvedAvailable
+          isAvailable = resolvedAvailable,
+          servingUnit = item.servingUnit.trim()
         )
       }.sortedWith(compareBy<MenuItem> { it.displayOrder }.thenBy { it.name.lowercase() })
       Result.success(items)
@@ -98,6 +100,7 @@ class FirestoreMenuRepository(
       val cleanTitle = com.example.domain.InputValidator.sanitizeSingleLine(item.name, 120)
       val cleanSubtitle = com.example.domain.InputValidator.sanitizeSingleLine(item.subtitle, 240)
       val cleanImageUrl = item.imageUrl?.trim()?.takeIf { it.isNotBlank() }?.take(1000)
+      val cleanServingUnit = item.servingUnit.trim().take(40)
       val payload = buildMap<String, Any> {
         put("code", code)
         put("title", cleanTitle)
@@ -106,6 +109,7 @@ class FirestoreMenuRepository(
         put("displayOrder", item.displayOrder.coerceAtLeast(0))
         put("isAvailable", item.isAvailable)
         cleanImageUrl?.let { put("imageUrl", it) }
+        put("servingUnit", cleanServingUnit)
       }
       db.collection(COLLECTION_MENU_ITEMS)
         .document(code)
