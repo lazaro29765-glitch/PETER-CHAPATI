@@ -385,6 +385,66 @@ class OrderRepositoryRuleTest : FirestoreEmulatorTestBase() {
     assertNotNull(observedOrders)
   }
 
+  @Test
+  fun upsertMenuItem_preservesFullDataUriAndUpdatesAcrossEdits() = runBlocking {
+    signInVerifiedAdminTestUser("peterchapati.dev@gmail.com")
+    val menuRepo = com.example.data.firebase.FirestoreMenuRepository(firestore)
+
+    val suffix = System.nanoTime() % 1000000
+    val itemCodeA = "custom_mandazi_$suffix"
+    val itemCodeB = "custom_vitumbua_$suffix"
+    val imageUriA = "data:image/jpeg;base64," + "A".repeat(3600)
+    val imageUriB = "data:image/jpeg;base64," + "B".repeat(4200)
+    val editedImageUriA = "data:image/jpeg;base64," + "C".repeat(3800)
+
+    val itemA = com.example.ui.home.MenuItem(
+      id = itemCodeA,
+      name = "Mandazi Test",
+      subtitle = "Warm coconut mandazi",
+      priceTzs = 1200,
+      imageRes = R.drawable.food_chapati,
+      imageUrl = imageUriA,
+      displayOrder = 10,
+      isAvailable = true
+    )
+    val itemB = itemA.copy(
+      id = itemCodeB,
+      name = "Vitumbua Test",
+      imageUrl = imageUriB,
+      displayOrder = 11
+    )
+
+    assertTrue(withTimeout(DEFAULT_TIMEOUT_MS) { menuRepo.upsertMenuItem(itemA) }.isSuccess)
+    assertTrue(withTimeout(DEFAULT_TIMEOUT_MS) { menuRepo.upsertMenuItem(itemB) }.isSuccess)
+
+    val loadedAfterCreate = withTimeout(DEFAULT_TIMEOUT_MS) { menuRepo.getMenuItems() }.getOrThrow()
+    val savedA = loadedAfterCreate.first { it.id == itemCodeA }
+    val savedB = loadedAfterCreate.first { it.id == itemCodeB }
+    assertEquals("Full inline image URI for product A must not be truncated", imageUriA, savedA.imageUrl)
+    assertEquals("Full inline image URI for product B must remain distinct", imageUriB, savedB.imageUrl)
+
+    // Edit product A's photo and verify live sync reads the new photo while product B keeps its own
+    assertTrue(
+      withTimeout(DEFAULT_TIMEOUT_MS) {
+        menuRepo.upsertMenuItem(itemA.copy(imageUrl = editedImageUriA))
+      }.isSuccess
+    )
+    val loadedAfterEdit = withTimeout(FLOW_TIMEOUT_MS) {
+      menuRepo.observeMenuItems().first { list ->
+        list.any { it.id == itemCodeA && it.imageUrl == editedImageUriA }
+      }
+    }
+    assertEquals(editedImageUriA, loadedAfterEdit.first { it.id == itemCodeA }.imageUrl)
+    assertEquals(imageUriB, loadedAfterEdit.first { it.id == itemCodeB }.imageUrl)
+
+    // Oversized inline URI (> 200,000 chars) must fail clearly instead of silently corrupting via truncation
+    val oversizedUri = "data:image/jpeg;base64," + "Z".repeat(205_000)
+    val oversizedResult = withTimeout(DEFAULT_TIMEOUT_MS) {
+      menuRepo.upsertMenuItem(itemA.copy(imageUrl = oversizedUri))
+    }
+    assertTrue("Expected oversized inline URI to fail cleanly", oversizedResult.isFailure)
+  }
+
   private companion object {
     const val DEFAULT_TIMEOUT_MS = 10000L
     const val FLOW_TIMEOUT_MS = 10000L

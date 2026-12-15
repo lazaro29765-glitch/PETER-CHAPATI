@@ -1419,4 +1419,143 @@ class CustomerFixesRobolectricTest {
     composeTestRule.onNodeWithTag("support_dialog_phone").assertTextEquals("Phone: +255 788 999 000")
     composeTestRule.onNodeWithTag("support_dialog_email").assertTextEquals("Email: care@peterchapati.co.tz")
   }
+
+  @Test
+  fun productImageSync_updatesRenderedBitmapOnEditAndKeepsProductsDistinct() {
+    com.example.ui.components.DataUriBitmapCache.clearForTest()
+
+    fun makeSampleJpegDataUri(primaryColor: Int, stripeColor: Int): String {
+      val bmp = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+      val canvas = android.graphics.Canvas(bmp)
+      canvas.drawColor(primaryColor)
+      val paint = android.graphics.Paint().apply { color = stripeColor }
+      for (y in 0 until 160 step 16) {
+        canvas.drawRect(0f, y.toFloat(), 160f, (y + 7).toFloat(), paint)
+      }
+      val baos = java.io.ByteArrayOutputStream()
+      bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, baos)
+      bmp.recycle()
+      return com.example.ui.components.MenuImageProcessor.toDataUri(baos.toByteArray())
+    }
+
+    fun findImageSourceInSubtree(node: androidx.compose.ui.semantics.SemanticsNode): String? {
+      val direct = if (node.config.contains(com.example.ui.components.MenuRenderedImageSourceKey)) {
+        node.config[com.example.ui.components.MenuRenderedImageSourceKey]
+      } else {
+        null
+      }
+      if (direct != null) return direct
+      for (child in node.children) {
+        val found = findImageSourceInSubtree(child)
+        if (found != null) return found
+      }
+      return null
+    }
+
+    val redUri = makeSampleJpegDataUri(android.graphics.Color.RED, android.graphics.Color.YELLOW)
+    val blueUri = makeSampleJpegDataUri(android.graphics.Color.BLUE, android.graphics.Color.CYAN)
+    val greenUri = makeSampleJpegDataUri(android.graphics.Color.GREEN, android.graphics.Color.MAGENTA)
+
+    // Ensure generated URIs exceed 1,000 chars so old take(1000) truncation would have broken them
+    assertTrue("Expected redUri > 1000 chars, got ${redUri.length}", redUri.length > 1000)
+    assertTrue("Expected blueUri > 1000 chars, got ${blueUri.length}", blueUri.length > 1000)
+
+    val expectedRedSource = "bitmap:${com.example.ui.components.buildDataUriCacheKey(redUri)}"
+    val expectedBlueSource = "bitmap:${com.example.ui.components.buildDataUriCacheKey(blueUri)}"
+    val expectedGreenSource = "bitmap:${com.example.ui.components.buildDataUriCacheKey(greenUri)}"
+    assertTrue(expectedRedSource != expectedBlueSource)
+    assertTrue(expectedBlueSource != expectedGreenSource)
+
+    // 1. Direct MenuFoodImage reactivity when an existing product's imageUrl is edited
+    var activeUrl by mutableStateOf<String?>(redUri)
+    var showHome by mutableStateOf(false)
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        if (!showHome) {
+          com.example.ui.components.MenuFoodImage(
+            imageRes = R.drawable.food_chapati,
+            imageUrl = activeUrl,
+            contentDescription = "Editable product photo",
+            modifier = Modifier.testTag("editable_menu_food_image")
+          )
+        } else {
+          HomeScreen(onSelectCategory = {})
+        }
+      }
+    }
+
+    composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+      val node = composeTestRule.onNodeWithTag("editable_menu_food_image", useUnmergedTree = true).fetchSemanticsNode()
+      findImageSourceInSubtree(node) == expectedRedSource
+    }
+
+    // Switch URL to blueUri (simulates Admin editing photo on an existing product)
+    activeUrl = blueUri
+    composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+      val node = composeTestRule.onNodeWithTag("editable_menu_food_image", useUnmergedTree = true).fetchSemanticsNode()
+      findImageSourceInSubtree(node) == expectedBlueSource
+    }
+
+    // 2. HomeScreen circle belt + product grid keep distinct photos and reflect new & edited products immediately
+    val initialMenu = MenuRepository.DEFAULT_APPROVED_MENU.map { item ->
+      if (item.id == "chapati") item.copy(imageUrl = redUri) else item
+    } + MenuItem(
+      id = "mandazi_special",
+      name = "Mandazi Special",
+      subtitle = "Warm coconut pastry",
+      priceTzs = 1000,
+      imageRes = R.drawable.food_chapati,
+      imageUrl = greenUri,
+      displayOrder = 6,
+      isAvailable = true
+    )
+    try {
+      MenuRepository.setSkipRemoteSyncForTest(true)
+      MenuRepository.setCachedMenuItems(initialMenu)
+      showHome = true
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true).performScrollTo()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        val chapatiNode = composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true).fetchSemanticsNode()
+        findImageSourceInSubtree(chapatiNode) == expectedRedSource
+      }
+
+      composeTestRule.onNodeWithTag("product_image_mandazi_special", useUnmergedTree = true).performScrollTo()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        val mandaziNode = composeTestRule.onNodeWithTag("product_image_mandazi_special", useUnmergedTree = true).fetchSemanticsNode()
+        findImageSourceInSubtree(mandaziNode) == expectedGreenSource
+      }
+
+      // Edit Chapati photo to blueUri -> customer menu card and category belt update immediately while Mandazi keeps greenUri
+      val editedMenu = initialMenu.map { item ->
+        if (item.id == "chapati") item.copy(imageUrl = blueUri) else item
+      }
+      MenuRepository.setCachedMenuItems(editedMenu)
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true).performScrollTo()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        val chapatiNode = composeTestRule.onNodeWithTag("product_image_chapati", useUnmergedTree = true).fetchSemanticsNode()
+        findImageSourceInSubtree(chapatiNode) == expectedBlueSource
+      }
+      composeTestRule.onNodeWithTag("product_image_mandazi_special", useUnmergedTree = true).performScrollTo()
+      val mandaziAfter = composeTestRule.onNodeWithTag("product_image_mandazi_special", useUnmergedTree = true).fetchSemanticsNode()
+      assertEquals(expectedGreenSource, findImageSourceInSubtree(mandaziAfter))
+
+      composeTestRule.onNodeWithTag("category_chapati", useUnmergedTree = true).performScrollTo()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        val chapatiBeltNode = composeTestRule.onNodeWithTag("category_chapati", useUnmergedTree = true).fetchSemanticsNode()
+        findImageSourceInSubtree(chapatiBeltNode) == expectedBlueSource
+      }
+      composeTestRule.onNodeWithTag("category_mandazi_special", useUnmergedTree = true).performScrollTo()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        val mandaziBeltNode = composeTestRule.onNodeWithTag("category_mandazi_special", useUnmergedTree = true).fetchSemanticsNode()
+        findImageSourceInSubtree(mandaziBeltNode) == expectedGreenSource
+      }
+    } finally {
+      MenuRepository.resetForTest()
+    }
+  }
 }

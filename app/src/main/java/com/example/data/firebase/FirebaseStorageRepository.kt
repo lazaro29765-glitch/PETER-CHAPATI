@@ -7,6 +7,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageReference
 import com.google.firebase.storage.storage
+import com.google.firebase.storage.storageMetadata
 
 /**
  * Cloud Storage for Firebase repository.
@@ -47,7 +48,10 @@ class FirebaseStorageRepository(
     }
     return try {
       val ref = menuAssetReference(itemCode, fileName)
-      ref.putBytes(bytes).awaitResult()
+      val metadata = storageMetadata {
+        contentType = "image/jpeg"
+      }
+      ref.putBytes(bytes, metadata).awaitResult()
       val downloadUrl = ref.downloadUrl.awaitResult().toString()
       Result.success(downloadUrl)
     } catch (e: Exception) {

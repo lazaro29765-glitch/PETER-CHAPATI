@@ -3,6 +3,8 @@ package com.example.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import android.util.LruCache
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -22,6 +25,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import coil.compose.AsyncImage
@@ -40,22 +45,33 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val MAX_DECODED_DATA_URI_PX = 640
 
-private fun buildDataUriCacheKey(dataUri: String): String {
-  return "${dataUri.length}:${dataUri.hashCode()}:${dataUri.take(48)}:${dataUri.takeLast(24)}"
+internal val MenuRenderedImageSourceKey = SemanticsPropertyKey<String>("MenuRenderedImageSource")
+private var SemanticsPropertyReceiver.menuRenderedImageSource by MenuRenderedImageSourceKey
+
+internal fun buildDataUriCacheKey(dataUri: String): String {
+  val digest = MessageDigest.getInstance("SHA-256")
+    .digest(dataUri.toByteArray(Charsets.UTF_8))
+    .joinToString("") { byte -> "%02x".format(byte) }
+  return "${dataUri.length}:$digest"
 }
 
-private object DataUriBitmapCache {
+internal object DataUriBitmapCache {
   private val cache = LruCache<String, ImageBitmap>(32)
 
   fun get(dataUri: String): ImageBitmap? = cache.get(buildDataUriCacheKey(dataUri))
 
   fun put(dataUri: String, bitmap: ImageBitmap) {
     cache.put(buildDataUriCacheKey(dataUri), bitmap)
+  }
+
+  fun clearForTest() {
+    cache.evictAll()
   }
 }
 
@@ -124,60 +140,66 @@ fun MenuFoodImage(
       painter = painterResource(id = imageRes),
       contentDescription = contentDescription,
       contentScale = contentScale,
-      modifier = modifier
+      modifier = modifier.semantics { menuRenderedImageSource = "res:$imageRes" }
     )
     return
   }
 
   if (trimmedUrl.startsWith("data:image/", ignoreCase = true)) {
-    val cachedBitmap = remember(trimmedUrl) { DataUriBitmapCache.get(trimmedUrl) }
-    val decodedBitmap by produceState(initialValue = cachedBitmap, key1 = trimmedUrl) {
-      if (value == null) {
-        val decoded = withContext(Dispatchers.Default) {
-          decodeDataUriToBitmap(trimmedUrl)
-        }
-        if (decoded != null) {
-          DataUriBitmapCache.put(trimmedUrl, decoded)
-          value = decoded
+    key(trimmedUrl) {
+      val cachedBitmap = remember(trimmedUrl) { DataUriBitmapCache.get(trimmedUrl) }
+      val decodedBitmap by produceState(initialValue = cachedBitmap, key1 = trimmedUrl) {
+        value = cachedBitmap
+        if (value == null) {
+          val decoded = withContext(Dispatchers.Default) {
+            decodeDataUriToBitmap(trimmedUrl)
+          }
+          if (decoded != null) {
+            DataUriBitmapCache.put(trimmedUrl, decoded)
+            value = decoded
+          }
         }
       }
-    }
-    if (decodedBitmap != null) {
-      Image(
-        bitmap = decodedBitmap!!,
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        modifier = modifier
-      )
-    } else {
-      Image(
-        painter = painterResource(id = imageRes),
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        modifier = modifier
-      )
+      if (decodedBitmap != null) {
+        val bitmapSourceTag = remember(trimmedUrl) { "bitmap:${buildDataUriCacheKey(trimmedUrl)}" }
+        Image(
+          bitmap = decodedBitmap!!,
+          contentDescription = contentDescription,
+          contentScale = contentScale,
+          modifier = modifier.semantics { menuRenderedImageSource = bitmapSourceTag }
+        )
+      } else {
+        Image(
+          painter = painterResource(id = imageRes),
+          contentDescription = contentDescription,
+          contentScale = contentScale,
+          modifier = modifier.semantics { menuRenderedImageSource = "res:$imageRes" }
+        )
+      }
     }
     return
   }
 
-  val imageRequest = remember(trimmedUrl, context) {
-    ImageRequest.Builder(context)
-      .data(trimmedUrl)
-      .crossfade(150)
-      .precision(Precision.INEXACT)
-      .memoryCachePolicy(CachePolicy.ENABLED)
-      .diskCachePolicy(CachePolicy.ENABLED)
-      .build()
-  }
+  key(trimmedUrl) {
+    val imageRequest = remember(trimmedUrl, context) {
+      ImageRequest.Builder(context)
+        .data(trimmedUrl)
+        .crossfade(150)
+        .precision(Precision.INEXACT)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .build()
+    }
 
-  AsyncImage(
-    model = imageRequest,
-    contentDescription = contentDescription,
-    contentScale = contentScale,
-    placeholder = painterResource(id = imageRes),
-    error = painterResource(id = imageRes),
-    modifier = modifier
-  )
+    AsyncImage(
+      model = imageRequest,
+      contentDescription = contentDescription,
+      contentScale = contentScale,
+      placeholder = painterResource(id = imageRes),
+      error = painterResource(id = imageRes),
+      modifier = modifier.semantics { menuRenderedImageSource = "remote:$trimmedUrl" }
+    )
+  }
 }
 
 fun isDeliveryBannerLottie(
@@ -263,7 +285,7 @@ fun BannerLottieAnimation(
   }
 }
 
-private fun decodeDataUriToBitmap(dataUri: String): ImageBitmap? {
+internal fun decodeDataUriToBitmap(dataUri: String): ImageBitmap? {
   return try {
     val commaIndex = dataUri.indexOf(',')
     if (commaIndex <= 0 || commaIndex >= dataUri.length - 1) return null
@@ -311,35 +333,73 @@ object MenuImageProcessor {
         sampleSize *= 2
       }
 
+      val exifOrientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+          ExifInterface(stream).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+          )
+        }
+      }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
       val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
       val sampled = context.contentResolver.openInputStream(uri)?.use { stream ->
         BitmapFactory.decodeStream(stream, null, decodeOptions)
       } ?: return@withContext null
 
-      val maxSide = max(sampled.width, sampled.height)
-      val scaled = if (maxSide > MAX_DIMENSION_PX) {
+      val oriented = applyExifOrientation(sampled, exifOrientation)
+      val maxSide = max(oriented.width, oriented.height)
+      var working = if (maxSide > MAX_DIMENSION_PX) {
         val ratio = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
-        val targetW = (sampled.width * ratio).roundToInt().coerceAtLeast(1)
-        val targetH = (sampled.height * ratio).roundToInt().coerceAtLeast(1)
-        Bitmap.createScaledBitmap(sampled, targetW, targetH, true).also {
-          if (it !== sampled) sampled.recycle()
+        val targetW = (oriented.width * ratio).roundToInt().coerceAtLeast(1)
+        val targetH = (oriented.height * ratio).roundToInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(oriented, targetW, targetH, true).also {
+          if (it !== oriented) oriented.recycle()
         }
       } else {
-        sampled
+        oriented
       }
 
       val baos = ByteArrayOutputStream()
       var quality = 78
-      scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
-      while (baos.size() > MAX_BYTES && quality > 45) {
+      working.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+      while (baos.size() > MAX_BYTES && quality > 42) {
         baos.reset()
         quality -= 12
-        scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+        working.compress(Bitmap.CompressFormat.JPEG, quality, baos)
       }
-      scaled.recycle()
+      while (baos.size() > MAX_BYTES && max(working.width, working.height) > 120) {
+        val downscaledW = (working.width * 0.78f).roundToInt().coerceAtLeast(64)
+        val downscaledH = (working.height * 0.78f).roundToInt().coerceAtLeast(64)
+        val smaller = Bitmap.createScaledBitmap(working, downscaledW, downscaledH, true)
+        if (smaller !== working) working.recycle()
+        working = smaller
+        baos.reset()
+        working.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+      }
+      working.recycle()
       baos.toByteArray()
     } catch (_: Throwable) {
       null
+    }
+  }
+
+  private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+      else -> return bitmap
+    }
+    return try {
+      Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
+        if (it !== bitmap) bitmap.recycle()
+      }
+    } catch (_: Throwable) {
+      bitmap
     }
   }
 

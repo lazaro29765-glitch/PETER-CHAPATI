@@ -570,42 +570,44 @@ fun CategoriesRow(
     verticalAlignment = Alignment.CenterVertically
   ) {
     categories.forEach { category ->
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-          .weight(1f)
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null
-          ) { onSelectCategory(category.id) }
-          .testTag("category_${category.id}")
-      ) {
-        Box(
+      androidx.compose.runtime.key(category.id) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
           modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(CategoryChipBg)
-            .border(1.dp, Color.Black.copy(alpha = 0.05f), CircleShape)
+            .weight(1f)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null
+            ) { onSelectCategory(category.id) }
+            .testTag("category_${category.id}")
         ) {
-          com.example.ui.components.MenuFoodImage(
-            imageRes = category.imageRes,
-            imageUrl = category.imageUrl,
-            contentDescription = category.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+          Box(
+            modifier = Modifier
+              .size(52.dp)
+              .clip(CircleShape)
+              .background(CategoryChipBg)
+              .border(1.dp, Color.Black.copy(alpha = 0.05f), CircleShape)
+          ) {
+            com.example.ui.components.MenuFoodImage(
+              imageRes = category.imageRes,
+              imageUrl = category.imageUrl,
+              contentDescription = category.name,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize()
+            )
+          }
+
+          Text(
+            text = category.name,
+            fontSize = 11.5.sp,
+            fontWeight = if (category.isBold) FontWeight.SemiBold else FontWeight.Medium,
+            color = TextOnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
           )
         }
-
-        Text(
-          text = category.name,
-          fontSize = 11.5.sp,
-          fontWeight = if (category.isBold) FontWeight.SemiBold else FontWeight.Medium,
-          color = TextOnSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center
-        )
       }
     }
   }

@@ -96,6 +96,8 @@ object MenuRepository {
 
   @Volatile
   private var lastRefreshMillis: Long = 0L
+  @Volatile
+  private var skipRemoteSyncForTest: Boolean = false
   private const val REFRESH_COOLDOWN_MS = 60_000L
 
   fun getCategories(): List<CategoryItem> = buildBeltCategories(_menuItemsFlow.value)
@@ -168,6 +170,7 @@ object MenuRepository {
   }
 
   fun startRealtimeSync(context: Context) {
+    if (skipRemoteSyncForTest) return
     if (realtimeSyncJob?.isActive == true) return
     val appContext = context.applicationContext
     if (!isFirebaseInitialized(appContext)) return
@@ -198,6 +201,9 @@ object MenuRepository {
     context: Context,
     force: Boolean = false
   ): Result<List<MenuItem>> {
+    if (skipRemoteSyncForTest) {
+      return Result.success(getSignatureKitchenMenu())
+    }
     startRealtimeSync(context)
     if (!isFirebaseInitialized(context)) {
       return Result.success(getSignatureKitchenMenu())
@@ -266,7 +272,7 @@ object MenuRepository {
       val compressedBytes = MenuImageProcessor.compressUriToJpegBytes(context, pickedImageUri)
         ?: return Result.failure(IllegalStateException("We couldn't read the selected image. Please choose another photo."))
       val uploadedUrl = if (isFirebaseSignedIn(context)) {
-        withTimeoutOrNull(4500L) {
+        withTimeoutOrNull(10_000L) {
           try {
             FirebaseStorageRepository()
               .uploadMenuImageBytes(
@@ -312,6 +318,7 @@ object MenuRepository {
       currentList + newItem
     }
     setCachedMenuItems(updatedList)
+    MenuImagePrefetcher.prefetch(context, listOf(newItem.imageUrl))
     return Result.success(newItem)
   }
 
@@ -397,7 +404,13 @@ object MenuRepository {
     _menuItemsFlow.value = items
   }
 
+  internal fun setSkipRemoteSyncForTest(skip: Boolean) {
+    skipRemoteSyncForTest = skip
+    if (skip) stopRealtimeSync()
+  }
+
   fun resetForTest() {
+    skipRemoteSyncForTest = false
     stopRealtimeSync()
     lastRefreshMillis = 0L
     _menuSyncError.value = null

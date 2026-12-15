@@ -19,6 +19,8 @@ class FirestoreMenuRepository(
 
   companion object {
     const val COLLECTION_MENU_ITEMS = "menu_items"
+    const val MAX_INLINE_IMAGE_DATA_URI_CHARS = 200_000
+    const val MAX_REMOTE_IMAGE_URL_CHARS = 2_000
   }
 
   /**
@@ -99,7 +101,24 @@ class FirestoreMenuRepository(
     return try {
       val cleanTitle = com.example.domain.InputValidator.sanitizeSingleLine(item.name, 120)
       val cleanSubtitle = com.example.domain.InputValidator.sanitizeSingleLine(item.subtitle, 240)
-      val cleanImageUrl = item.imageUrl?.trim()?.takeIf { it.isNotBlank() }?.take(1000)
+      val rawImageUrl = item.imageUrl?.trim()?.takeIf { it.isNotBlank() }
+      val cleanImageUrl = when {
+        rawImageUrl == null -> null
+        rawImageUrl.startsWith("data:image/", ignoreCase = true) -> {
+          if (rawImageUrl.length > MAX_INLINE_IMAGE_DATA_URI_CHARS) {
+            return Result.failure(
+              IllegalArgumentException("Selected product image is too large to save. Please choose a smaller photo.")
+            )
+          }
+          rawImageUrl
+        }
+        else -> {
+          if (rawImageUrl.length > MAX_REMOTE_IMAGE_URL_CHARS) {
+            return Result.failure(IllegalArgumentException("Product image URL exceeds allowed length."))
+          }
+          rawImageUrl
+        }
+      }
       val cleanServingUnit = item.servingUnit.trim().take(40)
       val payload = buildMap<String, Any> {
         put("code", code)
