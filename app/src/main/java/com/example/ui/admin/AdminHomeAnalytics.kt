@@ -85,8 +85,8 @@ object AdminHomeAnalytics {
 
     for (active in activeOrders) {
       if (active.status in setOf("REJECTED", "CANCELLED", "PENDING_PAYMENT")) continue
-      if (active.paymentStatus == "REJECTED") continue
-      val isRealized = active.paymentStatus == "VERIFIED" || active.status in verifiedActiveStatuses
+      if (active.paymentStatus in setOf("REJECTED", "FAILED", "EXPIRED")) continue
+      val isRealized = active.paymentStatus in setOf("PAID", "VERIFIED") || active.status in verifiedActiveStatuses
       if (!isRealized) continue
 
       val amount = active.totalSpent.toLong()

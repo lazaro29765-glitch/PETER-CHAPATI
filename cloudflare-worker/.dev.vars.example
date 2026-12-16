@@ -1,0 +1,9 @@
+FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"gen-lang-client-0525424536","private_key_id":"","private_key":"","client_email":""}
+# Leave unset until official AzamPay documentation is reviewed & integrated:
+# AZAMPAY_AUTH_BASE_URL=
+# AZAMPAY_CHECKOUT_BASE_URL=
+# AZAMPAY_APP_NAME=
+# AZAMPAY_CLIENT_ID=
+# AZAMPAY_CLIENT_SECRET=
+# AZAMPAY_API_KEY=
+# AZAMPAY_WEBHOOK_SECRET=

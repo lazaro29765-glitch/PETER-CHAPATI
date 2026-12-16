@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -1556,6 +1557,57 @@ class CustomerFixesRobolectricTest {
       }
     } finally {
       MenuRepository.resetForTest()
+    }
+  }
+
+  @Test
+  fun transparentPngUpload_compositesOntoWhiteBackground_neverBlack() = kotlinx.coroutines.test.runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val srcBitmap = android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888)
+    srcBitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+    for (y in 35 until 85) {
+      for (x in 35 until 85) {
+        srcBitmap.setPixel(x, y, android.graphics.Color.RED)
+      }
+    }
+
+    val pngFile = java.io.File(context.cacheDir, "transparent_test_dish.png")
+    java.io.FileOutputStream(pngFile).use { out ->
+      srcBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+    }
+    srcBitmap.recycle()
+
+    try {
+      val fileUri = android.net.Uri.fromFile(pngFile)
+      val jpegBytes = com.example.ui.components.MenuImageProcessor.compressUriToJpegBytes(context, fileUri)
+      assertNotNull("Expected JPEG compression bytes for transparent PNG", jpegBytes)
+
+      val decodedJpeg = android.graphics.BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes!!.size)
+      assertNotNull("Expected compressed JPEG bytes to decode cleanly", decodedJpeg)
+      val cornerPixel = decodedJpeg!!.getPixel(4, 4)
+      assertTrue(
+        "Expected transparent corner to flatten to white, got R=${android.graphics.Color.red(cornerPixel)}, G=${android.graphics.Color.green(cornerPixel)}, B=${android.graphics.Color.blue(cornerPixel)}",
+        android.graphics.Color.red(cornerPixel) >= 245 &&
+          android.graphics.Color.green(cornerPixel) >= 245 &&
+          android.graphics.Color.blue(cornerPixel) >= 245
+      )
+      val centerPixel = decodedJpeg.getPixel(60, 60)
+      assertTrue(
+        "Expected opaque red center to stay red",
+        android.graphics.Color.red(centerPixel) >= 200 && android.graphics.Color.blue(centerPixel) <= 60
+      )
+      decodedJpeg.recycle()
+
+      // Also verify PNG data URIs decode with white instead of black
+      val pngBase64 = android.util.Base64.encodeToString(pngFile.readBytes(), android.util.Base64.NO_WRAP)
+      val pngDataUri = "data:image/png;base64,$pngBase64"
+      val decodedDataUri = com.example.ui.components.decodeDataUriToBitmap(pngDataUri)
+      assertNotNull(decodedDataUri)
+      val asAndroidBmp = decodedDataUri!!.asAndroidBitmap()
+      val dataUriCorner = asAndroidBmp.getPixel(4, 4)
+      assertEquals(android.graphics.Color.WHITE, dataUriCorner)
+    } finally {
+      pngFile.delete()
     }
   }
 }

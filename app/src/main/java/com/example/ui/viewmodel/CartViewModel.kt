@@ -10,6 +10,10 @@ import com.example.data.firebase.BusinessSettingsRepository
 import com.example.data.firebase.ErrorCategory
 import com.example.data.firebase.ErrorContext
 import com.example.data.firebase.PaymentInstructionDetails
+import com.example.data.payment.AwaitingGatewayPaymentState
+import com.example.data.payment.PaymentGatewayRepository
+import com.example.data.payment.PaymentInitiationRequest
+import com.example.data.payment.PaymentInitiationResult
 import com.example.domain.InputValidator
 import com.example.domain.PricingCalculator
 import com.example.model.ActiveOrder
@@ -19,11 +23,16 @@ import com.example.ui.cart.OrderFulfillmentType
 import com.example.ui.cart.isValidEveningReservationTime
 import com.example.util.FormatUtils
 import com.example.util.NetworkConnectivityObserver
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
 
 data class CartPricingUiState(
   val isDeliveryConfigured: Boolean = true,
@@ -34,11 +43,15 @@ data class CartPricingUiState(
   val providerInstructions: Map<String, PaymentInstructionDetails> = emptyMap(),
   val isSubmitting: Boolean = false,
   val submissionError: String? = null,
-  val submissionErrorIsNetwork: Boolean = false
+  val submissionErrorIsNetwork: Boolean = false,
+  val awaitingPayment: AwaitingGatewayPaymentState? = null
 )
 
 class CartViewModel(application: Application) : AndroidViewModel(application) {
   private val appContext = application.applicationContext
+  private var activeIdempotencyKey: String? = null
+  private var paymentWatchJob: Job? = null
+  private var latestPendingOnSuccess: ((ActiveOrder) -> Unit)? = null
 
   private val _uiState = MutableStateFlow(
     CartPricingUiState(
@@ -114,6 +127,125 @@ class CartViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(submissionError = message, submissionErrorIsNetwork = false) }
   }
 
+  fun dismissAwaitingPayment() {
+    paymentWatchJob?.cancel()
+    paymentWatchJob = null
+    activeIdempotencyKey = null
+    latestPendingOnSuccess = null
+    _uiState.update { it.copy(awaitingPayment = null, isSubmitting = false) }
+  }
+
+  fun refreshAwaitingPaymentStatus() {
+    val current = _uiState.value.awaitingPayment ?: return
+    val onSuccess = latestPendingOnSuccess ?: return
+    if (current.isCheckingStatus) return
+
+    viewModelScope.launch {
+      _uiState.update { state ->
+        state.copy(
+          awaitingPayment = state.awaitingPayment?.copy(isCheckingStatus = true, statusMessage = null)
+        )
+      }
+      val checkResult = PaymentGatewayRepository.checkPaymentStatus(
+        transactionId = current.transactionId,
+        orderId = current.orderId
+      )
+      if (checkResult.isSuccess) {
+        val snap = checkResult.getOrThrow()
+        when (snap.paymentStatus.uppercase(Locale.US)) {
+          "PAID" -> {
+            val matchedOrder = OrderRepository.activeOrdersFlow.value.firstOrNull {
+              it.orderId == current.orderId
+            } ?: ActiveOrder(
+              orderId = snap.orderId,
+              orderNumber = snap.orderNumber.ifBlank { current.orderNumber },
+              refNumber = snap.orderNumber.ifBlank { current.orderNumber },
+              orderedTime = FormatUtils.formatTimePaddedAmPm(),
+              status = "PAYMENT_VERIFIED",
+              items = emptyList(),
+              totalSpent = snap.amountTzs.takeIf { it > 0 } ?: current.amountTzs,
+              paymentProvider = current.providerDisplay,
+              senderPhone = current.phone,
+              paymentStatus = "PAID",
+              paymentMethod = "AZAMPAY_STK",
+              paymentTransactionId = current.transactionId
+            )
+            dismissAwaitingPayment()
+            onSuccess(matchedOrder)
+          }
+          "FAILED", "EXPIRED", "REJECTED" -> {
+            val msg = snap.failureReason ?: if (snap.paymentStatus.uppercase(Locale.US) == "EXPIRED") {
+              "Payment confirmation timed out. Please try again."
+            } else {
+              "Payment was not completed. Please try again."
+            }
+            dismissAwaitingPayment()
+            _uiState.update {
+              it.copy(submissionError = msg, submissionErrorIsNetwork = false)
+            }
+          }
+          else -> {
+            _uiState.update { state ->
+              state.copy(
+                awaitingPayment = state.awaitingPayment?.copy(
+                  isCheckingStatus = false,
+                  statusMessage = "Still waiting for PIN confirmation on ${current.phone}."
+                )
+              )
+            }
+          }
+        }
+      } else {
+        _uiState.update { state ->
+          state.copy(
+            awaitingPayment = state.awaitingPayment?.copy(
+              isCheckingStatus = false,
+              statusMessage = "Could not reach payment server yet. Please retry."
+            )
+          )
+        }
+      }
+    }
+  }
+
+  private fun startObservingGatewayPayment(
+    orderId: String,
+    transactionId: String,
+    providerDisplay: String,
+    phone: String,
+    onSuccess: (ActiveOrder) -> Unit
+  ) {
+    latestPendingOnSuccess = onSuccess
+    paymentWatchJob?.cancel()
+    paymentWatchJob = viewModelScope.launch {
+      // Observe real-time Firestore order updates for immediate PAID transition
+      launch {
+        OrderRepository.activeOrdersFlow.collect { orders ->
+          val matched = orders.firstOrNull { it.orderId == orderId } ?: return@collect
+          val upperPay = matched.paymentStatus.uppercase(Locale.US)
+          if (upperPay == "PAID") {
+            dismissAwaitingPayment()
+            onSuccess(matched)
+          } else if (upperPay in setOf("FAILED", "EXPIRED", "REJECTED")) {
+            val reason = matched.paymentFailureReason ?: "Payment could not be completed. Please try again."
+            dismissAwaitingPayment()
+            _uiState.update {
+              it.copy(submissionError = reason, submissionErrorIsNetwork = false)
+            }
+          }
+        }
+      }
+
+      // Gentle background poll every 5s in case callback webhook is still settling
+      while (isActive && _uiState.value.awaitingPayment != null) {
+        delay(5_000L)
+        if (_uiState.value.awaitingPayment != null) {
+          refreshAwaitingPaymentStatus()
+        }
+      }
+    }
+  }
+
   fun submitOrder(
     cartItems: List<CartItem>,
     fulfillmentType: OrderFulfillmentType,
@@ -138,6 +270,13 @@ class CartViewModel(application: Application) : AndroidViewModel(application) {
 
     if (selectedProvider == null) {
       setValidationError("Please select a payment option above")
+      return
+    }
+
+    if (selectedProvider != MobilePaymentProvider.MIXX_BY_YAS &&
+      selectedProvider != MobilePaymentProvider.MPESA
+    ) {
+      setValidationError("Only Mixx by Yas and M-Pesa are supported.")
       return
     }
 
@@ -189,6 +328,78 @@ class CartViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       val cleanNotes = InputValidator.sanitizeMultiLine(specialInstructions, 500)
         .takeIf { it.isNotBlank() }
+      val fulfillmentCode = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "DELIVERY" else "DINE_IN"
+
+      // Path A: Cloudflare Worker + AzamPay STK gateway (when PAYMENT_API_BASE_URL is configured)
+      if (PaymentGatewayRepository.isConfigured()) {
+        val idemKey = activeIdempotencyKey ?: UUID.randomUUID().toString().also {
+          activeIdempotencyKey = it
+        }
+        val canonicalProvider = if (selectedProvider == MobilePaymentProvider.MPESA) "MPESA" else "MIXX_BY_YAS"
+        when (
+          val gatewayResult = PaymentGatewayRepository.initiatePayment(
+            PaymentInitiationRequest(
+              idempotencyKey = idemKey,
+              provider = canonicalProvider,
+              phone = trimmedPhone,
+              senderName = trimmedSender,
+              fulfillmentType = fulfillmentCode,
+              reservationDate = reservationDate.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
+              reservationTime = reservationTime.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
+              specialInstructions = cleanNotes,
+              items = cartItems.toList()
+            )
+          )
+        ) {
+          is PaymentInitiationResult.PendingConfirmation -> {
+            // Never mark PAID or clear cart yet — wait for verified backend callback & Firestore PAID update.
+            _uiState.update {
+              it.copy(
+                isSubmitting = false,
+                awaitingPayment = AwaitingGatewayPaymentState(
+                  orderId = gatewayResult.orderId,
+                  orderNumber = gatewayResult.orderNumber,
+                  transactionId = gatewayResult.transactionId,
+                  providerDisplay = selectedProvider.displayName,
+                  phone = trimmedPhone,
+                  amountTzs = gatewayResult.amountTzs.takeIf { amt -> amt > 0 } ?: computedTotal,
+                  expiresAtMillis = gatewayResult.expiresAtMillis
+                )
+              )
+            }
+            startObservingGatewayPayment(
+              orderId = gatewayResult.orderId,
+              transactionId = gatewayResult.transactionId,
+              providerDisplay = selectedProvider.displayName,
+              phone = trimmedPhone,
+              onSuccess = onSuccess
+            )
+          }
+          is PaymentInitiationResult.NotConfigured -> {
+            activeIdempotencyKey = null
+            _uiState.update {
+              it.copy(
+                isSubmitting = false,
+                submissionErrorIsNetwork = false,
+                submissionError = gatewayResult.message
+              )
+            }
+          }
+          is PaymentInitiationResult.Failure -> {
+            activeIdempotencyKey = null
+            _uiState.update {
+              it.copy(
+                isSubmitting = false,
+                submissionErrorIsNetwork = gatewayResult.isNetworkError,
+                submissionError = gatewayResult.message
+              )
+            }
+          }
+        }
+        return@launch
+      }
+
+      // Path B: Legacy manual mobile money verification submission (when gateway URL is not configured)
       val newActiveOrder = ActiveOrder(
         orderId = "",
         orderNumber = "",
@@ -200,7 +411,7 @@ class CartViewModel(application: Application) : AndroidViewModel(application) {
         deliveryFee = effectiveDeliveryFee.toInt(),
         serviceFee = serviceFee.toInt(),
         totalSpent = computedTotal,
-        fulfillmentType = if (fulfillmentType == OrderFulfillmentType.DELIVERY) "DELIVERY" else "DINE_IN",
+        fulfillmentType = fulfillmentCode,
         deliveryAddress = null,
         deliveryDirections = null,
         reservationDate = reservationDate.takeIf { fulfillmentType == OrderFulfillmentType.DINE_IN },
@@ -210,7 +421,8 @@ class CartViewModel(application: Application) : AndroidViewModel(application) {
         paymentProvider = selectedProvider.lipaTitle,
         senderPhone = trimmedPhone,
         senderName = trimmedSender,
-        paymentStatus = "PENDING_VERIFICATION"
+        paymentStatus = "PENDING_VERIFICATION",
+        paymentMethod = "MANUAL_MOBILE_MONEY"
       )
 
       val orderResult = OrderRepository.createAndSubmitOrder(appContext, newActiveOrder)

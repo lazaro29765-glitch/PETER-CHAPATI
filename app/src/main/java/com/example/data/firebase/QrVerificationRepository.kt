@@ -123,7 +123,7 @@ object OrderQrEligibility {
     if (upperStatus in TERMINAL_DENIED_STATUSES) {
       return false
     }
-    return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
+    return upperPayment in setOf("VERIFIED", "PAID") || upperStatus in APPROVED_STATUSES
   }
 
   fun formatOrderStatusLabel(status: String): String {

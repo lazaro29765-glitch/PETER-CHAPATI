@@ -22,6 +22,11 @@ android {
     versionCode = ciVersionCode
     versionName = ciVersionName
 
+    val paymentApiBaseUrl = ((project.findProperty("paymentApiBaseUrl") as? String)
+      ?: System.getenv("PAYMENT_API_BASE_URL")
+      ?: "").trim().replace("\"", "")
+    buildConfigField("String", "PAYMENT_API_BASE_URL", "\"$paymentApiBaseUrl\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -146,7 +151,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

@@ -1,0 +1,19 @@
+name = "peter-chapati-payments"
+main = "src/index.mjs"
+compatibility_date = "2025-10-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0525424536"
+FIRESTORE_DATABASE_ID = "ai-studio-android-petercha-caae9376-0427-4a3c-995b-6b1573053f54"
+PAYMENT_TTL_SECONDS = "180"
+
+# Secrets to configure via `wrangler secret put <NAME>` (NEVER commit to git):
+# - FIREBASE_SERVICE_ACCOUNT_JSON
+# Required once official AzamPay API documentation is provided & verified:
+# - AZAMPAY_AUTH_BASE_URL
+# - AZAMPAY_CHECKOUT_BASE_URL
+# - AZAMPAY_APP_NAME
+# - AZAMPAY_CLIENT_ID
+# - AZAMPAY_CLIENT_SECRET
+# - AZAMPAY_API_KEY
+# - AZAMPAY_WEBHOOK_SECRET (or official verification mechanism)

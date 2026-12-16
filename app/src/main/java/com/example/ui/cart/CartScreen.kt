@@ -925,7 +925,10 @@ fun FilledCartView(
         submissionErrorIsNetwork = submissionErrorIsNetwork,
         onDismissError = { cartViewModel.clearError() },
         onSubmitOrder = { handleConfirmOrderWithPayment() },
-        onBack = { if (!isSubmitting) showPaymentModal = false }
+        onBack = { if (!isSubmitting) showPaymentModal = false },
+        awaitingPayment = vmState.awaitingPayment,
+        onRefreshPaymentStatus = { cartViewModel.refreshAwaitingPaymentStatus() },
+        onDismissAwaitingPayment = { cartViewModel.dismissAwaitingPayment() }
       )
     }
   }

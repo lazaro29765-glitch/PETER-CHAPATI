@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,9 +41,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,12 +59,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.MobilePaymentNetwork
 import com.example.data.UserSessionManager
 import com.example.data.firebase.PaymentInstructionDetails
+import com.example.data.payment.AwaitingGatewayPaymentState
 import com.example.model.CartItem
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.CartPaymentOptionLogo
@@ -109,9 +116,12 @@ fun CheckoutView(
   onDismissError: () -> Unit,
   onSubmitOrder: () -> Unit,
   onBack: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  awaitingPayment: AwaitingGatewayPaymentState? = null,
+  onRefreshPaymentStatus: () -> Unit = {},
+  onDismissAwaitingPayment: () -> Unit = {}
 ) {
-  BackHandler(enabled = !isSubmitting, onBack = onBack)
+  BackHandler(enabled = !isSubmitting && awaitingPayment == null, onBack = onBack)
 
   val context = LocalContext.current
   val savedMethods = remember { UserSessionManager.getSavedPaymentMethods(context) }
@@ -784,6 +794,164 @@ fun CheckoutView(
               color = SurfacePure
             )
           }
+        }
+      }
+    }
+  }
+
+  awaitingPayment?.let { awaiting ->
+    AwaitingGatewayPaymentDialog(
+      state = awaiting,
+      onCheckStatus = onRefreshPaymentStatus,
+      onDismiss = onDismissAwaitingPayment
+    )
+  }
+}
+
+@Composable
+private fun AwaitingGatewayPaymentDialog(
+  state: AwaitingGatewayPaymentState,
+  onCheckStatus: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  var nowMillis by remember(state.transactionId) { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(state.expiresAtMillis) {
+    while (state.expiresAtMillis > 0L) {
+      nowMillis = System.currentTimeMillis()
+      if (nowMillis >= state.expiresAtMillis) break
+      delay(1_000L)
+    }
+  }
+
+  val remainingSeconds = ((state.expiresAtMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+  val formattedTimer = remember(remainingSeconds) {
+    val mins = remainingSeconds / 60L
+    val secs = remainingSeconds % 60L
+    String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(
+      dismissOnBackPress = true,
+      dismissOnClickOutside = false
+    )
+  ) {
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = SurfacePure,
+      border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("awaiting_payment_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Text(
+          text = "Check your phone",
+          fontSize = 19.sp,
+          fontWeight = FontWeight.Bold,
+          color = CartInkPrimary,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.testTag("awaiting_payment_title")
+        )
+
+        if (state.orderNumber.isNotBlank()) {
+          Text(
+            text = "${state.orderNumber} · ${state.providerDisplay}",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CartMutedLabel,
+            textAlign = TextAlign.Center
+          )
+        }
+
+        Text(
+          text = "Enter your mobile money PIN on ${state.phone} to confirm Tzs ${FormatUtils.formatNumber(state.amountTzs)}.",
+          fontSize = 14.sp,
+          color = TextOnSurface,
+          textAlign = TextAlign.Center
+        )
+
+        if (state.expiresAtMillis > 0L) {
+          Surface(
+            shape = RoundedCornerShape(9999.dp),
+            color = CartSoftControlBg,
+            modifier = Modifier.testTag("awaiting_payment_timer_badge")
+          ) {
+            Text(
+              text = if (remainingSeconds > 0L) {
+                "Time remaining $formattedTimer"
+              } else {
+                "Confirmation window expired"
+              },
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = CartInkPrimary,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+          }
+        }
+
+        state.statusMessage?.takeIf { it.isNotBlank() }?.let { message ->
+          Text(
+            text = message,
+            fontSize = 12.5.sp,
+            color = TextSubdued,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag("awaiting_payment_status_message")
+          )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Button(
+          onClick = onCheckStatus,
+          enabled = !state.isCheckingStatus,
+          shape = RoundedCornerShape(9999.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = CartInkPrimary,
+            contentColor = SurfacePure
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("check_payment_status_button")
+        ) {
+          if (state.isCheckingStatus) {
+            CircularProgressIndicator(
+              color = SurfacePure,
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(20.dp)
+            )
+          } else {
+            Text(
+              text = "Check Payment Status",
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = SurfacePure
+            )
+          }
+        }
+
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("dismiss_awaiting_payment_button")
+        ) {
+          Text(
+            text = "Cancel & Change Method",
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = CartMutedLabel
+          )
         }
       }
     }

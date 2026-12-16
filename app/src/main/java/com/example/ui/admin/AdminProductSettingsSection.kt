@@ -543,7 +543,7 @@ private fun AdminProductEditorDialog(
             }
           },
           shape = RoundedCornerShape(16.dp),
-          color = SecondaryContainer.copy(alpha = 0.5f),
+          color = if (hasVisualPreview) SurfacePure else SecondaryContainer.copy(alpha = 0.5f),
           modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)

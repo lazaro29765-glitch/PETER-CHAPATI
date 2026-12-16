@@ -911,7 +911,7 @@ private fun AdminPendingCustomerCard(
   modifier: Modifier = Modifier
 ) {
   var isExpanded by remember { mutableStateOf(false) }
-  val awaitingApproval = order.paymentStatus == "PENDING_VERIFICATION" ||
+  val awaitingApproval = order.paymentStatus in listOf("PENDING", "PENDING_VERIFICATION") &&
     order.status in listOf("PENDING_PAYMENT", "PAYMENT_SUBMITTED")
 
   val paymentDetailsLine = remember(order) {
