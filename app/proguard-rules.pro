@@ -25,6 +25,11 @@
 # Preserve Firestore POJO/data model classes and PropertyName fields used with toObject() / set()
 -keep class com.example.data.firebase.** { *; }
 -keepclassmembers class com.example.data.firebase.** { *; }
+-keep class com.example.model.** { *; }
+-keepclassmembers class * {
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+}
 
 # Preserve Google Sign-In / Credential Manager Play Services provider
 -keep class androidx.credentials.** { *; }
