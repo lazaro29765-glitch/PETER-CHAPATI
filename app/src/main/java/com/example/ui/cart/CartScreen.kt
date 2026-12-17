@@ -399,12 +399,15 @@ fun EmptyCartView(
           color = BrandBlue,
           shadowElevation = 4.dp,
           modifier = Modifier
-            .fillMaxWidth()
             .staggeredEntrance(index = 4)
+            .widthIn(min = 188.dp)
             .height(52.dp)
             .testTag("browse_menus_button")
         ) {
-          Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 28.dp)
+          ) {
             Text(
               text = "Browse our menus",
               fontSize = 16.sp,
@@ -925,10 +928,7 @@ fun FilledCartView(
         submissionErrorIsNetwork = submissionErrorIsNetwork,
         onDismissError = { cartViewModel.clearError() },
         onSubmitOrder = { handleConfirmOrderWithPayment() },
-        onBack = { if (!isSubmitting) showPaymentModal = false },
-        awaitingPayment = vmState.awaitingPayment,
-        onRefreshPaymentStatus = { cartViewModel.refreshAwaitingPaymentStatus() },
-        onDismissAwaitingPayment = { cartViewModel.dismissAwaitingPayment() }
+        onBack = { if (!isSubmitting) showPaymentModal = false }
       )
     }
   }

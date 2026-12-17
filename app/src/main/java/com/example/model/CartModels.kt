@@ -42,15 +42,7 @@ data class ActiveOrder(
   val paymentProvider: String? = null,
   val senderName: String? = null,
   val senderPhone: String? = null,
-  val paymentStatus: String = "PENDING_VERIFICATION", // PENDING, PENDING_VERIFICATION, PROCESSING, PAID, VERIFIED, FAILED, EXPIRED, REJECTED, REFUNDED
-  val paymentMethod: String? = null, // "MANUAL_MOBILE_MONEY" or "AZAMPAY_STK"
-  val paymentTransactionId: String? = null,
-  val gatewayReference: String? = null,
-  val paidAmountTzs: Int? = null,
-  val paidAtMillis: Long? = null,
-  val paymentInitiatedAtMillis: Long? = null,
-  val paymentExpiresAtMillis: Long? = null,
-  val paymentFailureReason: String? = null,
+  val paymentStatus: String = "PENDING_VERIFICATION", // PENDING, PENDING_VERIFICATION, VERIFIED, REJECTED, REFUNDED
   val estimatedPrepMinutes: Int = 20,
   val rejectionReason: String? = null,
   val readyTimestamp: Long? = null, // Timestamp (epoch millis) when status became READY
@@ -63,7 +55,7 @@ data class ActiveOrder(
   val customTime: String? get() = reservationTime
   val statusStep: Int get() = when {
     status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED") -> 3
-    paymentStatus in listOf("PAID", "VERIFIED") || status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING") -> 2
+    paymentStatus == "VERIFIED" || status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING") -> 2
     else -> 1
   }
 }

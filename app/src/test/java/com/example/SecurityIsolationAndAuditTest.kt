@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.OrderRepository
 import com.example.data.UserSessionManager
-import com.example.data.payment.PaymentGatewayRepository
 import com.example.domain.InputValidator
 import com.example.domain.OrderPolicy
 import com.example.domain.PricingCalculator
@@ -227,28 +226,16 @@ class SecurityIsolationAndAuditTest {
         cal1700.timeInMillis
       )
     )
-    // READY, COMPLETED, PROCESSING, and PAID orders cannot be deleted at any time
+    // READY and COMPLETED orders cannot be deleted at any time
     assertFalse(
       OrderPolicy.canDeletePlacedOrder(todayOrder.copy(status = "READY"), cal1659.timeInMillis)
     )
     assertFalse(
       OrderPolicy.canDeletePlacedOrder(todayOrder.copy(status = "COMPLETED"), cal1659.timeInMillis)
     )
-    assertFalse(
-      OrderPolicy.canDeletePlacedOrder(
-        todayOrder.copy(status = "PENDING_PAYMENT", paymentStatus = "PROCESSING"),
-        cal1659.timeInMillis
-      )
-    )
-    assertFalse(
-      OrderPolicy.canDeletePlacedOrder(
-        todayOrder.copy(status = "PAYMENT_VERIFIED", paymentStatus = "PAID"),
-        cal1659.timeInMillis
-      )
-    )
     assertEquals(
       2,
-      todayOrder.copy(status = "PAYMENT_VERIFIED", paymentStatus = "PAID").statusStep
+      todayOrder.copy(status = "PAYMENT_VERIFIED", paymentStatus = "VERIFIED").statusStep
     )
   }
 
@@ -266,18 +253,5 @@ class SecurityIsolationAndAuditTest {
     )
     assertEquals("Hello  World", InputValidator.sanitizeSingleLine("  Hello\u0000\nWorld  ", 50))
     assertEquals("+255 712-345-678", InputValidator.sanitizePhone("+255 712-345-678!@#", 20))
-  }
-
-  @Test
-  fun paymentGatewayRepository_rejectsInsecureOrBlankUrlsAndAllowsHttps() {
-    assertFalse(PaymentGatewayRepository.isConfigured(""))
-    assertEquals("", PaymentGatewayRepository.configuredBaseUrl("   "))
-    assertFalse(PaymentGatewayRepository.isConfigured("http://untrusted-gateway.example.com"))
-    assertTrue(PaymentGatewayRepository.isConfigured("https://peter-chapati-pay.workers.dev/"))
-    assertEquals(
-      "https://peter-chapati-pay.workers.dev",
-      PaymentGatewayRepository.configuredBaseUrl(" https://peter-chapati-pay.workers.dev/ ")
-    )
-    assertTrue(PaymentGatewayRepository.isConfigured("http://127.0.0.1:8787"))
   }
 }

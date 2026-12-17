@@ -128,21 +128,7 @@ service cloud.firestore {
     }
 
     function isValidPaymentStatus(status) {
-      return status in [
-        'PENDING',
-        'PENDING_VERIFICATION',
-        'PROCESSING',
-        'PAID',
-        'VERIFIED',
-        'FAILED',
-        'EXPIRED',
-        'REJECTED',
-        'REFUNDED'
-      ];
-    }
-
-    function isValidPaymentMethod(method) {
-      return method in ['MANUAL_MOBILE_MONEY', 'AZAMPAY_STK'];
+      return status in ['PENDING', 'PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUNDED'];
     }
 
     function isValidOrder(d) {
@@ -187,14 +173,6 @@ service cloud.firestore {
         'senderName',
         'senderPhone',
         'paymentStatus',
-        'paymentMethod',
-        'paymentTransactionId',
-        'gatewayReference',
-        'paidAmountTzs',
-        'paidAtMillis',
-        'paymentInitiatedAtMillis',
-        'paymentExpiresAtMillis',
-        'paymentFailureReason',
         'estimatedPrepMinutes',
         'rejectionReason',
         'readyTimestamp',
@@ -225,14 +203,6 @@ service cloud.firestore {
       (!('paymentProvider' in d) || (d.paymentProvider is string && d.paymentProvider.size() <= 80)) &&
       (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 120)) &&
       (!('senderPhone' in d) || (d.senderPhone is string && d.senderPhone.size() <= 40)) &&
-      (!('paymentMethod' in d) || (d.paymentMethod is string && isValidPaymentMethod(d.paymentMethod))) &&
-      (!('paymentTransactionId' in d) || d.paymentTransactionId == null || (d.paymentTransactionId is string && d.paymentTransactionId.size() <= 128)) &&
-      (!('gatewayReference' in d) || d.gatewayReference == null || (d.gatewayReference is string && d.gatewayReference.size() <= 128)) &&
-      (!('paidAmountTzs' in d) || d.paidAmountTzs == null || (d.paidAmountTzs is int && d.paidAmountTzs >= 0)) &&
-      (!('paidAtMillis' in d) || d.paidAtMillis == null || (d.paidAtMillis is int && d.paidAtMillis >= 0)) &&
-      (!('paymentInitiatedAtMillis' in d) || d.paymentInitiatedAtMillis == null || (d.paymentInitiatedAtMillis is int && d.paymentInitiatedAtMillis >= 0)) &&
-      (!('paymentExpiresAtMillis' in d) || d.paymentExpiresAtMillis == null || (d.paymentExpiresAtMillis is int && d.paymentExpiresAtMillis >= 0)) &&
-      (!('paymentFailureReason' in d) || d.paymentFailureReason == null || (d.paymentFailureReason is string && d.paymentFailureReason.size() <= 300)) &&
       (!('rejectionReason' in d) || (d.rejectionReason is string && d.rejectionReason.size() <= 300)) &&
       (!('readyTimestamp' in d) || (d.readyTimestamp is int && d.readyTimestamp >= 0)) &&
       (!('dateCompletedMillis' in d) || (d.dateCompletedMillis is int && d.dateCompletedMillis >= 0)) &&
@@ -253,17 +223,6 @@ service cloud.firestore {
         d.updatedAt is timestamp;
     }
 
-    function hasNoClientForbiddenGatewayFields(d) {
-      return !('paymentTransactionId' in d) &&
-        !('gatewayReference' in d) &&
-        !('paidAmountTzs' in d) &&
-        !('paidAtMillis' in d) &&
-        !('paymentInitiatedAtMillis' in d) &&
-        !('paymentExpiresAtMillis' in d) &&
-        !('paymentFailureReason' in d) &&
-        (!('paymentMethod' in d) || d.paymentMethod == 'MANUAL_MOBILE_MONEY');
-    }
-
     function isOrderCoreImmutable(inc, ext) {
       return inc.userId == ext.userId &&
         inc.createdAt == ext.createdAt &&
@@ -281,17 +240,15 @@ service cloud.firestore {
     function isValidCustomerOrderUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return (
-        // 1. Customer submits manual payment proof from PENDING_PAYMENT only (never on gateway PROCESSING/PAID)
+        // 1. Customer submits manual payment proof from PENDING_PAYMENT only
         existing().status == 'PENDING_PAYMENT' &&
-        existing().paymentStatus in ['PENDING', 'FAILED', 'EXPIRED'] &&
-        existing().get('paymentMethod', 'MANUAL_MOBILE_MONEY') == 'MANUAL_MOBILE_MONEY' &&
+        existing().paymentStatus == 'PENDING' &&
         incoming().status == 'PAYMENT_SUBMITTED' &&
         incoming().paymentStatus == 'PENDING_VERIFICATION' &&
         changed.hasOnly(['paymentProvider', 'senderName', 'senderPhone', 'status', 'paymentStatus', 'updatedAt'])
       ) || (
-        // 2. Customer cancels order strictly before kitchen acceptance/cooking and never if gateway PROCESSING or PAID
+        // 2. Customer cancels order strictly before kitchen acceptance/cooking
         existing().status in ['PENDING_PAYMENT', 'PAYMENT_SUBMITTED'] &&
-        !(existing().paymentStatus in ['PROCESSING', 'PAID']) &&
         incoming().status == 'CANCELLED' &&
         changed.hasOnly(['status', 'updatedAt'])
       ) || (
@@ -312,16 +269,7 @@ service cloud.firestore {
         'dateCompletedMillis',
         'estimatedPrepMinutes',
         'updatedAt'
-      ]) &&
-      // Never allow any client (even Admin) to mint gateway-verified payment states.
-      // Orders already marked PAID by the trusted backend retain their PAID paymentStatus.
-      (
-        incoming().paymentStatus == existing().paymentStatus ||
-        (
-          existing().paymentStatus != 'PAID' &&
-          !(incoming().paymentStatus in ['PROCESSING', 'PAID', 'FAILED', 'EXPIRED'])
-        )
-      );
+      ]);
     }
 
     match /users/{userId} {
@@ -385,7 +333,6 @@ service cloud.firestore {
         incoming().orderId == orderId &&
         incoming().status in ['PENDING_PAYMENT', 'PAYMENT_SUBMITTED'] &&
         incoming().paymentStatus in ['PENDING', 'PENDING_VERIFICATION'] &&
-        hasNoClientForbiddenGatewayFields(incoming()) &&
         incoming().totalSpent == incoming().itemsSubtotal + incoming().deliveryFee + incoming().serviceFee &&
         !('rejectionReason' in incoming()) &&
         !('readyTimestamp' in incoming()) &&
@@ -402,24 +349,11 @@ service cloud.firestore {
         ) &&
         isOrderCoreImmutable(incoming(), existing()) &&
         isValidOrderUpdateFields(incoming());
-      allow delete: if (
-        isAdmin() &&
-        !(existing().paymentStatus in ['PROCESSING', 'PAID'])
-      ) || (
+      allow delete: if isAdmin() || (
         isSignedIn() &&
         existing().userId == request.auth.uid &&
-        existing().status in ['PENDING_PAYMENT', 'PAYMENT_SUBMITTED', 'CANCELLED'] &&
-        !(existing().paymentStatus in ['PROCESSING', 'PAID'])
+        existing().status in ['PENDING_PAYMENT', 'PAYMENT_SUBMITTED', 'CANCELLED']
       );
-    }
-
-    // Server-only payment orchestration ledgers (Cloudflare Worker uses Google Service Account credentials).
-    match /payment_transactions/{transactionId} {
-      allow read, write: if false;
-    }
-
-    match /payment_idempotency/{idempotencyKey} {
-      allow read, write: if false;
     }
 
     function isValidOrderCounter(d) {

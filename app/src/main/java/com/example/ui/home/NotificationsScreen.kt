@@ -417,7 +417,7 @@ private fun resolveOrderNotificationStyle(order: ActiveOrder): OrderNotification
       accentColor = BrandBlue,
       icon = Icons.Default.Restaurant
     )
-    order.paymentStatus in listOf("PAID", "VERIFIED") || order.status in listOf("ACCEPTED", "PAYMENT_VERIFIED") -> OrderNotificationStyle(
+    order.paymentStatus == "VERIFIED" || order.status in listOf("ACCEPTED", "PAYMENT_VERIFIED") -> OrderNotificationStyle(
       title = "Order Accepted",
       body = "Order ${order.orderNumber} has been accepted.",
       accentColor = BrandBlue,

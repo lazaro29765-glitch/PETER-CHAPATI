@@ -943,7 +943,7 @@ test("Help Desk contact_info & menu servingUnit rules: only verified Admin can u
   );
 });
 
-test("Payment gateway hardening: no client (customer or admin) can forge PAID/PROCESSING/gateway fields or access server ledgers", async () => {
+test("Manual payment security: customer cannot self-verify or approve payments, only verified Admin can mark VERIFIED, and unknown collections deny access", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
     email: "alice@example.com",
     email_verified: true,
@@ -953,115 +953,38 @@ test("Payment gateway hardening: no client (customer or admin) can forge PAID/PR
     email_verified: true,
   }).firestore();
 
-  // Neither customer nor admin can create an order already marked PAID or PROCESSING or with AZAMPAY_STK fields
+  // Customer cannot create an order already verified or forge arbitrary payment status
   await assertFails(
-    aliceDb.collection("orders").doc("ORD-GW-1").set({
-      ...validOrderData(ALICE_UID, "ORD-GW-1"),
+    aliceDb.collection("orders").doc("ORD-MAN-1").set({
+      ...validOrderData(ALICE_UID, "ORD-MAN-1"),
       status: "PAYMENT_VERIFIED",
-      paymentStatus: "PAID",
-      paymentMethod: "AZAMPAY_STK",
-      paymentTransactionId: "tx_forged_1",
-      paidAmountTzs: 1200,
-    })
-  );
-  await assertFails(
-    adminDb.collection("orders").doc("ORD-GW-2").set({
-      ...validOrderData(ALICE_UID, "ORD-GW-2"),
-      status: "PAYMENT_VERIFIED",
-      paymentStatus: "PAID",
-    })
-  );
-  await assertFails(
-    aliceDb.collection("orders").doc("ORD-GW-3").set({
-      ...validOrderData(ALICE_UID, "ORD-GW-3"),
-      status: "PENDING_PAYMENT",
-      paymentStatus: "PROCESSING",
-      paymentMethod: "AZAMPAY_STK",
+      paymentStatus: "VERIFIED",
     })
   );
 
-  // Seed a backend-created PROCESSING order & a backend-verified PAID order (bypassing rules as Service Account does)
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore();
-    await db.collection("orders").doc("ORD-SRV-PROC").set({
-      ...validOrderData(ALICE_UID, "ORD-SRV-PROC"),
-      status: "PENDING_PAYMENT",
-      paymentStatus: "PROCESSING",
-      paymentMethod: "AZAMPAY_STK",
-      paymentTransactionId: "tx_srv_1",
-      gatewayReference: "GW-1001",
-      paymentInitiatedAtMillis: Date.now() - 5000,
-      paymentExpiresAtMillis: Date.now() + 180000,
-    });
-    await db.collection("orders").doc("ORD-SRV-PAID").set({
-      ...validOrderData(ALICE_UID, "ORD-SRV-PAID"),
-      status: "PAYMENT_VERIFIED",
-      paymentStatus: "PAID",
-      paymentMethod: "AZAMPAY_STK",
-      paymentTransactionId: "tx_srv_2",
-      gatewayReference: "GW-1002",
-      paidAmountTzs: 1200,
-      paidAtMillis: Date.now() - 2000,
-    });
-  });
+  const manualOrder = aliceDb.collection("orders").doc("ORD-MAN-OK");
+  await assertSucceeds(manualOrder.set(validOrderData(ALICE_UID, "ORD-MAN-OK")));
 
-  // Customer cannot delete or self-mark PAID or tamper with PROCESSING/PAID orders
-  await assertFails(aliceDb.collection("orders").doc("ORD-SRV-PROC").delete());
-  await assertFails(aliceDb.collection("orders").doc("ORD-SRV-PAID").delete());
+  // Customer cannot self-approve their manual payment
   await assertFails(
-    aliceDb.collection("orders").doc("ORD-SRV-PROC").update({
-      paymentStatus: "PAID",
+    manualOrder.update({
+      paymentStatus: "VERIFIED",
       status: "PAYMENT_VERIFIED",
       updatedAt: new Date(Date.now() - 200),
     })
   );
-  await assertFails(
-    aliceDb.collection("orders").doc("ORD-SRV-PROC").update({
-      status: "CANCELLED",
-      updatedAt: new Date(Date.now() - 200),
-    })
-  );
 
-  // Even Admin cannot mark a non-paid order as PAID, mutate gateway fields, or downgrade a PAID order
-  const legacyOrder = aliceDb.collection("orders").doc("ORD-LEGACY-1");
-  await assertSucceeds(legacyOrder.set(validOrderData(ALICE_UID, "ORD-LEGACY-1")));
-  await assertFails(
-    adminDb.collection("orders").doc("ORD-LEGACY-1").update({
-      paymentStatus: "PAID",
-      updatedAt: new Date(Date.now() - 200),
-    })
-  );
-  await assertFails(
-    adminDb.collection("orders").doc("ORD-SRV-PAID").update({
-      paidAmountTzs: 1,
-      updatedAt: new Date(Date.now() - 200),
-    })
-  );
-  await assertFails(
-    adminDb.collection("orders").doc("ORD-SRV-PAID").update({
-      paymentStatus: "REJECTED",
-      updatedAt: new Date(Date.now() - 200),
-    })
-  );
-
-  // Admin CAN advance kitchen status on a PAID order while leaving PAID paymentStatus untouched
+  // Admin CAN approve verified manual payment and advance kitchen status
   await assertSucceeds(
-    adminDb.collection("orders").doc("ORD-SRV-PAID").update({
-      status: "READY",
-      readyTimestamp: Date.now(),
+    adminDb.collection("orders").doc("ORD-MAN-OK").update({
+      paymentStatus: "VERIFIED",
+      status: "PAYMENT_VERIFIED",
       updatedAt: new Date(Date.now() - 200),
     })
   );
 
-  // Server-only ledgers deny all client reads and writes (customer and admin)
-  await assertFails(aliceDb.collection("payment_transactions").doc("tx_1").get());
-  await assertFails(adminDb.collection("payment_transactions").doc("tx_1").get());
-  await assertFails(
-    adminDb.collection("payment_transactions").doc("tx_1").set({ status: "PAID" })
-  );
-  await assertFails(aliceDb.collection("payment_idempotency").doc("key_1").get());
-  await assertFails(
-    adminDb.collection("payment_idempotency").doc("key_1").set({ locked: true })
-  );
+  // Default deny catch-all denies unknown/undeclared collections
+  await assertFails(aliceDb.collection("undeclared_collection").doc("doc_1").get());
+  await assertFails(adminDb.collection("undeclared_collection").doc("doc_1").set({ status: "VERIFIED" }));
 });
 

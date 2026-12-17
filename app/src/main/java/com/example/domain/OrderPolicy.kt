@@ -45,8 +45,6 @@ object OrderPolicy {
 
   val ALLOWED_CUSTOMER_CREATE_PAYMENT_STATUSES = setOf("PENDING", "PENDING_VERIFICATION")
 
-  val LOCKED_FOR_DELETION_PAYMENT_STATUSES = setOf("PROCESSING", "PAID")
-
   fun isTerminalCancelledOrRejected(status: String, paymentStatus: String): Boolean {
     val upperStatus = status.trim().uppercase(Locale.US)
     val upperPayment = paymentStatus.trim().uppercase(Locale.US)
@@ -62,15 +60,13 @@ object OrderPolicy {
   /**
    * Orders can be deleted up until 1 hour before the 6:00 PM cooking time (i.e. before 17:00),
    * or any time if the reservation is scheduled for a future calendar date, provided the order
-   * is not already READY, OUT_FOR_DELIVERY, COMPLETED, CANCELLED, REJECTED, or in a
-   * PROCESSING/PAID payment state.
+   * is not already READY, OUT_FOR_DELIVERY, COMPLETED, CANCELLED, or REJECTED.
    */
   fun canDeletePlacedOrder(order: ActiveOrder, nowMillis: Long): Boolean {
     val upperStatus = order.status.trim().uppercase(Locale.US)
     val upperPayment = order.paymentStatus.trim().uppercase(Locale.US)
     if (upperStatus in setOf("READY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED", "REJECTED") ||
-      upperPayment == "REJECTED" ||
-      upperPayment in LOCKED_FOR_DELETION_PAYMENT_STATUSES
+      upperPayment == "REJECTED"
     ) {
       return false
     }

@@ -60,8 +60,8 @@ enum class OrderPaymentDisplayStatus(val label: String) {
   companion object {
     fun fromRaw(raw: String?): OrderPaymentDisplayStatus {
       return when (raw?.trim()?.uppercase(Locale.US)) {
-        "VERIFIED", "PAID" -> PAID_VERIFIED
-        "REJECTED", "FAILED" -> REJECTED
+        "VERIFIED" -> PAID_VERIFIED
+        "REJECTED" -> REJECTED
         "REFUNDED" -> REFUNDED
         else -> PENDING_VERIFICATION
       }
@@ -123,7 +123,7 @@ object OrderQrEligibility {
     if (upperStatus in TERMINAL_DENIED_STATUSES) {
       return false
     }
-    return upperPayment in setOf("VERIFIED", "PAID") || upperStatus in APPROVED_STATUSES
+    return upperPayment == "VERIFIED" || upperStatus in APPROVED_STATUSES
   }
 
   fun formatOrderStatusLabel(status: String): String {

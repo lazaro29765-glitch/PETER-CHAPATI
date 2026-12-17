@@ -130,12 +130,6 @@ internal fun resolveOrderStatusStyle(order: ActiveOrder): OrderStatusStyle {
       contentColor = ErrorRed,
       borderColor = StatusRedBorder
     )
-    upperPayment in listOf("FAILED", "EXPIRED") -> OrderStatusStyle(
-      label = if (upperPayment == "EXPIRED") "Payment Expired" else "Payment Failed",
-      containerColor = StatusRedContainer,
-      contentColor = ErrorRed,
-      borderColor = StatusRedBorder
-    )
     upperStatus == "CANCELLED" -> OrderStatusStyle(
       label = "Cancelled",
       containerColor = StatusRedContainer,
@@ -160,19 +154,13 @@ internal fun resolveOrderStatusStyle(order: ActiveOrder): OrderStatusStyle {
       contentColor = StatusGreenContent,
       borderColor = StatusGreenBorder
     )
-    upperPayment in listOf("PAID", "VERIFIED") || upperStatus in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING") ->
+    upperPayment == "VERIFIED" || upperStatus in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING") ->
       OrderStatusStyle(
         label = "Cooking",
         containerColor = StatusAmberContainer,
         contentColor = StatusAmberContent,
         borderColor = StatusAmberBorder
       )
-    upperPayment == "PROCESSING" -> OrderStatusStyle(
-      label = "Awaiting PIN",
-      containerColor = BrandBlue.copy(alpha = 0.10f),
-      contentColor = BrandBlue,
-      borderColor = BrandBlue.copy(alpha = 0.25f)
-    )
     else -> OrderStatusStyle(
       label = "Placed",
       containerColor = BrandBlue.copy(alpha = 0.10f),
@@ -372,9 +360,9 @@ internal fun MinimalistOrderProgressBar(
   val upperStatus = status.trim().uppercase(Locale.US)
   val upperPayment = paymentStatus.trim().uppercase(Locale.US)
   val isStep3Active = upperStatus in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
-  val isTerminalNegative = upperStatus in listOf("REJECTED", "CANCELLED") || upperPayment in listOf("REJECTED", "FAILED", "EXPIRED")
+  val isTerminalNegative = upperStatus in listOf("REJECTED", "CANCELLED") || upperPayment == "REJECTED"
   val isStep2Active = !isTerminalNegative && (
-    upperPayment in listOf("PAID", "VERIFIED") ||
+    upperPayment == "VERIFIED" ||
       upperStatus in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
     )
 
@@ -791,9 +779,9 @@ internal fun TimelineTracker(
   val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
 
   val isStep3Active = status in listOf("READY", "OUT_FOR_DELIVERY", "COMPLETED")
-  val isTerminalNegative = status in listOf("REJECTED", "CANCELLED") || paymentStatus in listOf("REJECTED", "FAILED", "EXPIRED")
+  val isTerminalNegative = status in listOf("REJECTED", "CANCELLED") || paymentStatus == "REJECTED"
   val isStep2Active = !isTerminalNegative && (
-    paymentStatus in listOf("PAID", "VERIFIED") ||
+    paymentStatus == "VERIFIED" ||
       status in listOf("PAYMENT_VERIFIED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED")
     )
   val isCookingStage = isStep2Active && !isStep3Active
