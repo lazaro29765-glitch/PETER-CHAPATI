@@ -91,10 +91,12 @@ const val PRIVACY_POLICY_SUMMARY_TEXT: String =
 @Composable
 fun TermsAcceptanceScreen(
   onAccepted: () -> Unit,
+  onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
-  // Block hardware/gesture back so users cannot bypass mandatory Terms & Conditions acceptance.
-  BackHandler(enabled = true) { /* intentionally blocked until accepted */ }
+  BackHandler(enabled = true) {
+    onBack?.invoke()
+  }
 
   var isChecked by remember { mutableStateOf(false) }
   var validationError by remember { mutableStateOf<String?>(null) }
@@ -116,7 +118,21 @@ fun TermsAcceptanceScreen(
         .fillMaxSize()
         .widthIn(max = 460.dp)
     ) {
-      Spacer(modifier = Modifier.height(6.dp))
+      if (onBack != null) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+          horizontalArrangement = Arrangement.Start
+        ) {
+          AuthTopBackPillButton(
+            onClick = onBack,
+            testTag = "terms_page_back_button"
+          )
+        }
+      } else {
+        Spacer(modifier = Modifier.height(6.dp))
+      }
 
       Surface(
         shape = RoundedCornerShape(18.dp),

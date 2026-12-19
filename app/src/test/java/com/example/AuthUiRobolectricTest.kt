@@ -125,6 +125,7 @@ class AuthUiRobolectricTest {
       }
     }
 
+    composeTestRule.onNodeWithTag("login_terms_checkbox").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("google_auth_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -150,6 +151,7 @@ class AuthUiRobolectricTest {
       }
     }
 
+    composeTestRule.onNodeWithTag("login_terms_checkbox").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("google_auth_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -634,41 +636,68 @@ class AuthUiRobolectricTest {
   }
 
   @Test
-  fun mainAppNavHost_firstTimeUser_mustAcceptTermsCheckboxBeforeAccess() {
+  fun loginScreen_termsCheckboxBlocksSignInUntilAccepted_andLinkOpensTermsPage() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     UserSessionManager.setTermsAccepted(context, false)
-    assertFalse(UserSessionManager.hasAcceptedTerms(context))
+    var authSuccessCalled = false
+    var googleCalled = false
 
     composeTestRule.setContent {
       PeterChapatiTheme {
-        MainAppNavHost(
-          initialFlowState = AppFlowState.SPLASH,
-          restoreSessionAction = { SessionRestoreResult.Unauthenticated },
-          isSignedInProvider = { false },
-          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
-          observeFirebaseAuth = false
+        LoginScreen(
+          onNavigateToSignUp = {},
+          onNavigateToForgotPassword = {},
+          onAuthSuccess = { _, _, _, _ -> authSuccessCalled = true },
+          onBack = {},
+          googleSignInAction = {
+            googleCalled = true
+            GoogleAuthHelper.GoogleAuthResult.Cancelled
+          }
         )
       }
     }
 
-    composeTestRule.onNodeWithTag("splash_screen_root").performClick()
+    composeTestRule.onNodeWithTag("login_to_signup_link").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("login_terms_checkbox").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("login_terms_link").performScrollTo().assertIsDisplayed()
+
+    // Email sign-in blocked when Terms & Conditions box is unticked
+    composeTestRule.onNodeWithTag("login_email_input").performScrollTo().performTextInput("peter@chapati.tz")
+    composeTestRule.onNodeWithTag("login_password_input").performScrollTo().performTextInput("Chapati2026")
+    composeTestRule.onNodeWithTag("login_continue_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
+    assertFalse(authSuccessCalled)
+    composeTestRule.onNodeWithTag("login_terms_error").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithText("Please tick the Terms & Conditions box to sign in.")
+      .performScrollTo()
+      .assertIsDisplayed()
 
-    // Mandatory Terms & Conditions gate blocks all other screens until checked & accepted
+    // Google sign-in also blocked when unticked
+    composeTestRule.onNodeWithTag("google_auth_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    assertFalse(googleCalled)
+    composeTestRule.onNodeWithTag("login_terms_error").performScrollTo().assertIsDisplayed()
+
+    // Tapping "Terms & Conditions" opens the full Terms page; back returns to Login
+    composeTestRule.onNodeWithTag("login_terms_link").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("terms_gate_screen_root").assertIsDisplayed()
-    assertEquals(0, composeTestRule.onAllNodesWithTag("onboarding_screen_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
-    assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
-    composeTestRule.onNodeWithTag("terms_gate_accept_button").assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("terms_page_back_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("login_screen_root").assertIsDisplayed()
 
-    // Accepting via checkbox unlocks access to Onboarding and persists acceptance
+    // Accepting from the Terms page ticks the box, clears error, and persists acceptance
+    composeTestRule.onNodeWithTag("login_terms_link").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("terms_gate_accept_button").assertIsNotEnabled()
     composeTestRule.onNodeWithTag("terms_gate_checkbox_row").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("terms_gate_accept_button").assertIsEnabled().performClick()
     composeTestRule.waitForIdle()
 
     assertTrue(UserSessionManager.hasAcceptedTerms(context))
-    composeTestRule.onNodeWithTag("onboarding_screen_root").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("login_screen_root").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("login_terms_error").fetchSemanticsNodes().size)
   }
 
   @Test

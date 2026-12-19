@@ -1,6 +1,7 @@
 package com.example.ui.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,11 +27,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,14 +49,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.data.UserSessionManager
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
@@ -92,7 +100,24 @@ fun LoginScreen(
   var isLoading by remember { mutableStateOf(false) }
   var isGoogleLoading by remember { mutableStateOf(false) }
   var googleAuthDialogMessage by remember { mutableStateOf<String?>(null) }
+  var termsAccepted by remember { mutableStateOf(false) }
+  var termsError by remember { mutableStateOf<String?>(null) }
+  var showTermsPage by remember { mutableStateOf(false) }
   val scrollState = rememberScrollState()
+
+  if (showTermsPage) {
+    TermsAcceptanceScreen(
+      onAccepted = {
+        termsAccepted = true
+        termsError = null
+        UserSessionManager.setTermsAccepted(context, true)
+        showTermsPage = false
+      },
+      onBack = { showTermsPage = false },
+      modifier = modifier
+    )
+    return
+  }
 
   LaunchedEffect(isInternetAvailable) {
     if (isInternetAvailable && isNetworkError) {
@@ -126,6 +151,13 @@ fun LoginScreen(
       passwordError = null
     }
 
+    if (!termsAccepted) {
+      termsError = "Please tick the Terms & Conditions box to sign in."
+      isValid = false
+    } else {
+      termsError = null
+    }
+
     if (!isValid || isLoading || isGoogleLoading) return
 
     if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
@@ -140,6 +172,7 @@ fun LoginScreen(
     coroutineScope.launch {
       when (val result = AuthRepository.signInWithEmailAndPassword(context, trimmedEmail, password)) {
         is FirebaseAuthResult.Success -> {
+          UserSessionManager.setTermsAccepted(context, true)
           isLoading = false
           onAuthSuccess(result.email, result.fullName, result.phone, result.role)
         }
@@ -154,6 +187,11 @@ fun LoginScreen(
 
   fun handleGoogleSignIn() {
     if (isGoogleLoading || isLoading) return
+    if (!termsAccepted) {
+      termsError = "Please tick the Terms & Conditions box to sign in."
+      return
+    }
+    termsError = null
     if (!NetworkConnectivityObserver.isNetworkAvailable(context)) {
       isNetworkError = true
       generalError = "No internet connection. Please connect to sign in with Google."
@@ -174,6 +212,7 @@ fun LoginScreen(
             fallbackPhotoUrl = result.profilePictureUri
           )) {
             is FirebaseAuthResult.Success -> {
+              UserSessionManager.setTermsAccepted(context, true)
               isGoogleLoading = false
               onAuthSuccess(
                 firebaseResult.email,
@@ -442,6 +481,100 @@ fun LoginScreen(
           fontWeight = FontWeight.Bold,
           color = AuthLightBlueTokens.PrimaryBlueDark
         )
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      // Terms & Conditions checkbox + clickable link directly below "Don't have an account?"
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+          .fillMaxWidth()
+          .staggeredEntrance(index = 6)
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .size(48.dp)
+              .clip(CircleShape)
+              .clickable(role = Role.Checkbox) {
+                termsAccepted = !termsAccepted
+                if (termsAccepted) termsError = null
+              }
+              .testTag("login_terms_checkbox")
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(20.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(
+                  if (termsAccepted) AuthLightBlueTokens.PrimaryBlue else AuthLightBlueTokens.CardSurface
+                )
+                .border(
+                  width = 1.5.dp,
+                  color = when {
+                    termsAccepted -> AuthLightBlueTokens.PrimaryBlue
+                    termsError != null -> ErrorRed
+                    else -> Color(0xFF94A3B8)
+                  },
+                  shape = RoundedCornerShape(5.dp)
+                )
+            ) {
+              if (termsAccepted) {
+                Icon(
+                  imageVector = Icons.Default.Check,
+                  contentDescription = "Terms and Conditions accepted",
+                  tint = Color.White,
+                  modifier = Modifier.size(14.dp)
+                )
+              }
+            }
+          }
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(8.dp))
+              .clickable { showTermsPage = true }
+              .padding(horizontal = 6.dp)
+              .testTag("login_terms_link")
+          ) {
+            Text(
+              text = "Terms & Conditions",
+              fontFamily = AuthLightBlueTokens.FontFamily,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = AuthLightBlueTokens.PrimaryBlueDark,
+              textDecoration = TextDecoration.Underline
+            )
+          }
+        }
+
+        if (termsError != null) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = AuthLightBlueTokens.ErrorBg,
+            modifier = Modifier
+              .padding(horizontal = 8.dp, vertical = 2.dp)
+              .testTag("login_terms_error")
+          ) {
+            Text(
+              text = termsError!!,
+              fontFamily = AuthLightBlueTokens.FontFamily,
+              color = ErrorRed,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+          }
+        }
       }
 
       Spacer(modifier = Modifier.height(8.dp))

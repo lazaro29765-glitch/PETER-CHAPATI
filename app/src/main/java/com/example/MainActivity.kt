@@ -125,17 +125,11 @@ fun MainAppNavHost(
   val resolvedOnboardingCompleted: () -> Boolean = remember(onboardingCompletedProvider, context) {
     onboardingCompletedProvider ?: { UserSessionManager.hasCompletedOnboarding(context) }
   }
-  val resolvedTermsAccepted: () -> Boolean = remember(termsAcceptedProvider, context) {
-    termsAcceptedProvider ?: { UserSessionManager.hasAcceptedTerms(context) }
-  }
   val resolvedSignOut: () -> Unit = remember(signOutAction, context) {
     signOutAction ?: { AuthRepository.signOut(context) }
   }
 
   var appFlowState by remember { mutableStateOf(initialFlowState) }
-  var termsAcceptedState by remember { mutableStateOf(resolvedTermsAccepted()) }
-  var pendingRestoreAfterTerms by remember { mutableStateOf<SessionRestoreResult?>(null) }
-  var hasPendingPostSplashRoute by remember { mutableStateOf(false) }
   var currentTab by remember { mutableStateOf(NavigationTab.HOME) }
   var selectedProductCategory by remember { mutableStateOf<String?>(null) }
   var currentAuthDestination by remember { mutableStateOf<AuthDestination?>(null) }
@@ -562,13 +556,6 @@ fun MainAppNavHost(
     }
   }
 
-  // Enforce mandatory Terms & Conditions acceptance before granting access to any app screen
-  if (appFlowState != AppFlowState.SPLASH && appFlowState != AppFlowState.TERMS && !termsAcceptedState) {
-    LaunchedEffect(appFlowState, termsAcceptedState) {
-      appFlowState = AppFlowState.TERMS
-    }
-  }
-
   // Hardware / gesture back navigation (no portal switching back handlers)
   if (currentAuthDestination != null ||
     appFlowState == AppFlowState.TERMS ||
@@ -588,7 +575,7 @@ fun MainAppNavHost(
   }
 
   // Optional "Switch Account" overlay while already authenticated as Customer
-  if (termsAcceptedState && currentAuthDestination != null && appFlowState == AppFlowState.MAIN) {
+  if (currentAuthDestination != null && appFlowState == AppFlowState.MAIN) {
     AuthCoordinator(
       initialDestination = currentAuthDestination!!,
       initialNotice = authNotice,
@@ -612,7 +599,7 @@ fun MainAppNavHost(
     return
   }
 
-  fun proceedAfterTerms(restore: SessionRestoreResult?) {
+  fun proceedAfterSplash(restore: SessionRestoreResult?) {
     when (restore) {
       is SessionRestoreResult.Authenticated -> {
         OrderRepository.initIfNeeded(context)
@@ -640,7 +627,7 @@ fun MainAppNavHost(
     }
   }
 
-  // Flow handling: Splash -> Mandatory Terms Gate (if not yet accepted) -> Onboarding or Auth/Portal
+  // Flow handling: Splash -> Automatic Session Restore -> Onboarding (first launch) or Auth/Portal
   CompositionLocalProvider(LocalStaggerReplayEpoch provides appRefreshEpoch) {
     when (appFlowState) {
     AppFlowState.SPLASH -> {
@@ -652,25 +639,11 @@ fun MainAppNavHost(
             try {
               val restore = pendingRestoreDeferred?.await()?.getOrThrow()
                 ?: resolvedRestoreSession()
-              val accepted = resolvedTermsAccepted()
-              termsAcceptedState = accepted
-              if (!accepted) {
-                pendingRestoreAfterTerms = restore
-                hasPendingPostSplashRoute = true
-                appFlowState = AppFlowState.TERMS
-              } else {
-                proceedAfterTerms(restore)
-              }
+              proceedAfterSplash(restore)
             } catch (e: CancellationException) {
               throw e
             } catch (_: Exception) {
-              val accepted = resolvedTermsAccepted()
-              termsAcceptedState = accepted
-              if (!accepted) {
-                pendingRestoreAfterTerms = SessionRestoreResult.Unauthenticated
-                hasPendingPostSplashRoute = true
-                appFlowState = AppFlowState.TERMS
-              } else if (!resolvedOnboardingCompleted()) {
+              if (!resolvedOnboardingCompleted()) {
                 onboardingInitialPage = 0
                 appFlowState = AppFlowState.ONBOARDING
               } else {
@@ -688,22 +661,7 @@ fun MainAppNavHost(
       TermsAcceptanceScreen(
         onAccepted = {
           UserSessionManager.setTermsAccepted(context, true)
-          termsAcceptedState = true
-          if (hasPendingPostSplashRoute) {
-            val restore = pendingRestoreAfterTerms
-            pendingRestoreAfterTerms = null
-            hasPendingPostSplashRoute = false
-            proceedAfterTerms(restore)
-          } else if (isSignedInProvider()) {
-            val role = UserSessionManager.normalizeRole(resolvedUserRole())
-            appFlowState = if (role == UserSessionManager.ROLE_ADMIN &&
-              viewModeOverride != UserSessionManager.ROLE_CUSTOMER
-            ) {
-              AppFlowState.ADMIN
-            } else {
-              AppFlowState.MAIN
-            }
-          } else if (!resolvedOnboardingCompleted()) {
+          if (!resolvedOnboardingCompleted()) {
             onboardingInitialPage = 0
             appFlowState = AppFlowState.ONBOARDING
           } else {
