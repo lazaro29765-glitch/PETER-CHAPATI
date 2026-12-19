@@ -54,6 +54,9 @@ object UserSessionManager {
   private const val KEY_FIXED_DELIVERY_FEE = "fixed_delivery_fee"
   private const val KEY_PROFIT_MARGIN_PERCENT = "profit_margin_percent"
   private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+  private const val KEY_TERMS_ACCEPTED = "terms_and_conditions_accepted"
+  private const val KEY_TERMS_ACCEPTED_VERSION = "terms_and_conditions_version"
+  const val CURRENT_TERMS_VERSION = "1.0"
   private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
   private const val KEY_DISMISSED_ANNOUNCEMENT_ID = "dismissed_announcement_id"
   private const val KEY_CACHED_PROMO_BANNERS_JSON = "cached_promo_banners_json"
@@ -156,6 +159,24 @@ object UserSessionManager {
 
   fun setOnboardingCompleted(context: Context, completed: Boolean = true) {
     getPrefs(context).edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+  }
+
+  fun hasAcceptedTerms(context: Context): Boolean {
+    val prefs = getPrefs(context)
+    return prefs.getBoolean(KEY_TERMS_ACCEPTED, false) &&
+      prefs.getString(KEY_TERMS_ACCEPTED_VERSION, null) == CURRENT_TERMS_VERSION
+  }
+
+  fun setTermsAccepted(context: Context, accepted: Boolean = true) {
+    getPrefs(context).edit().apply {
+      putBoolean(KEY_TERMS_ACCEPTED, accepted)
+      if (accepted) {
+        putString(KEY_TERMS_ACCEPTED_VERSION, CURRENT_TERMS_VERSION)
+      } else {
+        remove(KEY_TERMS_ACCEPTED_VERSION)
+      }
+      apply()
+    }
   }
 
   fun isNotificationsEnabled(context: Context): Boolean {

@@ -21,6 +21,14 @@
 #-renamesourcefileattribute SourceFile
 
 -keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Strip verbose, debug, and info logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
 
 # Preserve Firestore POJO/data model classes and PropertyName fields used with toObject() / set()
 -keep class com.example.data.firebase.** { *; }

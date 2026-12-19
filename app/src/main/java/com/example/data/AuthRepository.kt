@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import com.example.data.firebase.FirebaseClient
+import com.example.data.firebase.FirebaseStorageRepository
 import com.example.data.firebase.FirestoreUserRepository
 import com.example.data.firebase.awaitResult
 import com.google.firebase.FirebaseNetworkException
@@ -14,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
@@ -722,6 +724,54 @@ object AuthRepository {
       } catch (e: Exception) {
         Log.w(TAG, "Async credential state cleanup skipped: ${e.message}")
       }
+    }
+  }
+
+  suspend fun deleteCurrentAccount(
+    context: Context,
+    auth: FirebaseAuth = FirebaseClient.getAuth(context)
+  ): Result<Unit> {
+    val appContext = context.applicationContext
+    val user = auth.currentUser
+      ?: return Result.failure(IllegalStateException("No signed-in account found. Please sign in again."))
+
+    val uid = user.uid
+    return try {
+      val tokenResult = user.getIdToken(false).awaitResult()
+      val authAgeMs = System.currentTimeMillis() - (tokenResult.authTimestamp * 1000L)
+      if (tokenResult.authTimestamp > 0L && authAgeMs > 4L * 60_000L) {
+        return Result.failure(
+          IllegalStateException(
+            "For your security, please sign out, sign back in, and then try deleting your account again."
+          )
+        )
+      }
+
+      // Remove user profile document and avatar before deleting the auth identity
+      // so security rules still verify request.auth.uid == uid.
+      runCatching { FirestoreUserRepository(appContext).deleteUserProfile(uid) }
+      runCatching { FirebaseStorageRepository().deleteAsset("user-avatars/$uid/avatar.jpg") }
+
+      user.delete().awaitResult()
+      signOutSuspend(appContext, auth)
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: FirebaseAuthRecentLoginRequiredException) {
+      Result.failure(
+        IllegalStateException(
+          "For your security, please sign out, sign back in, and then try deleting your account again."
+        )
+      )
+    } catch (e: FirebaseNetworkException) {
+      Result.failure(
+        IllegalStateException("Network connection unavailable. Please check your internet and try again.", e)
+      )
+    } catch (e: Exception) {
+      Log.w(TAG, "Account deletion failed: ${e.javaClass.simpleName}")
+      Result.failure(
+        IllegalStateException("We couldn't delete your account right now. Please try again.", e)
+      )
     }
   }
 

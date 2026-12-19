@@ -414,4 +414,17 @@ class FirestoreUserRepository(
       Result.failure(e)
     }
   }
+
+  suspend fun deleteUserProfile(uid: String): Result<Unit> {
+    val docRef = db.collection(COLLECTION_USERS).document(uid)
+    return try {
+      docRef.delete().awaitResult()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, docRef.path)
+      Result.failure(e)
+    }
+  }
 }

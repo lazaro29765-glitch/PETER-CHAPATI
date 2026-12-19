@@ -102,9 +102,7 @@ object MenuImagePrefetcher {
               DataUriBitmapCache.put(url, decoded)
             }
           }
-        } else if (imageLoader != null &&
-          (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true))
-        ) {
+        } else if (imageLoader != null && url.startsWith("https://", ignoreCase = true)) {
           try {
             val request = ImageRequest.Builder(appContext)
               .data(url)

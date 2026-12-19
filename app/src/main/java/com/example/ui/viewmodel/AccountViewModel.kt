@@ -101,4 +101,8 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
       null
     }
   }
+
+  suspend fun deleteCurrentAccount(): Result<Unit> {
+    return AuthRepository.deleteCurrentAccount(appContext)
+  }
 }

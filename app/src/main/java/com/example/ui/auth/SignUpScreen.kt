@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AuthRepository
 import com.example.data.FirebaseAuthResult
 import com.example.data.GoogleAuthHelper
+import com.example.data.UserSessionManager
 import com.example.ui.components.AppInlineErrorBanner
 import com.example.ui.components.ScrollRevealContainer
 import com.example.ui.components.staggeredEntrance
@@ -98,7 +99,7 @@ fun SignUpScreen(
   var confirmPassword by remember { mutableStateOf("") }
   var isPasswordVisible by remember { mutableStateOf(false) }
   var isConfirmVisible by remember { mutableStateOf(false) }
-  var termsAccepted by remember { mutableStateOf(true) }
+  var termsAccepted by remember { mutableStateOf(false) }
 
   var nameError by remember { mutableStateOf<String?>(null) }
   var emailError by remember { mutableStateOf<String?>(null) }
@@ -186,6 +187,7 @@ fun SignUpScreen(
         ?: AuthRepository.registerWithEmailAndPassword(context, trimmedName, trimmedEmail, password)
       when (result) {
         is FirebaseAuthResult.Success -> {
+          UserSessionManager.setTermsAccepted(context, true)
           isLoading = false
           onAuthSuccess(result.email, result.fullName, result.phone, result.role)
         }
@@ -230,6 +232,7 @@ fun SignUpScreen(
             fallbackPhotoUrl = result.profilePictureUri
           )) {
             is FirebaseAuthResult.Success -> {
+              UserSessionManager.setTermsAccepted(context, true)
               isGoogleLoading = false
               onAuthSuccess(
                 firebaseResult.email,
@@ -286,8 +289,7 @@ fun SignUpScreen(
         tag = "terms",
         styles = termsLinkStyles,
         linkInteractionListener = {
-          activeLegalDialog = "Terms of Service" to
-            "By creating a Peter Chapati account, you agree to provide accurate delivery details, place authentic orders, and comply with standard store pickup and delivery guidelines."
+          activeLegalDialog = "Terms of Service" to TERMS_AND_CONDITIONS_SUMMARY_TEXT
         }
       )
     ) {
@@ -299,8 +301,7 @@ fun SignUpScreen(
         tag = "privacy",
         styles = termsLinkStyles,
         linkInteractionListener = {
-          activeLegalDialog = "Privacy Policy" to
-            "Peter Chapati uses your name, email address, delivery location, and order history solely to fulfill food orders and keep your account secure in Firebase."
+          activeLegalDialog = "Privacy Policy" to PRIVACY_POLICY_SUMMARY_TEXT
         }
       )
     ) {

@@ -87,6 +87,7 @@ fun AccountScreen(
   userPhone: String = "",
   userPhotoUrl: String? = null,
   onLogout: () -> Unit = {},
+  onAccountDeleted: () -> Unit = onLogout,
   onProfileUpdated: (name: String, phone: String) -> Unit = { _, _ -> },
   cartItemCount: Int = 0,
   currentAddress: String = "Masaki, Dar es Salaam",
@@ -108,6 +109,8 @@ fun AccountScreen(
   var activeSubPage by remember { mutableStateOf(AccountSubPage.NONE) }
   var showLogoutDialog by remember { mutableStateOf(false) }
   var showModePicker by remember { mutableStateOf(false) }
+  var isDeletingAccount by remember { mutableStateOf(false) }
+  var deleteAccountError by remember { mutableStateOf<String?>(null) }
 
   val normalizedOpsRole = UserSessionManager.normalizeRole(switchableOperationsRole).takeIf {
     it == UserSessionManager.ROLE_ADMIN
@@ -219,7 +222,36 @@ fun AccountScreen(
               onProfileUpdated(profileName, profilePhone)
               activeSubPage = AccountSubPage.NONE
             },
-            onBack = { activeSubPage = AccountSubPage.NONE }
+            onBack = {
+              if (!isDeletingAccount) {
+                deleteAccountError = null
+                activeSubPage = AccountSubPage.NONE
+              }
+            },
+            onDeleteAccount = if (isLoggedIn) {
+              {
+                if (!isDeletingAccount) {
+                  isDeletingAccount = true
+                  deleteAccountError = null
+                  coroutineScope.launch {
+                    val result = accountViewModel.deleteCurrentAccount()
+                    isDeletingAccount = false
+                    result.onSuccess {
+                      activeSubPage = AccountSubPage.NONE
+                      onAccountDeleted()
+                    }.onFailure { err ->
+                      deleteAccountError = err.message
+                        ?: "We couldn't delete your account right now. Please try again."
+                    }
+                  }
+                }
+              }
+            } else {
+              null
+            },
+            isDeletingAccount = isDeletingAccount,
+            deleteAccountError = deleteAccountError,
+            onClearDeleteError = { deleteAccountError = null }
           )
         }
         AccountSubPage.PRIVACY -> {
@@ -414,7 +446,7 @@ fun AccountScreen(
                     letterSpacing = 0.8.sp
                   )
                   Text(
-                    text = "Version 1.0.0",
+                    text = "Version ${com.example.BuildConfig.VERSION_NAME}",
                     fontSize = 11.sp,
                     color = CartMutedLabel,
                     modifier = Modifier.padding(top = 2.dp)

@@ -371,7 +371,7 @@ fun AdminSettingsTab(
               letterSpacing = 0.8.sp
             )
             Text(
-              text = "Version 1.0.0",
+              text = "Version ${com.example.BuildConfig.VERSION_NAME}",
               fontSize = 11.sp,
               color = CartMutedLabel,
               modifier = Modifier.padding(top = 2.dp)

@@ -47,6 +47,7 @@ import com.example.ui.account.AccountScreen
 import com.example.ui.admin.AdminDashboardScreen
 import com.example.ui.auth.AuthCoordinator
 import com.example.ui.auth.AuthDestination
+import com.example.ui.auth.TermsAcceptanceScreen
 import com.example.ui.cart.CartScreen
 import com.example.ui.components.CartFlyOverlayLayer
 import com.example.ui.components.CustomerAnnouncementPopupDialog
@@ -72,6 +73,7 @@ import kotlinx.coroutines.withContext
 
 enum class AppFlowState {
   SPLASH,
+  TERMS,
   ONBOARDING,
   AUTH,
   MAIN,
@@ -104,6 +106,7 @@ fun MainAppNavHost(
   isSignedInProvider: () -> Boolean = { AuthRepository.isFirebaseSignedIn() },
   userRoleProvider: (() -> String)? = null,
   onboardingCompletedProvider: (() -> Boolean)? = null,
+  termsAcceptedProvider: (() -> Boolean)? = null,
   signOutAction: (() -> Unit)? = null,
   observeFirebaseAuth: Boolean = true
 ) {
@@ -122,11 +125,17 @@ fun MainAppNavHost(
   val resolvedOnboardingCompleted: () -> Boolean = remember(onboardingCompletedProvider, context) {
     onboardingCompletedProvider ?: { UserSessionManager.hasCompletedOnboarding(context) }
   }
+  val resolvedTermsAccepted: () -> Boolean = remember(termsAcceptedProvider, context) {
+    termsAcceptedProvider ?: { UserSessionManager.hasAcceptedTerms(context) }
+  }
   val resolvedSignOut: () -> Unit = remember(signOutAction, context) {
     signOutAction ?: { AuthRepository.signOut(context) }
   }
 
   var appFlowState by remember { mutableStateOf(initialFlowState) }
+  var termsAcceptedState by remember { mutableStateOf(resolvedTermsAccepted()) }
+  var pendingRestoreAfterTerms by remember { mutableStateOf<SessionRestoreResult?>(null) }
+  var hasPendingPostSplashRoute by remember { mutableStateOf(false) }
   var currentTab by remember { mutableStateOf(NavigationTab.HOME) }
   var selectedProductCategory by remember { mutableStateOf<String?>(null) }
   var currentAuthDestination by remember { mutableStateOf<AuthDestination?>(null) }
@@ -553,13 +562,21 @@ fun MainAppNavHost(
     }
   }
 
+  // Enforce mandatory Terms & Conditions acceptance before granting access to any app screen
+  if (appFlowState != AppFlowState.SPLASH && appFlowState != AppFlowState.TERMS && !termsAcceptedState) {
+    LaunchedEffect(appFlowState, termsAcceptedState) {
+      appFlowState = AppFlowState.TERMS
+    }
+  }
+
   // Hardware / gesture back navigation (no portal switching back handlers)
   if (currentAuthDestination != null ||
+    appFlowState == AppFlowState.TERMS ||
     appFlowState == AppFlowState.ONBOARDING ||
     appFlowState == AppFlowState.AUTH ||
     appFlowState == AppFlowState.ADMIN
   ) {
-    // Onboarding, Root Auth, and Admin preserve their own flow; no Back shortcut to Customer Home
+    // Terms, Onboarding, Root Auth, and Admin preserve their own flow; no Back shortcut to Customer Home
   } else if (selectedProductCategory != null) {
     BackHandler {
       selectedProductCategory = null
@@ -571,7 +588,7 @@ fun MainAppNavHost(
   }
 
   // Optional "Switch Account" overlay while already authenticated as Customer
-  if (currentAuthDestination != null && appFlowState == AppFlowState.MAIN) {
+  if (termsAcceptedState && currentAuthDestination != null && appFlowState == AppFlowState.MAIN) {
     AuthCoordinator(
       initialDestination = currentAuthDestination!!,
       initialNotice = authNotice,
@@ -595,7 +612,35 @@ fun MainAppNavHost(
     return
   }
 
-  // Flow handling: Splash -> Automatic Session Restore -> Onboarding (first launch) or Auth/Portal
+  fun proceedAfterTerms(restore: SessionRestoreResult?) {
+    when (restore) {
+      is SessionRestoreResult.Authenticated -> {
+        OrderRepository.initIfNeeded(context)
+        routeAfterAuthentication(
+          email = restore.email,
+          name = restore.fullName,
+          phone = restore.phone,
+          role = restore.role,
+          photoUrl = restore.photoUrl,
+          preserveCustomerViewMode = true
+        )
+      }
+      is SessionRestoreResult.SessionExpired -> {
+        UserSessionManager.setOnboardingCompleted(context, true)
+        routeToAuth(notice = restore.message, destination = AuthDestination.Login)
+      }
+      is SessionRestoreResult.Unauthenticated, null -> {
+        if (!resolvedOnboardingCompleted()) {
+          onboardingInitialPage = 0
+          appFlowState = AppFlowState.ONBOARDING
+        } else {
+          routeToAuth(notice = null, destination = AuthDestination.Login)
+        }
+      }
+    }
+  }
+
+  // Flow handling: Splash -> Mandatory Terms Gate (if not yet accepted) -> Onboarding or Auth/Portal
   CompositionLocalProvider(LocalStaggerReplayEpoch provides appRefreshEpoch) {
     when (appFlowState) {
     AppFlowState.SPLASH -> {
@@ -607,35 +652,25 @@ fun MainAppNavHost(
             try {
               val restore = pendingRestoreDeferred?.await()?.getOrThrow()
                 ?: resolvedRestoreSession()
-              when (restore) {
-                is SessionRestoreResult.Authenticated -> {
-                  OrderRepository.initIfNeeded(context)
-                  routeAfterAuthentication(
-                    email = restore.email,
-                    name = restore.fullName,
-                    phone = restore.phone,
-                    role = restore.role,
-                    photoUrl = restore.photoUrl,
-                    preserveCustomerViewMode = true
-                  )
-                }
-                is SessionRestoreResult.SessionExpired -> {
-                  UserSessionManager.setOnboardingCompleted(context, true)
-                  routeToAuth(notice = restore.message, destination = AuthDestination.Login)
-                }
-                is SessionRestoreResult.Unauthenticated -> {
-                  if (!resolvedOnboardingCompleted()) {
-                    onboardingInitialPage = 0
-                    appFlowState = AppFlowState.ONBOARDING
-                  } else {
-                    routeToAuth(notice = null, destination = AuthDestination.Login)
-                  }
-                }
+              val accepted = resolvedTermsAccepted()
+              termsAcceptedState = accepted
+              if (!accepted) {
+                pendingRestoreAfterTerms = restore
+                hasPendingPostSplashRoute = true
+                appFlowState = AppFlowState.TERMS
+              } else {
+                proceedAfterTerms(restore)
               }
             } catch (e: CancellationException) {
               throw e
             } catch (_: Exception) {
-              if (!resolvedOnboardingCompleted()) {
+              val accepted = resolvedTermsAccepted()
+              termsAcceptedState = accepted
+              if (!accepted) {
+                pendingRestoreAfterTerms = SessionRestoreResult.Unauthenticated
+                hasPendingPostSplashRoute = true
+                appFlowState = AppFlowState.TERMS
+              } else if (!resolvedOnboardingCompleted()) {
                 onboardingInitialPage = 0
                 appFlowState = AppFlowState.ONBOARDING
               } else {
@@ -644,6 +679,35 @@ fun MainAppNavHost(
             } finally {
               isRestoringSession = false
             }
+          }
+        }
+      )
+    }
+
+    AppFlowState.TERMS -> {
+      TermsAcceptanceScreen(
+        onAccepted = {
+          UserSessionManager.setTermsAccepted(context, true)
+          termsAcceptedState = true
+          if (hasPendingPostSplashRoute) {
+            val restore = pendingRestoreAfterTerms
+            pendingRestoreAfterTerms = null
+            hasPendingPostSplashRoute = false
+            proceedAfterTerms(restore)
+          } else if (isSignedInProvider()) {
+            val role = UserSessionManager.normalizeRole(resolvedUserRole())
+            appFlowState = if (role == UserSessionManager.ROLE_ADMIN &&
+              viewModeOverride != UserSessionManager.ROLE_CUSTOMER
+            ) {
+              AppFlowState.ADMIN
+            } else {
+              AppFlowState.MAIN
+            }
+          } else if (!resolvedOnboardingCompleted()) {
+            onboardingInitialPage = 0
+            appFlowState = AppFlowState.ONBOARDING
+          } else {
+            routeToAuth(notice = null, destination = AuthDestination.Login)
           }
         }
       )
@@ -863,7 +927,17 @@ fun MainAppNavHost(
                   },
                   switchableOperationsRole = if (isLoggedIn && signedIn && canSwitchToOperations) authorizedRole else null,
                   onSwitchBackToOperationsRole = { switchBackToOperationsMode() },
-                  onLogout = { handleSignOut() }
+                  onLogout = { handleSignOut() },
+                  onAccountDeleted = {
+                    UserSessionManager.setOnboardingCompleted(context, true)
+                    viewModeOverride = null
+                    UserSessionManager.setActiveViewModeOverride(context, null)
+                    routeToAuth(
+                      notice = "Your account has been permanently deleted.",
+                      destination = AuthDestination.Login,
+                      fromOnboarding = false
+                    )
+                  }
                 )
               }
 

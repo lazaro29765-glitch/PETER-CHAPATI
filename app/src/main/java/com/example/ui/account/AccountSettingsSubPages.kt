@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,8 +43,10 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -76,6 +79,7 @@ import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.BorderMuted
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.CartInkPrimary
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.SurfacePure
 import com.example.ui.theme.TextOnSurface
 import com.example.ui.theme.TextSubdued
@@ -608,11 +612,16 @@ fun EditProfileFullPage(
   userEmail: String,
   userPhotoUrl: String?,
   onSaveProfile: (name: String, phone: String, address: String) -> Unit,
-  onBack: () -> Unit
+  onBack: () -> Unit,
+  onDeleteAccount: (() -> Unit)? = null,
+  isDeletingAccount: Boolean = false,
+  deleteAccountError: String? = null,
+  onClearDeleteError: () -> Unit = {}
 ) {
   var editName by remember(initialName) { mutableStateOf(initialName) }
   var editPhone by remember(initialPhone) { mutableStateOf(initialPhone) }
   var editAddress by remember(initialAddress) { mutableStateOf(initialAddress) }
+  var showDeleteDialog by remember { mutableStateOf(false) }
 
   SettingsSubPageScaffold(
     title = "Edit Profile",
@@ -738,6 +747,132 @@ fun EditProfileFullPage(
         }
       }
     }
+
+    if (onDeleteAccount != null) {
+      Spacer(modifier = Modifier.height(14.dp))
+
+      Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SurfacePure,
+        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.3f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .staggeredEntrance(index = 3, triggerKey = AccountSubPage.EDIT_PROFILE)
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Text(
+            text = "Delete account",
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = ErrorRed
+          )
+          Text(
+            text = "Permanently remove your Peter Chapati account, profile details, and saved payment numbers from this device.",
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            color = TextSubdued
+          )
+          if (!deleteAccountError.isNullOrBlank()) {
+            Text(
+              text = deleteAccountError,
+              fontSize = 12.5.sp,
+              lineHeight = 18.sp,
+              color = ErrorRed,
+              fontWeight = FontWeight.Medium,
+              modifier = Modifier.testTag("delete_account_error_text")
+            )
+          }
+          OutlinedButton(
+            onClick = {
+              onClearDeleteError()
+              showDeleteDialog = true
+            },
+            enabled = !isDeletingAccount,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.6f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("delete_account_button")
+          ) {
+            if (isDeletingAccount) {
+              CircularProgressIndicator(
+                color = ErrorRed,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "Deleting account...",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ErrorRed
+              )
+            } else {
+              Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = null,
+                tint = ErrorRed,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "Delete my account",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ErrorRed
+              )
+            }
+          }
+        }
+      }
+
+      if (showDeleteDialog) {
+        AlertDialog(
+          onDismissRequest = {
+            if (!isDeletingAccount) showDeleteDialog = false
+          },
+          title = {
+            Text("Delete account?", fontWeight = FontWeight.Bold)
+          },
+          text = {
+            Text(
+              "This permanently deletes your sign-in account, profile data, avatar, and saved payment numbers on this device. Past order records required for fulfillment or accounting may be retained securely. This action cannot be undone.",
+              fontSize = 13.5.sp,
+              lineHeight = 19.sp
+            )
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                showDeleteDialog = false
+                onDeleteAccount()
+              },
+              enabled = !isDeletingAccount,
+              colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+              modifier = Modifier.testTag("confirm_delete_account_button")
+            ) {
+              Text("Delete permanently", color = SurfacePure)
+            }
+          },
+          dismissButton = {
+            TextButton(
+              onClick = { showDeleteDialog = false },
+              enabled = !isDeletingAccount
+            ) {
+              Text("Cancel", color = TextSubdued)
+            }
+          }
+        )
+      }
+    }
   }
 }
 
@@ -767,6 +902,11 @@ fun PrivacyPolicyFullPage(
         Icons.Default.Shield,
         "Mobile Money Credential Privacy",
         "Saved payment numbers (Mixx by Yas, Halopesa, Mpesa, and Airtel Money) stay private for fast checkout pre-fill and payment verification only."
+      ),
+      Triple(
+        Icons.Default.DeleteOutline,
+        "Account & Data Deletion",
+        "You can permanently delete your account, profile information, and saved payment numbers anytime from Settings > Manage profile > Delete my account."
       )
     )
 

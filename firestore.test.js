@@ -988,3 +988,40 @@ test("Manual payment security: customer cannot self-verify or approve payments, 
   await assertFails(adminDb.collection("undeclared_collection").doc("doc_1").set({ status: "VERIFIED" }));
 });
 
+test("Account deletion security: owner can delete own user profile, cannot delete another user's profile", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const now = new Date(Date.now() - 1000);
+    await db.collection("users").doc(ALICE_UID).set({
+      uid: ALICE_UID,
+      email: "alice@example.com",
+      fullName: "Alice",
+      role: "CUSTOMER",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.collection("users").doc(BOB_UID).set({
+      uid: BOB_UID,
+      email: "bob@example.com",
+      fullName: "Bob",
+      role: "CUSTOMER",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  // Unauthenticated and cross-user deletes are denied
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).delete());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).delete());
+
+  // Owner can delete their own profile document
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).delete());
+});
+
+

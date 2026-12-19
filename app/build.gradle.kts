@@ -45,6 +45,7 @@ android {
 
   buildTypes {
     release {
+      isDebuggable = false
       isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
@@ -58,6 +59,11 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+  }
+  bundle {
+    language { enableSplit = true }
+    density { enableSplit = true }
+    abi { enableSplit = true }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

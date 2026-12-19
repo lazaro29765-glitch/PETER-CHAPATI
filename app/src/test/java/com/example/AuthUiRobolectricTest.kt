@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -93,6 +95,7 @@ class AuthUiRobolectricTest {
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     UserSessionManager.clearSession(context)
     UserSessionManager.setOnboardingCompleted(context, false)
+    UserSessionManager.setTermsAccepted(context, true)
   }
 
   @Test
@@ -434,6 +437,7 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("signup_email_input").performTextInput(uniqueEmail)
     composeTestRule.onNodeWithTag("signup_password_input").performTextInput("Chapati2026")
     composeTestRule.onNodeWithTag("signup_confirm_password_input").performTextInput("Chapati2026")
+    composeTestRule.onNodeWithTag("signup_terms_checkbox").performScrollTo().performClick()
     composeTestRule.onNodeWithTag("signup_submit_button").performClick()
 
     composeTestRule.waitUntil(timeoutMillis = 15_000) {
@@ -574,7 +578,7 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("signup_email_input").performTextInput("amina@chapati.tz")
     composeTestRule.onNodeWithTag("signup_password_input").performTextInput("Chapati2026")
     composeTestRule.onNodeWithTag("signup_confirm_password_input").performTextInput("Chapati2026")
-    composeTestRule.onNodeWithTag("signup_terms_checkbox").performScrollTo().performClick()
+    // Checkbox starts unchecked by default; attempting to submit without accepting must be blocked.
     composeTestRule.onNodeWithTag("signup_submit_button").performScrollTo().performClick()
     composeTestRule.waitForIdle()
 
@@ -627,6 +631,44 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("onboarding_skip_button").performClick()
     composeTestRule.waitForIdle()
     assertEquals(1, skippedToSignUp)
+  }
+
+  @Test
+  fun mainAppNavHost_firstTimeUser_mustAcceptTermsCheckboxBeforeAccess() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UserSessionManager.setTermsAccepted(context, false)
+    assertFalse(UserSessionManager.hasAcceptedTerms(context))
+
+    composeTestRule.setContent {
+      PeterChapatiTheme {
+        MainAppNavHost(
+          initialFlowState = AppFlowState.SPLASH,
+          restoreSessionAction = { SessionRestoreResult.Unauthenticated },
+          isSignedInProvider = { false },
+          userRoleProvider = { UserSessionManager.ROLE_CUSTOMER },
+          observeFirebaseAuth = false
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("splash_screen_root").performClick()
+    composeTestRule.waitForIdle()
+
+    // Mandatory Terms & Conditions gate blocks all other screens until checked & accepted
+    composeTestRule.onNodeWithTag("terms_gate_screen_root").assertIsDisplayed()
+    assertEquals(0, composeTestRule.onAllNodesWithTag("onboarding_screen_root").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("login_screen_root").fetchSemanticsNodes().size)
+    assertEquals(0, composeTestRule.onAllNodesWithTag("home_screen_root").fetchSemanticsNodes().size)
+    composeTestRule.onNodeWithTag("terms_gate_accept_button").assertIsNotEnabled()
+
+    // Accepting via checkbox unlocks access to Onboarding and persists acceptance
+    composeTestRule.onNodeWithTag("terms_gate_checkbox_row").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("terms_gate_accept_button").assertIsEnabled().performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(UserSessionManager.hasAcceptedTerms(context))
+    composeTestRule.onNodeWithTag("onboarding_screen_root").assertIsDisplayed()
   }
 
   @Test
@@ -781,7 +823,7 @@ class AuthUiRobolectricTest {
     composeTestRule.onNodeWithTag("nav_account").performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Version 1.0.0").performScrollTo()
+    composeTestRule.onNodeWithText("Version ${com.example.BuildConfig.VERSION_NAME}").performScrollTo()
     composeTestRule.onNodeWithTag("logout_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("Are you sure you want to log out of Peter Chapati?").assertExists()
